@@ -29,7 +29,7 @@ cd deliverflow
 git switch chore/project-setup
 ```
 
-The working setup is currently on `chore/project-setup`, not `main`.
+Clone the repository to start from the main branch.
 
 ## Start the backend
 
