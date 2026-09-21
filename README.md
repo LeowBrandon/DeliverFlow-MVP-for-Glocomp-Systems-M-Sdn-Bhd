@@ -26,7 +26,6 @@ The setup has been tested on Windows using PowerShell.
 ```powershell
 git clone https://github.com/LOITECKSHEN/deliverflow.git
 cd deliverflow
-git switch chore/project-setup
 ```
 
 Clone the repository to start from the main branch.
