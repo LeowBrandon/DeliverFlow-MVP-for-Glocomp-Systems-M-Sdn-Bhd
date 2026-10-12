@@ -13,6 +13,19 @@ Delivery planning and request management for Glocomp.
 
 Database integration and delivery request features are not implemented yet.
 
+### Backend MVP update — 12 October 2026
+
+The paragraph above describes the original scaffold. The local backend now includes PostgreSQL-backed authenticated request submission, approval snapshots and decisions, Management/Admin workflow/policy/pricing configuration and scheduling conflict checks. The React screen remains the original health-check interface; feature screens need API integration.
+
+- [Setup, migration and private local access](docs/setup.md)
+- [API contract and supported business rules](docs/api.md)
+- [Production architecture, sizing, firewall and AD/Google design](docs/architecture.md)
+- [Initial UAT scenarios](docs/uat.md)
+- [Verification evidence](docs/verification.md)
+- [Local pull request draft](docs/pull-request.md)
+
+Start with the setup guide: existing migrations 001-004 must be baselined once before migration 005. Submission requires Management-configured pricing; no production rates are assumed. Production SSO/deployment, human UAT and 50-user load testing remain pending.
+
 ## Requirements
 
 - Git

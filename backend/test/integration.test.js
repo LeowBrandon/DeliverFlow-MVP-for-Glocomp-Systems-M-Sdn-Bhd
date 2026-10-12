@@ -1,0 +1,241 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
+import { readFile, readdir } from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
+import pg from 'pg';
+import pool from '../src/config/db.js';
+import { createApp } from '../server.js';
+import { hashToken } from '../src/auth.js';
+
+// Each invocation creates its own namespace. Never drop or clear the user's data.
+test('PostgreSQL + HTTP critical workflows in an isolated schema', {timeout: 120000}, async t => {
+  const schema = `df_test_${Date.now()}_${randomBytes(4).toString('hex')}`;
+  let db, server;
+  try {
+    await pool.query(`CREATE SCHEMA ${schema}`);
+    console.log(`Test schema retained for inspection: ${schema}`);
+    // pg deliberately makes password non-enumerable; carry it explicitly without logging it.
+    db = new pg.Pool({...pool.options, password: pool.options.password, options: `-c search_path=${schema} -c statement_timeout=10000 -c lock_timeout=5000`, max: 10});
+    const migrations = new URL('../../database/migrations/', import.meta.url);
+    for (const file of (await readdir(migrations)).filter(f => /^00[1-4]_/.test(f)).sort()) await db.query(await readFile(new URL(file, migrations), 'utf8'));
+    const env = {...process.env, PGOPTIONS: `-c search_path=${schema}`};
+    execFileSync(process.execPath, ['scripts/migrate.js', '--baseline-existing'], {env, stdio: 'pipe'});
+    execFileSync(process.execPath, ['scripts/migrate.js'], {env, stdio: 'pipe'});
+    assert.equal((await db.query('SELECT count(*) FROM schema_migrations')).rows[0].count, '5');
+    await db.query(await readFile(new URL('../../database/seeds/001_demo_approval_workflows.sql', import.meta.url), 'utf8'));
+    const users = {}, tokens = {};
+    for (const role of ['SALES', 'PROCUREMENT', 'PRODUCT', 'LOGISTICS', 'MANAGEMENT', 'ADMIN', 'DRIVER']) {
+      users[role] = (await db.query('INSERT INTO app_users(full_name,email,role) VALUES ($1,$2,$3) RETURNING *', [role, `${role.toLowerCase()}@test.invalid`, role])).rows[0];
+      tokens[role] = randomBytes(32).toString('hex');
+      await db.query("INSERT INTO api_access_tokens(user_id,token_hash,expires_at) VALUES ($1,$2,NOW()+INTERVAL '1 hour')", [users[role].id, hashToken(tokens[role])]);
+    }
+    server = createApp(db).listen(0, '127.0.0.1');
+    await new Promise(resolve => server.once('listening', resolve));
+    const url = `http://127.0.0.1:${server.address().port}/api`;
+    async function call(role, method, path, body, expected) {
+      const response = await fetch(url + path, {method, headers: {'Content-Type': 'application/json', ...(role ? {Authorization: `Bearer ${tokens[role]}`} : {})}, body: body === undefined ? undefined : JSON.stringify(body)});
+      const json = await response.json();
+      if (expected) assert.equal(response.status, expected, `${method} ${path}: ${JSON.stringify(json)}`);
+      return {status: response.status, data: json};
+    }
+    const input = {customer_name: 'UAT', delivery_address: 'Kuala Lumpur', delivery_type: 'NORMAL', requested_date: '2026-11-01', preferred_run: 'MORNING', shipment_weight_kg: 10};
+    const create = async (role = 'SALES', patch = {}) => (await call(role, 'POST', '/requests', {...input, ...patch}, 201)).data.request;
+    const get = async (request, role = 'LOGISTICS') => (await call(role, 'GET', `/requests/${request.id}`, undefined, 200)).data;
+    const approve = async request => {
+      for (let i = 0; i < 10; i++) {
+        const view = await get(request);
+        const ready = view.steps.find(s => s.status === 'READY');
+        if (!ready) {assert.equal(view.request.status, 'APPROVED'); return;}
+        await call(ready.approver_role, 'POST', `/requests/${request.id}/approvals/${ready.id}`, {decision: 'APPROVED'}, 200);
+      }
+      assert.fail('Approval did not terminate');
+    };
+    await t.test('authentication, expiration, revocation and server-side roles', async () => {
+      await call(null, 'GET', '/requests', undefined, 401);
+      await call('DRIVER', 'POST', '/requests', input, 403);
+      await call('SALES', 'GET', '/config/workflows', undefined, 403);
+      await call('LOGISTICS', 'PUT', '/config/pricing/NORMAL', {base_cost_rm: 300, per_kg_rm: 0}, 403);
+      for (const patch of ["expires_at=NOW()-INTERVAL '1 second'", 'revoked_at=NOW()']) {
+        await db.query(`UPDATE api_access_tokens SET ${patch} WHERE user_id=$1`, [users.DRIVER.id]);
+        await call('DRIVER', 'GET', '/me', undefined, 401);
+        await db.query("UPDATE api_access_tokens SET expires_at=NOW()+INTERVAL '1 hour',revoked_at=NULL WHERE user_id=$1", [users.DRIVER.id]);
+      }
+      await db.query('UPDATE app_users SET is_active=FALSE WHERE id=$1', [users.DRIVER.id]);
+      await call('DRIVER', 'GET', '/me', undefined, 401);
+      await db.query('UPDATE app_users SET is_active=TRUE WHERE id=$1', [users.DRIVER.id]);
+    });
+    await t.test('missing trusted pricing fails closed without partial inserts', async () => {
+      await call('SALES', 'POST', '/requests', input, 422);
+      assert.equal((await db.query('SELECT count(*) FROM delivery_requests')).rows[0].count, '0');
+      for (const type of ['NORMAL', 'PROJECT']) await call('MANAGEMENT', 'PUT', `/config/pricing/${type}`, {base_cost_rm: 300, per_kg_rm: 0}, 200);
+    });
+    await t.test('all requester teams; server cost; ownership; forged fields rejected', async () => {
+      for (const role of ['SALES', 'PROCUREMENT', 'PRODUCT']) {
+        const request = await create(role);
+        assert.equal(request.requested_by, users[role].id);
+        assert.equal(request.estimated_cost_rm, '300.00');
+        assert.equal((await get(request, role)).steps.length, 1);
+        await call(role === 'SALES' ? 'PRODUCT' : 'SALES', 'GET', `/requests/${request.id}`, undefined, 404);
+      }
+      for (const patch of [{role: 'ADMIN'}, {estimated_cost_rm: 1}, {requested_by: users.ADMIN.id}, {status: 'APPROVED'}]) await call('SALES', 'POST', '/requests', {...input, ...patch}, 400);
+      const own = (await call('SALES', 'GET', '/requests', undefined, 200)).data.requests;
+      assert.ok(own.every(r => r.requested_by === users.SALES.id));
+    });
+    await t.test('sequential approvals, wrong roles, snapshot changes and immutable decision history', async () => {
+      const request = await create('SALES', {delivery_type: 'PROJECT', preferred_run: null});
+      const original = await get(request);
+      const [first, second] = original.steps;
+      await call('MANAGEMENT', 'POST', `/requests/${request.id}/approvals/${second.id}`, {decision: 'APPROVED'}, 409);
+      await call('ADMIN', 'POST', `/requests/${request.id}/approvals/${first.id}`, {decision: 'APPROVED'}, 403);
+      const config = (await call('MANAGEMENT', 'GET', '/config/workflows', undefined, 200)).data.find(w => w.name === 'Demo Project Delivery');
+      await call('MANAGEMENT', 'PUT', `/config/workflows/${config.id}`, {...configBody(config), is_active: false, steps: [{step_order: 1, approver_role: 'ADMIN', is_required: true}]}, 200);
+      assert.deepEqual((await get(request)).steps, original.steps);
+      await call('LOGISTICS', 'POST', `/requests/${request.id}/approvals/${first.id}`, {decision: 'APPROVED', remarks: 'Reviewed'}, 200);
+      await call('LOGISTICS', 'POST', `/requests/${request.id}/approvals/${first.id}`, {decision: 'APPROVED'}, 409);
+      assert.equal((await get(request)).request.status, 'PENDING');
+      await call('MANAGEMENT', 'POST', `/requests/${request.id}/approvals/${second.id}`, {decision: 'APPROVED'}, 200);
+      const view = await get(request);
+      assert.equal(view.request.status, 'APPROVED');
+      assert.equal(view.history.length, 2);
+      assert.equal(view.history[0].decided_by, users.LOGISTICS.id);
+      await call('SALES', 'POST', '/requests', {...input, delivery_type: 'PROJECT'}, 422);
+      await call('MANAGEMENT', 'PUT', `/config/workflows/${config.id}`, configBody(config), 200);
+    });
+    await t.test('rejection stops workflow and requires remarks', async () => {
+      const request = await create('PRODUCT', {delivery_type: 'PROJECT'});
+      const step = (await get(request)).steps[0];
+      await call('LOGISTICS', 'POST', `/requests/${request.id}/approvals/${step.id}`, {decision: 'REJECTED'}, 400);
+      await call('LOGISTICS', 'POST', `/requests/${request.id}/approvals/${step.id}`, {decision: 'REJECTED', remarks: 'Insufficient information'}, 200);
+      const view = await get(request);
+      assert.equal(view.request.status, 'REJECTED');
+      assert.equal(view.steps[1].status, 'SKIPPED');
+      assert.equal(view.history.length, 1);
+      await call('LOGISTICS', 'POST', `/requests/${request.id}/schedule`, {}, 409);
+    });
+    await t.test('concurrent duplicate approval accepts exactly one decision', async () => {
+      const request = await create();
+      const step = (await get(request)).steps[0];
+      const results = await Promise.all([1, 2].map(() => call('LOGISTICS', 'POST', `/requests/${request.id}/approvals/${step.id}`, {decision: 'APPROVED'})));
+      assert.deepEqual(results.map(r => r.status).sort(), [200, 409]);
+      assert.equal((await get(request)).history.length, 1);
+    });
+    await t.test('role changes do not allow the requester to approve their own request', async () => {
+      const request = await create();
+      const step = (await get(request)).steps[0];
+      await db.query("UPDATE app_users SET role='LOGISTICS' WHERE id=$1", [users.SALES.id]);
+      try {
+        await call('SALES', 'POST', `/requests/${request.id}/approvals/${step.id}`, {decision: 'APPROVED'}, 403);
+        assert.equal((await get(request)).history.length, 0);
+      } finally { await db.query("UPDATE app_users SET role='SALES' WHERE id=$1", [users.SALES.id]); }
+    });
+    await t.test('failure after request and instance insertion rolls back all tables', async () => {
+      // Test-only fault injection, confined to this invocation's schema.
+      await db.query(`CREATE FUNCTION fail_test_step() RETURNS trigger LANGUAGE plpgsql AS $$
+        BEGIN
+          IF EXISTS (SELECT 1 FROM delivery_approval_instances i JOIN delivery_requests r ON r.id=i.delivery_request_id
+            WHERE i.id=NEW.approval_instance_id AND r.customer_name='ROLLBACK-FAULT') THEN
+            RAISE EXCEPTION 'Intentional integration fault';
+          END IF;
+          RETURN NEW;
+        END $$`);
+      await db.query('CREATE TRIGGER inject_test_fault BEFORE INSERT ON delivery_approval_instance_steps FOR EACH ROW EXECUTE FUNCTION fail_test_step()');
+      const before = (await db.query('SELECT (SELECT count(*) FROM delivery_requests) AS requests,(SELECT count(*) FROM delivery_approval_instances) AS instances,(SELECT count(*) FROM delivery_approval_instance_steps) AS steps')).rows[0];
+      await call('SALES', 'POST', '/requests', {...input, customer_name: 'ROLLBACK-FAULT'}, 500);
+      const after = (await db.query('SELECT (SELECT count(*) FROM delivery_requests) AS requests,(SELECT count(*) FROM delivery_approval_instances) AS instances,(SELECT count(*) FROM delivery_approval_instance_steps) AS steps')).rows[0];
+      assert.deepEqual(after, before);
+    });
+    await t.test('server pricing chooses high-cost workflow and decimal arithmetic', async () => {
+      await call('ADMIN', 'PUT', '/config/pricing/NORMAL', {base_cost_rm: 499.90, per_kg_rm: 0.01}, 200);
+      const request = await create();
+      assert.equal(request.estimated_cost_rm, '500.00');
+      assert.equal((await get(request)).steps.length, 2);
+      await call('ADMIN', 'PUT', '/config/pricing/NORMAL', {base_cost_rm: 300, per_kg_rm: 0}, 200);
+    });
+    await t.test('policy configuration validates operators; rejects and requires fields; disable takes effect', async () => {
+      await call('MANAGEMENT', 'POST', '/config/policies', {rule_name: 'Invalid', conditions: {script: 'x'}, actions: {type: 'REJECT', message: 'No'}, priority: 1, is_active: true}, 400);
+      const config = {rule_name: 'Urgent phone', conditions: {all: [{field: 'urgency', op: 'eq', value: 'URGENT'}]}, actions: {type: 'REQUIRE', fields: ['customer_contact_phone'], message: 'Phone required'}, priority: 1, is_active: true};
+      const saved = (await call('MANAGEMENT', 'POST', '/config/policies', config, 201)).data;
+      const before = (await db.query('SELECT count(*) FROM delivery_requests')).rows[0].count;
+      await call('SALES', 'POST', '/requests', {...input, urgency: 'URGENT'}, 422);
+      assert.equal((await db.query('SELECT count(*) FROM delivery_requests')).rows[0].count, before);
+      await create('SALES', {urgency: 'URGENT', customer_contact_phone: '0123456789'});
+      await call('ADMIN', 'PUT', `/config/policies/${saved.id}`, {...config, actions: {type: 'REJECT', message: 'Urgent paused'}}, 200);
+      await call('SALES', 'POST', '/requests', {...input, urgency: 'URGENT'}, 422);
+      await call('ADMIN', 'PUT', `/config/policies/${saved.id}`, {...config, is_active: false}, 200);
+      await create('SALES', {urgency: 'URGENT'});
+      assert.ok((await call('ADMIN', 'GET', '/config/audit', undefined, 200)).data.length >= 8);
+    });
+    await t.test('same-priority conflict rolls back the entire submission', async () => {
+      const cfg = {name: 'Conflict', conditions: {delivery_type: 'NORMAL', cost_lt: 500}, priority: 30, is_active: true, steps: [{step_order: 1, approver_role: 'LOGISTICS', is_required: true}]};
+      const saved = (await call('ADMIN', 'POST', '/config/workflows', cfg, 201)).data;
+      const before = (await db.query('SELECT count(*) FROM delivery_requests')).rows[0].count;
+      await call('SALES', 'POST', '/requests', input, 422);
+      assert.equal((await db.query('SELECT count(*) FROM delivery_requests')).rows[0].count, before);
+      await call('ADMIN', 'PUT', `/config/workflows/${saved.id}`, {...cfg, is_active: false}, 200);
+    });
+    await t.test('parallel roles within a level; optional steps are skipped', async () => {
+      const cfg = {name: 'Parallel test', conditions: {delivery_type: 'NORMAL'}, priority: 0, is_active: true, steps: [
+        {step_order: 1, approver_role: 'LOGISTICS', is_required: true}, {step_order: 1, approver_role: 'MANAGEMENT', is_required: true},
+        {step_order: 2, approver_role: 'ADMIN', is_required: false}, {step_order: 3, approver_role: 'ADMIN', is_required: true}]};
+      const saved = (await call('ADMIN', 'POST', '/config/workflows', cfg, 201)).data;
+      const request = await create();
+      const steps = (await get(request)).steps;
+      assert.deepEqual(steps.map(s => s.status), ['READY', 'READY', 'SKIPPED', 'WAITING']);
+      await call('LOGISTICS', 'POST', `/requests/${request.id}/approvals/${steps[0].id}`, {decision: 'APPROVED'}, 200);
+      assert.equal((await get(request)).steps[3].status, 'WAITING');
+      await approve(request);
+      await call('ADMIN', 'PUT', `/config/workflows/${saved.id}`, {...cfg, is_active: false}, 200);
+    });
+    await t.test('scheduling requires approval, capacity, valid departure and resource permissions', async () => {
+      const v = (await call('MANAGEMENT', 'POST', '/config/vehicles', {plate_number: 'TEST-A', vehicle_type: 'VAN', max_load_kg: 100}, 201)).data;
+      const request = await create();
+      const body = {vehicle_id: v.id, driver_id: users.DRIVER.id, scheduled_start: '2026-11-01T10:00:00+08:00', scheduled_end: '2026-11-01T12:00:00+08:00'};
+      await call('LOGISTICS', 'POST', `/requests/${request.id}/schedule`, body, 409);
+      await approve(request);
+      await call('SALES', 'POST', `/requests/${request.id}/schedule`, body, 403);
+      await call('LOGISTICS', 'POST', `/requests/${request.id}/schedule`, {...body, scheduled_start: '2026-11-01T11:00:00+08:00'}, 422);
+      await call('LOGISTICS', 'POST', `/requests/${request.id}/schedule`, body, 201);
+      await call('LOGISTICS', 'POST', `/requests/${request.id}/schedule`, body, 409);
+      const heavy = await create('SALES', {shipment_weight_kg: 101}); await approve(heavy);
+      await call('LOGISTICS', 'POST', `/requests/${heavy.id}/schedule`, body, 422);
+    });
+    await t.test('concurrent vehicle overlap; cross-vehicle driver overlap; boundary adjacency; project spans days', async () => {
+      const vehicles = [];
+      for (const plate of ['TEST-B', 'TEST-C']) vehicles.push((await call('ADMIN', 'POST', '/config/vehicles', {plate_number: plate, vehicle_type: 'VAN', max_load_kg: 100}, 201)).data);
+      const requests = await Promise.all([create('SALES', {delivery_type: 'PROJECT'}), create('PRODUCT', {delivery_type: 'PROJECT'})]);
+      for (const request of requests) await approve(request);
+      const body = {vehicle_id: vehicles[0].id, scheduled_start: '2026-11-01T13:00:00+08:00', scheduled_end: '2026-11-03T14:00:00+08:00'};
+      const results = await Promise.all(requests.map(r => call('LOGISTICS', 'POST', `/requests/${r.id}/schedule`, body)));
+      assert.deepEqual(results.map(r => r.status).sort(), [201, 409]);
+      const request = await create('SALES', {delivery_type: 'PROJECT'}); await approve(request);
+      await call('LOGISTICS', 'POST', `/requests/${request.id}/schedule`, {...body, vehicle_id: vehicles[1].id, driver_id: users.DRIVER.id, scheduled_start: '2026-11-01T11:00:00+08:00', scheduled_end: '2026-11-01T13:00:00+08:00'}, 409);
+      await call('LOGISTICS', 'POST', `/requests/${request.id}/schedule`, {...body, vehicle_id: vehicles[1].id, driver_id: users.DRIVER.id, scheduled_start: '2026-11-01T12:00:00+08:00', scheduled_end: '2026-11-01T13:00:00+08:00'}, 201);
+    });
+    await t.test('concurrent schedules on different vehicles still serialize the same driver', async () => {
+      const vehicles = [];
+      const requests = [];
+      for (const plate of ['TEST-D', 'TEST-E']) {
+        vehicles.push((await call('ADMIN', 'POST', '/config/vehicles', {plate_number: plate, vehicle_type: 'VAN', max_load_kg: 100}, 201)).data);
+        const request = await create('SALES', {delivery_type: 'PROJECT', requested_date: '2026-11-05'});
+        await approve(request); requests.push(request);
+      }
+      const results = await Promise.all(requests.map((r, i) => call('LOGISTICS', 'POST', `/requests/${r.id}/schedule`, {
+        vehicle_id: vehicles[i].id, driver_id: users.DRIVER.id, scheduled_start: '2026-11-05T09:00:00+08:00', scheduled_end: '2026-11-05T18:00:00+08:00'})));
+      assert.deepEqual(results.map(r => r.status).sort(), [201, 409]);
+    });
+  } catch (error) {
+    console.error('Integration failure:', error.message);
+    if (error.stderr) console.error(error.stderr.toString());
+    throw error;
+  } finally {
+    if (server) await new Promise(resolve => server.close(resolve));
+    if (db) await db.end();
+    await pool.end();
+  }
+});
+
+function configBody(config) {
+  return {name: config.name, description: config.description, conditions: config.conditions, priority: config.priority, is_active: config.is_active,
+    steps: config.steps.map(({step_order, approver_role, is_required}) => ({step_order, approver_role, is_required}))};
+}
