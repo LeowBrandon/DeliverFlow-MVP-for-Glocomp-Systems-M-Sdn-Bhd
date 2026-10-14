@@ -1,3 +1,4 @@
+import { listAssigned, assignedDetail } from './services/driver.js';
 import { Router } from 'express';
 import { authenticate, allow } from './auth.js';
 import { bodyObject, id, text, number } from './validation.js';
@@ -34,6 +35,8 @@ export function apiRouter(pool) {
     const after = req.query.after === undefined ? '0' : id(req.query.after);
     res.json((await pool.query('SELECT * FROM delivery_schedules WHERE id>$1 ORDER BY id LIMIT 100', [after])).rows);
   });
+  router.get('/driver/deliveries', allow('DRIVER'), async (req, res) => res.json(await listAssigned(pool, req.user)));
+  router.get('/driver/deliveries/:id', allow('DRIVER'), async (req, res) => res.json(await assignedDetail(pool, req.user, id(req.params.id))));
   router.use('/config', allow('MANAGEMENT', 'ADMIN'));
   for (const [kind, table] of [['workflows', 'approval_workflows'], ['policies', 'business_policy_rules']]) {
     router.get(`/config/${kind}`, async (req, res) => {
