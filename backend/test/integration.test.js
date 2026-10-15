@@ -18,11 +18,13 @@ test('PostgreSQL + HTTP critical workflows in an isolated schema', {timeout: 120
     // pg deliberately makes password non-enumerable; carry it explicitly without logging it.
     db = new pg.Pool({...pool.options, password: pool.options.password, options: `-c search_path=${schema} -c statement_timeout=10000 -c lock_timeout=5000`, max: 10});
     const migrations = new URL('../../database/migrations/', import.meta.url);
-    for (const file of (await readdir(migrations)).filter(f => /^00[1-4]_/.test(f)).sort()) await db.query(await readFile(new URL(file, migrations), 'utf8'));
+           for (const file of (await readdir(migrations)).filter(f => /^00[1-4]_/.test(f)).sort()) await db.query(await readFile(new URL(file, migrations), 'utf8'));
     const env = {...process.env, PGOPTIONS: `-c search_path=${schema}`};
     execFileSync(process.execPath, ['scripts/migrate.js', '--baseline-existing'], {env, stdio: 'pipe'});
     execFileSync(process.execPath, ['scripts/migrate.js'], {env, stdio: 'pipe'});
-    assert.equal((await db.query('SELECT count(*) FROM schema_migrations')).rows[0].count, '5');
+        const applied = (await db.query('SELECT filename FROM schema_migrations ORDER BY filename')).rows.map(r => r.filename);
+    const onDisk = (await readdir(migrations)).filter(f => f.endsWith('.sql')).sort();
+    assert.deepEqual(applied, onDisk, 'applied migrations differ from files on disk');
     await db.query(await readFile(new URL('../../database/seeds/001_demo_approval_workflows.sql', import.meta.url), 'utf8'));
     const users = {}, tokens = {};
     for (const role of ['SALES', 'PROCUREMENT', 'PRODUCT', 'LOGISTICS', 'MANAGEMENT', 'ADMIN', 'DRIVER']) {
