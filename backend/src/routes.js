@@ -4,6 +4,7 @@ import { authenticate, allow } from './auth.js';
 import { bodyObject, id, text, number } from './validation.js';
 import { submit, detail, decide, schedule, transaction, CONFIG_LOCK } from './services/deliveries.js';
 import { saveConfiguration, savePricing, audit } from './services/configuration.js';
+import { createLink, revokeLink } from './services/podLinks.js';
 
 export function apiRouter(pool) {
   const router = Router();
@@ -37,6 +38,8 @@ export function apiRouter(pool) {
   });
   router.get('/driver/deliveries', allow('DRIVER'), async (req, res) => res.json(await listAssigned(pool, req.user)));
   router.get('/driver/deliveries/:id', allow('DRIVER'), async (req, res) => res.json(await assignedDetail(pool, req.user, id(req.params.id))));
+    router.post('/schedules/:id/pod-link', allow('LOGISTICS', 'MANAGEMENT', 'ADMIN'), async (req, res) => res.status(201).json(await createLink(pool, req.user, id(req.params.id))));
+  router.delete('/schedules/:id/pod-link', allow('LOGISTICS', 'MANAGEMENT', 'ADMIN'), async (req, res) => res.json(await revokeLink(pool, id(req.params.id))));
   router.use('/config', allow('MANAGEMENT', 'ADMIN'));
   for (const [kind, table] of [['workflows', 'approval_workflows'], ['policies', 'business_policy_rules']]) {
     router.get(`/config/${kind}`, async (req, res) => {
