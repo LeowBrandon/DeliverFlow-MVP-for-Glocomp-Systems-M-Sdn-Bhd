@@ -1,7 +1,7 @@
+import { readFile, readdir } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import pool from '../src/config/db.js';
 import { createApp } from '../server.js';
-import { readFile, readdir } from 'node:fs/promises';
 
 let server;
 try {
