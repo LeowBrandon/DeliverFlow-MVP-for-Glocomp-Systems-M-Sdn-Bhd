@@ -82,6 +82,13 @@ test('PostgreSQL + HTTP critical workflows in an isolated schema', {timeout: 120
       const own = (await call('SALES', 'GET', '/requests', undefined, 200)).data.requests;
       assert.ok(own.every(r => r.requested_by === users.SALES.id));
     });
+    await t.test('U04 malformed normal requests reject missing runs, invalid dates and nonpositive weights without inserts', async () => {
+      const before = (await db.query('SELECT count(*) FROM delivery_requests')).rows[0].count;
+      for (const patch of [{preferred_run: null}, {requested_date: '2026-02-30'}, {shipment_weight_kg: 0}, {shipment_weight_kg: -1}]) {
+        await call('SALES', 'POST', '/requests', {...input, ...patch}, 400);
+      }
+      assert.equal((await db.query('SELECT count(*) FROM delivery_requests')).rows[0].count, before);
+    });
     await t.test('sequential approvals, wrong roles, snapshot changes and immutable decision history', async () => {
       const request = await create('SALES', {delivery_type: 'PROJECT', preferred_run: null});
       const original = await get(request);
@@ -100,6 +107,10 @@ test('PostgreSQL + HTTP critical workflows in an isolated schema', {timeout: 120
       assert.equal(view.history.length, 2);
       assert.equal(view.history[0].decided_by, users.LOGISTICS.id);
       await call('SALES', 'POST', '/requests', {...input, delivery_type: 'PROJECT'}, 422);
+      await call('MANAGEMENT', 'PUT', `/config/workflows/${config.id}`, {...configBody(config), steps: [{step_order: 1, approver_role: 'ADMIN', is_required: true}]}, 200);
+      const later = await create('SALES', {delivery_type: 'PROJECT'});
+      assert.deepEqual((await get(later)).steps.map(s => s.approver_role), ['ADMIN']);
+      assert.deepEqual((await get(request)).steps.map(s => s.approver_role), ['LOGISTICS', 'MANAGEMENT']);
       await call('MANAGEMENT', 'PUT', `/config/workflows/${config.id}`, configBody(config), 200);
     });
     await t.test('rejection stops workflow and requires remarks', async () => {
@@ -112,6 +123,8 @@ test('PostgreSQL + HTTP critical workflows in an isolated schema', {timeout: 120
       assert.equal(view.steps[1].status, 'SKIPPED');
       assert.equal(view.history.length, 1);
       await call('LOGISTICS', 'POST', `/requests/${request.id}/schedule`, {}, 409);
+      await call('MANAGEMENT', 'POST', `/requests/${request.id}/approvals/${view.steps[1].id}`, {decision: 'APPROVED'}, 409);
+      assert.equal((await get(request)).history.length, 1);
     });
     await t.test('concurrent duplicate approval accepts exactly one decision', async () => {
       const request = await create();
@@ -146,6 +159,10 @@ test('PostgreSQL + HTTP critical workflows in an isolated schema', {timeout: 120
       assert.deepEqual(after, before);
     });
     await t.test('server pricing chooses high-cost workflow and decimal arithmetic', async () => {
+      await call('ADMIN', 'PUT', '/config/pricing/NORMAL', {base_cost_rm: 499.89, per_kg_rm: 0.01}, 200);
+      const below = await create();
+      assert.equal(below.estimated_cost_rm, '499.99');
+      assert.equal((await get(below)).steps.length, 1);
       await call('ADMIN', 'PUT', '/config/pricing/NORMAL', {base_cost_rm: 499.90, per_kg_rm: 0.01}, 200);
       const request = await create();
       assert.equal(request.estimated_cost_rm, '500.00');
@@ -165,6 +182,35 @@ test('PostgreSQL + HTTP critical workflows in an isolated schema', {timeout: 120
       await call('ADMIN', 'PUT', `/config/policies/${saved.id}`, {...config, is_active: false}, 200);
       await create('SALES', {urgency: 'URGENT'});
       assert.ok((await call('ADMIN', 'GET', '/config/audit', undefined, 200)).data.length >= 8);
+    });
+    await t.test('U14 U16 maximum-weight policy enforces its boundary and records configuration actor/before/after', async () => {
+      const cfg = {rule_name: 'UAT weight limit', conditions: {all: [{field: 'shipment_weight_kg', op: 'gt', value: 100}]},
+        actions: {type: 'REJECT', message: 'UAT maximum weight exceeded'}, priority: 0, is_active: true};
+      const saved = (await call('MANAGEMENT', 'POST', '/config/policies', cfg, 201)).data;
+      await create('SALES', {shipment_weight_kg: 100});
+      const before = (await db.query('SELECT count(*) FROM delivery_requests')).rows[0].count;
+      const blocked = await call('SALES', 'POST', '/requests', {...input, shipment_weight_kg: 100.01}, 422);
+      assert.equal(blocked.data.error, 'UAT maximum weight exceeded');
+      assert.equal((await db.query('SELECT count(*) FROM delivery_requests')).rows[0].count, before);
+      await call('ADMIN', 'PUT', `/config/policies/${saved.id}`, {...cfg, is_active: false}, 200);
+      await create('SALES', {shipment_weight_kg: 100.01});
+      const records = (await call('ADMIN', 'GET', '/config/audit', undefined, 200)).data.filter(r => r.entity_type === 'policies' && r.entity_id === saved.id);
+      assert.equal(records.length, 2);
+      assert.equal(records[0].actor_id, users.MANAGEMENT.id);
+      assert.equal(records[0].before_value, null);
+      assert.equal(records[1].actor_id, users.ADMIN.id);
+      assert.equal(records[1].before_value.is_active, true);
+      assert.equal(records[1].after_value.is_active, false);
+      assert.ok(records.every(r => r.created_at));
+    });
+    await t.test('U13 U15 configuration writes reject unauthorized users, unknown operators and invalid actions', async () => {
+      const cfg = {rule_name: 'Must not persist', conditions: {}, actions: {type: 'REJECT', message: 'UAT reject'}, priority: 1, is_active: true};
+      const before = (await db.query('SELECT count(*) FROM business_policy_rules')).rows[0].count;
+      await call('SALES', 'POST', '/config/policies', cfg, 403);
+      await call('LOGISTICS', 'POST', '/config/policies', cfg, 403);
+      await call('MANAGEMENT', 'POST', '/config/policies', {...cfg, conditions: {all: [{field: 'shipment_weight_kg', op: 'execute', value: 1}]}}, 400);
+      await call('MANAGEMENT', 'POST', '/config/policies', {...cfg, actions: {type: 'EXECUTE', message: 'Invalid'}}, 400);
+      assert.equal((await db.query('SELECT count(*) FROM business_policy_rules')).rows[0].count, before);
     });
     await t.test('same-priority conflict rolls back the entire submission', async () => {
       const cfg = {name: 'Conflict', conditions: {delivery_type: 'NORMAL', cost_lt: 500}, priority: 30, is_active: true, steps: [{step_order: 1, approver_role: 'LOGISTICS', is_required: true}]};
@@ -223,6 +269,36 @@ test('PostgreSQL + HTTP critical workflows in an isolated schema', {timeout: 120
       const results = await Promise.all(requests.map((r, i) => call('LOGISTICS', 'POST', `/requests/${r.id}/schedule`, {
         vehicle_id: vehicles[i].id, driver_id: users.DRIVER.id, scheduled_start: '2026-11-05T09:00:00+08:00', scheduled_end: '2026-11-05T18:00:00+08:00'})));
       assert.deepEqual(results.map(r => r.status).sort(), [201, 409]);
+    });
+    await t.test('U19 both normal departures work and wrong dates/runs are rejected', async () => {
+      const vehicle = (await call('MANAGEMENT', 'POST', '/config/vehicles', {plate_number: 'UAT-RUNS', vehicle_type: 'VAN', max_load_kg: 100}, 201)).data;
+      for (const [run, hour, wrongHour] of [['MORNING', '10', '15'], ['AFTERNOON', '15', '10']]) {
+        const request = await create('SALES', {requested_date: '2026-11-07', preferred_run: run}); await approve(request);
+        const body = {vehicle_id: vehicle.id, scheduled_start: `2026-11-07T${hour}:00:00+08:00`, scheduled_end: `2026-11-07T${Number(hour) + 1}:00:00+08:00`};
+        await call('LOGISTICS', 'POST', `/requests/${request.id}/schedule`, {...body, scheduled_start: `2026-11-07T${wrongHour}:00:00+08:00`, scheduled_end: '2026-11-07T18:00:00+08:00'}, 422);
+        await call('LOGISTICS', 'POST', `/requests/${request.id}/schedule`, {...body, scheduled_start: `2026-11-08T${hour}:00:00+08:00`, scheduled_end: '2026-11-08T18:00:00+08:00'}, 422);
+        await call('LOGISTICS', 'POST', `/requests/${request.id}/schedule`, body, 201);
+        assert.equal((await get(request)).schedules.length, 1);
+      }
+    });
+    await t.test('U21 inactive vehicle, unknown capacity, wrong type, non-driver and inactive driver are rejected', async () => {
+      const vehicle = (await call('MANAGEMENT', 'POST', '/config/vehicles', {plate_number: 'UAT-RESOURCES', vehicle_type: 'VAN', max_load_kg: 100}, 201)).data;
+      const request = await create('SALES', {requested_date: '2026-11-09'}); await approve(request);
+      const body = {vehicle_id: vehicle.id, scheduled_start: '2026-11-09T10:00:00+08:00', scheduled_end: '2026-11-09T12:00:00+08:00'};
+      // Fixture changes stay inside the isolated test schema.
+      await db.query('UPDATE vehicles SET is_active=FALSE WHERE id=$1', [vehicle.id]);
+      await call('LOGISTICS', 'POST', `/requests/${request.id}/schedule`, body, 422);
+      await db.query('UPDATE vehicles SET is_active=TRUE,max_load_kg=NULL WHERE id=$1', [vehicle.id]);
+      await call('LOGISTICS', 'POST', `/requests/${request.id}/schedule`, body, 422);
+      await db.query('UPDATE vehicles SET max_load_kg=100 WHERE id=$1', [vehicle.id]);
+      await call('LOGISTICS', 'POST', `/requests/${request.id}/schedule`, {...body, driver_id: users.SALES.id}, 422);
+      await db.query('UPDATE app_users SET is_active=FALSE WHERE id=$1', [users.DRIVER.id]);
+      try { await call('LOGISTICS', 'POST', `/requests/${request.id}/schedule`, {...body, driver_id: users.DRIVER.id}, 422); }
+      finally { await db.query('UPDATE app_users SET is_active=TRUE WHERE id=$1', [users.DRIVER.id]); }
+      assert.equal((await get(request)).schedules.length, 0);
+      const typed = await create('SALES', {requested_date: '2026-11-09', requested_vehicle_type: 'TRUCK'}); await approve(typed);
+      await call('LOGISTICS', 'POST', `/requests/${typed.id}/schedule`, body, 422);
+      assert.equal((await get(typed)).schedules.length, 0);
     });
   } catch (error) {
     console.error('Integration failure:', error.message);
