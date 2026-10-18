@@ -1,3 +1,4 @@
+import { podView, submitPod } from './services/podSubmission.js';
 import { listAssigned, assignedDetail } from './services/driver.js';
 import { Router } from 'express';
 import { authenticate, allow } from './auth.js';
@@ -8,6 +9,8 @@ import { createLink, revokeLink } from './services/podLinks.js';
 
 export function apiRouter(pool) {
   const router = Router();
+  router.get('/pod/:secret', async (req, res) => res.json(await podView(pool, req.params.secret)));
+  router.post('/pod/:secret/submit', async (req, res) => res.json(await submitPod(pool, req.params.secret, req.body)));
   router.use(authenticate(pool));
   router.get('/me', (req, res) => res.json(req.user));
   router.post('/requests', allow('SALES', 'PROCUREMENT', 'PRODUCT'), async (req, res) => {
