@@ -7,6 +7,7 @@ import pg from 'pg';
 import pool from '../src/config/db.js';
 import { createApp } from '../server.js';
 import { hashToken } from '../src/auth.js';
+import { resolveLink } from '../src/services/podLinks.js';
 
 // Each invocation creates its own namespace. Never drop or clear the user's data.
 test('PostgreSQL + HTTP critical workflows in an isolated schema', {timeout: 120000}, async t => {
@@ -311,7 +312,6 @@ test('PostgreSQL + HTTP critical workflows in an isolated schema', {timeout: 120
       await call(null, 'GET', '/driver/deliveries', undefined, 401);
     });
  
-
     await t.test('U19 both normal departures work and wrong dates/runs are rejected', async () => {
       const vehicle = (await call('MANAGEMENT', 'POST', '/config/vehicles', {plate_number: 'UAT-RUNS', vehicle_type: 'VAN', max_load_kg: 100}, 201)).data;
       for (const [run, hour, wrongHour] of [['MORNING', '10', '15'], ['AFTERNOON', '15', '10']]) {
@@ -342,6 +342,55 @@ test('PostgreSQL + HTTP critical workflows in an isolated schema', {timeout: 120
       await call('LOGISTICS', 'POST', `/requests/${typed.id}/schedule`, body, 422);
       assert.equal((await get(typed)).schedules.length, 0);
     });
+
+        await t.test('POD links are single-use, expiring, revocable and return a full URL', async () => {
+      const secretOf = link => link.url.split('/pod/')[1];
+      const v = (await call('MANAGEMENT', 'POST', '/config/vehicles', {plate_number: 'TEST-LINK', vehicle_type: 'VAN', max_load_kg: 100}, 201)).data;
+      const request = await create('SALES', {requested_date: '2026-12-02'});
+      await approve(request);
+      const scheduled = (await call('LOGISTICS', 'POST', `/requests/${request.id}/schedule`,
+        {vehicle_id: v.id, driver_id: users.DRIVER.id, scheduled_start: '2026-12-02T10:00:00+08:00', scheduled_end: '2026-12-02T12:00:00+08:00'}, 201)).data;
+
+      // Only staff may create a link.
+      await call('DRIVER', 'POST', `/schedules/${scheduled.id}/pod-link`, undefined, 403);
+      await call('SALES', 'POST', `/schedules/${scheduled.id}/pod-link`, undefined, 403);
+      await call(null, 'POST', `/schedules/${scheduled.id}/pod-link`, undefined, 401);
+
+      // A full URL is returned once; the database only holds the hash.
+      const first = (await call('LOGISTICS', 'POST', `/schedules/${scheduled.id}/pod-link`, undefined, 201)).data;
+      assert.match(first.url, /\/pod\/[a-f0-9]{64}$/);
+      assert.ok(!('secret' in first), 'raw secret returned outside the URL');
+      const stored = (await db.query('SELECT token_hash FROM pod_links WHERE id=$1', [first.id])).rows[0].token_hash;
+      assert.notEqual(stored, secretOf(first));
+      assert.equal((await resolveLink(db, secretOf(first))).schedule_id, scheduled.id);
+
+      // A replacement link revokes the previous one.
+      const second = (await call('LOGISTICS', 'POST', `/schedules/${scheduled.id}/pod-link`, undefined, 201)).data;
+      assert.equal(await resolveLink(db, secretOf(first)), null);
+      assert.equal((await resolveLink(db, secretOf(second))).schedule_id, scheduled.id);
+
+      // Revocation ends the live link.
+      await call('LOGISTICS', 'DELETE', `/schedules/${scheduled.id}/pod-link`, undefined, 200);
+      assert.equal(await resolveLink(db, secretOf(second)), null);
+      await call('LOGISTICS', 'DELETE', `/schedules/${scheduled.id}/pod-link`, undefined, 404);
+
+      // Expired links are refused.
+      const third = (await call('LOGISTICS', 'POST', `/schedules/${scheduled.id}/pod-link`, undefined, 201)).data;
+      await db.query("UPDATE pod_links SET expires_at=NOW()-INTERVAL '1 second' WHERE id=$1", [third.id]);
+      assert.equal(await resolveLink(db, secretOf(third)), null);
+
+      // Used links are refused, and a closed schedule cannot get a new link.
+      const fourth = (await call('LOGISTICS', 'POST', `/schedules/${scheduled.id}/pod-link`, undefined, 201)).data;
+      await db.query('UPDATE pod_links SET used_at=NOW() WHERE id=$1', [fourth.id]);
+      assert.equal(await resolveLink(db, secretOf(fourth)), null);
+      await db.query("UPDATE delivery_schedules SET status='COMPLETED' WHERE id=$1", [scheduled.id]);
+      await call('LOGISTICS', 'POST', `/schedules/${scheduled.id}/pod-link`, undefined, 409);
+
+      // Malformed and unknown secrets get the same answer.
+      assert.equal(await resolveLink(db, 'not-a-secret'), null);
+      assert.equal(await resolveLink(db, randomBytes(32).toString('hex')), null);
+    });
+
   } catch (error) {
     console.error('Integration failure:', error.message);
     if (error.stderr) console.error(error.stderr.toString());
@@ -352,6 +401,7 @@ test('PostgreSQL + HTTP critical workflows in an isolated schema', {timeout: 120
     await pool.end();
   }
 });
+
 
 function configBody(config) {
   return {name: config.name, description: config.description, conditions: config.conditions, priority: config.priority, is_active: config.is_active,
