@@ -1,0 +1,133 @@
+{
+  "started_at": "2026-10-12T16:29:34.323Z",
+  "timezone": "Asia/Kuala_Lumpur",
+  "scope": "Assisted API UAT; no frontend or client acceptance sign-off",
+  "checks": [
+    {
+      "name": "Running local API and database health",
+      "status": "PASS",
+      "evidence": {
+        "api": "http://127.0.0.1:3001/api",
+        "schema": "public"
+      }
+    },
+    {
+      "name": "Authenticate existing Sales, Logistics and Management demo accounts",
+      "status": "PASS",
+      "evidence": {
+        "SALES": "1",
+        "LOGISTICS": "2",
+        "MANAGEMENT": "3"
+      }
+    },
+    {
+      "name": "Existing request #1 has trusted RM300 cost and completed sequential approvals",
+      "status": "PASS",
+      "evidence": {
+        "request_id": "1",
+        "history": [
+          {
+            "decided_by": "2",
+            "decision": "APPROVED",
+            "decided_at": "2026-10-12T16:24:59.822Z"
+          },
+          {
+            "decided_by": "3",
+            "decision": "APPROVED",
+            "decided_at": "2026-10-12T16:26:04.575Z"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Sales cannot schedule a request",
+      "status": "PASS",
+      "evidence": {
+        "http_status": 403
+      }
+    },
+    {
+      "name": "Logistics schedules approved Project request #1 on its UAT vehicle",
+      "status": "PASS",
+      "evidence": {
+        "schedule_id": "1",
+        "reused_existing": false,
+        "malaysia_interval": "2026-10-14 09:00-17:00 +08:00",
+        "status": "PLANNED"
+      }
+    },
+    {
+      "name": "Duplicate scheduling is blocked",
+      "status": "PASS",
+      "evidence": {
+        "http_status": 409
+      }
+    },
+    {
+      "name": "Unauthenticated reads and Sales configuration access are blocked",
+      "status": "PASS",
+      "evidence": {
+        "unauthenticated": 401,
+        "unauthorized_configuration": 403
+      }
+    },
+    {
+      "name": "Sales cannot supply an authoritative approval cost",
+      "status": "PASS",
+      "evidence": {
+        "http_status": 400
+      }
+    },
+    {
+      "name": "New test request rejects Management approval before Logistics",
+      "status": "PASS",
+      "evidence": {
+        "request_id": "2",
+        "http_status": 409
+      }
+    },
+    {
+      "name": "New test request completes Logistics then Management approvals through the running API",
+      "status": "PASS",
+      "evidence": {
+        "request_id": "2",
+        "status": "APPROVED",
+        "decision_count": 2
+      }
+    },
+    {
+      "name": "A different approved request cannot overlap vehicle #1; no failed schedule persists",
+      "status": "PASS",
+      "evidence": {
+        "request_id": "2",
+        "http_status": 409,
+        "persisted_schedules": 0
+      }
+    },
+    {
+      "name": "Original request preserves both approval records and exactly one schedule",
+      "status": "PASS",
+      "evidence": {
+        "request_id": "1",
+        "decision_count": 2,
+        "active_schedules": 1
+      }
+    },
+    {
+      "name": "Revoke only this run’s temporary credentials",
+      "status": "PASS",
+      "evidence": {
+        "revoked_count": 3,
+        "previous_user_tokens_unchanged": true
+      }
+    }
+  ],
+  "artifacts": {
+    "original_request_id": "1",
+    "vehicle_id": "1",
+    "schedule_id": "1",
+    "conflict_probe_request_id": "2"
+  },
+  "completed_at": "2026-10-12T16:29:34.708Z",
+  "status": "PASS"
+}

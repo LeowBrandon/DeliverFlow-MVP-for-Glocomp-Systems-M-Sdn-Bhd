@@ -2,6 +2,8 @@
 
 Repository: `C:\Users\User\Projects\deliverflow`; branch: `chore/database-foundation`.
 
+Update — 13 October 2026: the foundation was merged to main, and the user subsequently requested assisted API UAT. The expanded run passed 13 live-API checks, 20 isolated integration scenarios and 17 unit tests. See [the UAT results](uat-results-2026-10-13.md). The tables below preserve the original implementation verification.
+
 ## Actual results
 
 | Check | Result |

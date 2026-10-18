@@ -1,0 +1,31 @@
+{
+  "date_malaysia": "2026-10-13",
+  "timezone": "Asia/Kuala_Lumpur",
+  "receipt_type": "Summary of successful command outputs captured during this chat",
+  "application_commit": "bb15476155b3ee9ef6e2d4daf8ff326c17f705df",
+  "test_changes": "Additional UAT coverage in backend/test/integration.test.js; application code unchanged",
+  "schema": "df_test_1791822661135_ec9817c8",
+  "integration": {
+    "command": "npm.cmd run test:integration",
+    "exit_code": 0,
+    "scenarios_passed": 20,
+    "node_reported_tests_including_parent": 21,
+    "failed": 0,
+    "skipped": 0,
+    "expected_fault": "P0001 from the intentional rollback test"
+  },
+  "unit": {
+    "command": "npm.cmd test",
+    "exit_code": 0,
+    "passed": 17,
+    "failed": 0,
+    "skipped": 0
+  },
+  "live_api": {
+    "command": "node scripts/runLocalUat.js --confirm-local-demo",
+    "exit_code": 0,
+    "checks_passed": 13,
+    "evidence_file": "local-api-latest.json"
+  },
+  "not_executed": ["U25 production firewall and SSO", "frontend usability", "client acceptance", "load testing"]
+}

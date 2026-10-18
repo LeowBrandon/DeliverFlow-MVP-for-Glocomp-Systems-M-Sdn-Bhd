@@ -2,6 +2,8 @@
 
 Status: proposed, not yet signed off by Glocomp. Execute through an API client until frontend integration is available. Use approved test identities, a development database, configured pricing and reviewed demo workflows. Keep tokens private. Record actual result, tester, time, request ID and evidence for each row; no row is marked business-accepted by automated testing alone.
 
+Execution update — 13 October 2026: assisted API verification of U01–U24 passed using the running local demo and isolated PostgreSQL fixtures. U25 remains unexecuted. See [the results and evidence](uat-results-2026-10-13.md). Client acceptance remains pending.
+
 | ID | Scenario / action | Expected result |
 | --- | --- | --- |
 | U01 | Sales, Procurement and Product each submit a valid Normal request | 201; server requester ID; trusted calculated cost; one approval instance per request |
