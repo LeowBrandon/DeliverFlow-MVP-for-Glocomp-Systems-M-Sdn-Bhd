@@ -4,7 +4,17 @@ import { hashToken } from '../auth.js';
 import { transaction } from './deliveries.js';
 
 // How long a driver link stays usable. Revoked or used links die sooner.
-export const LINK_TTL_HOURS = 72;
+// Temporary default of 72 hours, waiting for confirmation from Felicia. Override with POD_LINK_TTL_HOURS.
+export const LINK_TTL_HOURS = Number(process.env.POD_LINK_TTL_HOURS ?? 72);
+
+// Production must use a configured HTTPS address. Localhost is allowed in development only.
+export function publicBaseUrl() {
+  const base = process.env.PUBLIC_BASE_URL;
+  if (process.env.NODE_ENV === 'production') {
+    check(base && base.startsWith('https://'), 500, 'PUBLIC_BASE_URL must be an HTTPS URL in production');
+  }
+  return (base || '[localhost](http://localhost:5173)').replace(/\/+$/, '');
+}
 
 // Secrets are stored hashed, exactly like api_access_tokens.token_hash.
 export const newSecret = () => randomBytes(32).toString('hex');
@@ -22,7 +32,9 @@ export async function createLink(pool, actor, scheduleId) {
     const link = (await db.query(`INSERT INTO pod_links(schedule_id,token_hash,expires_at,created_by)
       VALUES ($1,$2,NOW()+($3 || ' hours')::interval,$4) RETURNING id,schedule_id,expires_at`, [scheduleId, hashToken(secret), LINK_TTL_HOURS, actor.id])).rows[0];
     // The raw secret is returned once and never stored.
-    return {...link, secret, expires_in_hours: LINK_TTL_HOURS};
+        // Returned once. Never log it, because it works like a password.
+    return {...link, url: `${publicBaseUrl()}/pod/${secret}`, expires_in_hours: LINK_TTL_HOURS};
+
   });
 }
 
