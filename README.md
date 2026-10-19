@@ -26,6 +26,10 @@ The paragraph above describes the original scaffold. The local backend now inclu
 
 Start with the setup guide: existing migrations 001-004 must be baselined once before migration 005. Submission requires Management-configured pricing; no production rates are assumed. Production SSO/deployment, human UAT and 50-user load testing remain pending.
 
+### React integration — 13 October 2026
+
+The local frontend now provides authenticated delivery forms, records/history, approval actions, planning/resource assignment and Management configuration screens connected to the existing API. It follows the supplied prototype's visual structure. See [frontend setup and scope](docs/frontend-integration.md) and [browser verification](docs/frontend-verification.md). Run `npm.cmd run dev` inside `frontend/` while the backend is running, then sign in with an operator-issued token. Production SSO and the driver's screens remain separate integrations.
+
 ## Requirements
 
 - Git

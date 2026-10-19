@@ -1,0 +1,88 @@
+export const roleNames = {SALES: 'Sales', PROCUREMENT: 'Procurement', PRODUCT: 'Product', LOGISTICS: 'Logistics', MANAGEMENT: 'Management', ADMIN: 'Admin', DRIVER: 'Driver'}
+export const isRequester = role => ['SALES', 'PROCUREMENT', 'PRODUCT'].includes(role)
+export const isOperational = role => ['LOGISTICS', 'MANAGEMENT', 'ADMIN'].includes(role)
+export const canManageResources = role => ['LOGISTICS', 'MANAGEMENT', 'ADMIN'].includes(role)
+export const isManager = role => ['MANAGEMENT', 'ADMIN'].includes(role)
+export const availabilityNames = {AVAILABLE:'Available',LIMITED:'Limited',FULL:'Full',UNAVAILABLE:'Unavailable',NOT_PLANNED:'Not planned yet'}
+export function availabilityStatus(status) {
+  return Object.hasOwn(availabilityNames,status) ? status : 'UNAVAILABLE'
+}
+export function availabilityReason(status) {
+  return {AVAILABLE:'Planned capacity is available. Logistics must confirm your request.',LIMITED:'Capacity remains, but load space or delivery stops are running low.',FULL:'The planned shared trips have no remaining capacity. Logistics may be able to add another trip.',NOT_PLANNED:'No matching schedule has been confirmed by Logistics.',RESERVED:'Vehicles are reserved, but space for another delivery has not been confirmed. Ask Logistics.',NO_FIT:'The entered shipment does not fit the remaining capacity on any matching trip.',DEPARTED:'This departure time has passed.',UNAVAILABLE:'A required vehicle or driver is unavailable.',CHECK_LOGISTICS:'Logistics must resolve a vehicle or driver availability issue.'}[status] ?? 'Ask Logistics to confirm availability.'
+}
+export function availabilityBookingCount(run) {
+  return (run.reservations?.length ?? 0)+(run.trips ?? []).reduce((n,t)=>n+Math.max(0,t.max_stops-t.remaining_stops),0)
+}
+export const money = value => value == null ? 'Not calculated' : new Intl.NumberFormat('en-MY', {style: 'currency', currency: 'MYR'}).format(Number(value))
+export const label = value => String(value ?? '—').replaceAll('_', ' ').toLowerCase().replace(/\b\w/g, s => s.toUpperCase())
+export function malaysiaDate(value = new Date()) {
+  const parts = new Intl.DateTimeFormat('en-CA', {timeZone: 'Asia/Kuala_Lumpur', year: 'numeric', month: '2-digit', day: '2-digit'}).formatToParts(new Date(value))
+  const find = type => parts.find(p => p.type === type).value
+  return `${find('year')}-${find('month')}-${find('day')}`
+}
+export function dateLabel(value) {
+  if (!value) return '—'
+  return new Intl.DateTimeFormat('en-MY', {dateStyle: 'medium', timeZone: 'Asia/Kuala_Lumpur'}).format(new Date(value.length === 10 ? `${value}T00:00:00+08:00` : value))
+}
+// Calendar-only arithmetic avoids local timezone shifts around midnight and year boundaries.
+export function shiftDate(day, offset) {
+  return new Date(Date.parse(`${day}T00:00:00Z`) + offset * 86400000).toISOString().slice(0, 10)
+}
+export function weekStart(day) {
+  const weekday = new Date(`${day}T00:00:00Z`).getUTCDay()
+  return shiftDate(day, -((weekday + 6) % 7))
+}
+export function timeLabel(value) {
+  if (!value) return '—'
+  return new Intl.DateTimeFormat('en-MY', {dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Kuala_Lumpur'}).format(new Date(value))
+}
+export function timestamp(value) {
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)) throw new Error('Choose a valid date and time.')
+  return `${value}:00+08:00`
+}
+export function deliveryPayload(form, type) {
+  const result = {delivery_type: type}
+  for (const name of ['customer_name', 'delivery_address', 'requested_date', 'requirements', 'shipment_size', 'priority', 'urgency', 'delivery_zone', 'requested_vehicle_type', 'customer_contact_name', 'customer_contact_phone']) {
+    const value = String(form.get(name) ?? '').trim()
+    if (value) result[name] = value
+  }
+  result.shipment_weight_kg = Number(form.get('shipment_weight_kg'))
+  if (type === 'NORMAL') result.preferred_run = form.get('preferred_run')
+  return result
+}
+export const conditionFields = {
+  delivery_type: ['Delivery type', 'string'], estimated_cost_rm: ['Calculated cost (RM)', 'number'], shipment_weight_kg: ['Shipment weight (kg)', 'number'],
+  shipment_size: ['Shipment size', 'string'], priority: ['Priority', 'string'], urgency: ['Urgency', 'string'], delivery_zone: ['Delivery zone', 'string'],
+  requested_vehicle_type: ['Vehicle type', 'string'], preferred_run: ['Preferred run', 'string'], requested_date: ['Requested date', 'string'],
+  customer_contact_name: ['Contact name', 'string'], customer_contact_phone: ['Contact phone', 'string'], requirements: ['Requirements', 'string'], requester_role: ['Requester role', 'string'],
+}
+export const operatorNames = {eq: 'Equals', ne: 'Does not equal', gt: 'Greater than', gte: 'At least', lt: 'Less than', lte: 'At most', in: 'Is one of', not_in: 'Is not one of', exists: 'Has a value'}
+export function conditionDraft(conditions = {}) {
+  const all = [...(conditions.all ?? [])]
+  if (conditions.delivery_type) all.push({field: 'delivery_type', op: 'eq', value: conditions.delivery_type})
+  if (conditions.cost_gte !== undefined) all.push({field: 'estimated_cost_rm', op: 'gte', value: conditions.cost_gte})
+  if (conditions.cost_lt !== undefined) all.push({field: 'estimated_cost_rm', op: 'lt', value: conditions.cost_lt})
+  const draft = rows => rows.map(r => ({...r, value: Array.isArray(r.value) ? r.value.join('\n') : String(r.value)}))
+  return {all: draft(all), any: draft(conditions.any ?? [])}
+}
+export function buildConditions(draft) {
+  const result = {}
+  for (const group of ['all', 'any']) {
+    if (!draft[group].length) continue
+    result[group] = draft[group].map(({field, op, value}) => {
+      const numeric = conditionFields[field]?.[1] === 'number'
+      const scalar = raw => {
+        if (!String(raw).trim()) throw new Error('Every condition needs a value.')
+        const parsed = numeric ? Number(raw) : String(raw).trim()
+        if (numeric && !Number.isFinite(parsed)) throw new Error('Numeric conditions need a valid number.')
+        return parsed
+      }
+      return {field, op, value: op === 'exists' ? value === 'true' : ['in', 'not_in'].includes(op) ? String(value).split(/\r?\n/).map(scalar) : scalar(value)}
+    })
+  }
+  return result
+}
+export function filterRequests(rows, {search = '', status = '', type = '', date = ''}) {
+  const term = search.trim().toLowerCase()
+  return rows.filter(r => (!term || `${r.id} ${r.customer_name}`.toLowerCase().includes(term)) && (!status || r.status === status) && (!type || r.delivery_type === type) && (!date || r.requested_date === date))
+}

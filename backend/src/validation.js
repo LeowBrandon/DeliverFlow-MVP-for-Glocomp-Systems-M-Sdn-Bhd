@@ -17,6 +17,14 @@ export function number(value, name, min, max, decimals = 2) {
   check(typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max && Math.abs(value * 10 ** decimals - Math.round(value * 10 ** decimals)) < 0.00001, 400, `Invalid ${name}`);
   return value;
 }
+export function driverPhone(value) {
+  const raw = text(value, 'phone_number', 30);
+  check(/^[+\d ()-]+$/.test(raw), 400, 'Enter a phone number with country code, or a Malaysian local number');
+  let phone = raw.replace(/[ ()-]/g, '');
+  if (/^0[1-9]\d{7,9}$/.test(phone)) phone = `+60${phone.slice(1)}`;
+  check(/^\+[1-9]\d{7,14}$/.test(phone), 400, 'Enter a valid international phone number, e.g. +60123456789');
+  return phone;
+}
 export function date(value) {
   check(typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value), 400, 'requested_date must be YYYY-MM-DD');
   const parsed = new Date(`${value}T00:00:00Z`);

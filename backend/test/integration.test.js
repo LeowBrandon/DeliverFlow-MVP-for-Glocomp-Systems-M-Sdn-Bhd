@@ -22,7 +22,7 @@ test('PostgreSQL + HTTP critical workflows in an isolated schema', {timeout: 120
     const env = {...process.env, PGOPTIONS: `-c search_path=${schema}`};
     execFileSync(process.execPath, ['scripts/migrate.js', '--baseline-existing'], {env, stdio: 'pipe'});
     execFileSync(process.execPath, ['scripts/migrate.js'], {env, stdio: 'pipe'});
-    assert.equal((await db.query('SELECT count(*) FROM schema_migrations')).rows[0].count, '5');
+    assert.equal(Number((await db.query('SELECT count(*) FROM schema_migrations')).rows[0].count), (await readdir(migrations)).filter(f => /^\d{3}_.+\.sql$/.test(f)).length);
     await db.query(await readFile(new URL('../../database/seeds/001_demo_approval_workflows.sql', import.meta.url), 'utf8'));
     const users = {}, tokens = {};
     for (const role of ['SALES', 'PROCUREMENT', 'PRODUCT', 'LOGISTICS', 'MANAGEMENT', 'ADMIN', 'DRIVER']) {
@@ -64,6 +64,33 @@ test('PostgreSQL + HTTP critical workflows in an isolated schema', {timeout: 120
       await db.query('UPDATE app_users SET is_active=FALSE WHERE id=$1', [users.DRIVER.id]);
       await call('DRIVER', 'GET', '/me', undefined, 401);
       await db.query('UPDATE app_users SET is_active=TRUE WHERE id=$1', [users.DRIVER.id]);
+    });
+    await t.test('resource managers add audited drivers; unauthorized roles, invalid inputs and privilege injection fail', async () => {
+      const body={full_name:'  New Driver  ',email:'  New.Driver@Example.test  ',phone_number:'012-3456789'};
+      await call(null,'POST','/config/drivers',body,401);
+      for(const role of ['SALES','PROCUREMENT','PRODUCT','DRIVER']) await call(role,'POST','/config/drivers',body,403);
+      for(const patch of [{role:'ADMIN'},{is_active:false},{requested_by:users.ADMIN.id},{password:'secret'},{full_name:' '},{email:'invalid'},{email:'a@b.test\nextra'},{phone_number:null},{phone_number:''},{phone_number:'123'},{phone_number:'+60notaphone'},{phone_number:'++60123456789'}]) {
+        await call('MANAGEMENT','POST','/config/drivers',{...body,...patch},400);
+      }
+      const before=Number((await db.query('SELECT count(*) FROM api_access_tokens')).rows[0].count);
+      const driver=(await call('MANAGEMENT','POST','/config/drivers',body,201)).data;
+      assert.equal(driver.full_name,'New Driver');assert.equal(driver.email,'new.driver@example.test');
+      assert.equal(driver.role,'DRIVER');assert.equal(driver.is_active,true);assert.equal(driver.phone_number,'+60123456789');
+      assert.equal(Number((await db.query('SELECT count(*) FROM api_access_tokens')).rows[0].count),before);
+      const listed=(await call('LOGISTICS','GET','/drivers',undefined,200)).data;
+      assert.equal(listed.find(d=>d.id===driver.id).phone_number,'+60123456789');
+      assert.equal(listed.find(d=>d.id===users.DRIVER.id).phone_number,null);
+      assert.equal((await db.query('SELECT updated_by FROM driver_contact_details WHERE driver_user_id=$1',[driver.id])).rows[0].updated_by,users.MANAGEMENT.id);
+      await call('ADMIN','POST','/config/drivers',{...body,email:'NEW.DRIVER@EXAMPLE.TEST'},409);
+      await call('ADMIN','POST','/config/drivers',{full_name:'Duplicate Staff',email:users.SALES.email,phone_number:'+60123456789'},409);
+      const adminDriver=(await call('ADMIN','POST','/config/drivers',{full_name:'Admin Added Driver',email:'admin-driver@example.test',phone_number:'+65 8123 4567'},201)).data;
+      assert.equal(adminDriver.role,'DRIVER');assert.equal(adminDriver.phone_number,'+6581234567');
+      const records=(await db.query("SELECT * FROM configuration_audit_records WHERE entity_type='driver' ORDER BY id")).rows;
+      assert.equal(records.length,2);assert.equal(records[0].actor_id,users.MANAGEMENT.id);
+      assert.equal(records[1].actor_id,users.ADMIN.id);assert.equal(records[0].before_value,null);
+      assert.equal(records[0].after_value.email,'new.driver@example.test');assert.equal(records[0].after_value.phone_number,'+60123456789');
+      const concurrent=await Promise.all(['ADMIN','MANAGEMENT'].map(role=>call(role,'POST','/config/drivers',{full_name:'Concurrent Driver',email:'concurrent-driver@example.test',phone_number:'+60123456789'})));
+      assert.deepEqual(concurrent.map(r=>r.status).sort(),[201,409]);
     });
     await t.test('missing trusted pricing fails closed without partial inserts', async () => {
       await call('SALES', 'POST', '/requests', input, 422);
@@ -299,6 +326,254 @@ test('PostgreSQL + HTTP critical workflows in an isolated schema', {timeout: 120
       const typed = await create('SALES', {requested_date: '2026-11-09', requested_vehicle_type: 'TRUCK'}); await approve(typed);
       await call('LOGISTICS', 'POST', `/requests/${typed.id}/schedule`, body, 422);
       assert.equal((await get(typed)).schedules.length, 0);
+    });
+    await t.test('shared trips: Sales privacy, capacity, zones, concurrency and legacy conflicts', async () => {
+      const day='2030-11-01';
+      const vehicle=(await call('ADMIN','POST','/config/vehicles',{plate_number:'SHARED-TEST',vehicle_type:'VAN',max_load_kg:100},201)).data;
+      const body={date:day,run:'MORNING',delivery_zone:'Local',vehicle_id:vehicle.id,driver_id:users.DRIVER.id,max_stops:2,scheduled_end:`${day}T12:00:00+08:00`};
+      const available=async (extra='')=>(await call('SALES','GET',`/availability?date=${day}&zone=Local${extra}`,undefined,200)).data;
+      assert.equal((await available()).runs[0].status,'NOT_PLANNED');
+      await call(null,'GET',`/availability?date=${day}`,undefined,401);
+      await call('DRIVER','GET',`/availability?date=${day}`,undefined,403);
+      await call('SALES','GET','/availability?date=2030-02-30',undefined,400);
+      await call('SALES','GET',`/availability?date=${day}&weight_kg=-1`,undefined,400);
+      await call('SALES','POST','/trips',body,403);
+      await call('LOGISTICS','POST','/trips',{...body,max_stops:0},400);
+      await call('LOGISTICS','POST','/trips',{...body,driver_id:users.SALES.id},422);
+      const trip=(await call('LOGISTICS','POST','/trips',body,201)).data;
+      const week=(await call('SALES','GET','/availability?date=2030-10-28&days=7&zone=Local',undefined,200)).data;
+      assert.equal(week.days.length,7);
+      assert.deepEqual(week.days.map(d=>d.date),['2030-10-28','2030-10-29','2030-10-30','2030-10-31','2030-11-01','2030-11-02','2030-11-03']);
+      assert.equal(week.days[4].runs[0].status,'AVAILABLE');
+      assert.equal(week.days[3].runs[0].status,'NOT_PLANNED');
+      assert.ok(!('plate_number' in week.days[4].runs[0].trips[0]));
+      assert.equal((await call('SALES','GET','/availability?date=2030-11-02&days=7',undefined,200)).data.days.flatMap(d=>d.runs.flatMap(r=>r.trips)).length,0);
+      await call('SALES','GET',`/availability?date=${day}&days=365`,undefined,400);
+      await call('LOGISTICS','POST','/trips',body,409);
+      const view=await available();
+      assert.equal(view.runs[0].status,'AVAILABLE');
+      assert.equal(view.runs[1].status,'NOT_PLANNED');
+      assert.equal(view.runs[0].trips[0].remaining_kg,100);
+      for(const name of ['plate_number','driver_name','customer_name','delivery_address','driver_id']) assert.ok(!(name in view.runs[0].trips[0]));
+      assert.equal((await available('&weight_kg=101')).runs[0].status,'NO_FIT');
+      const make=async patch=>{const r=await create('SALES',{requested_date:day,delivery_zone:'Local',...patch});await approve(r);return r;};
+      const wrongZone=await make({delivery_zone:'North'});
+      await call('LOGISTICS','POST',`/requests/${wrongZone.id}/trip`,{trip_id:trip.id},422);
+      const wrongRun=await make({preferred_run:'AFTERNOON'});
+      await call('LOGISTICS','POST',`/requests/${wrongRun.id}/trip`,{trip_id:trip.id},422);
+      const wrongDate=await make({requested_date:'2030-11-02'});
+      await call('LOGISTICS','POST',`/requests/${wrongDate.id}/trip`,{trip_id:trip.id},422);
+      const wrongType=await make({requested_vehicle_type:'TRUCK'});
+      await call('LOGISTICS','POST',`/requests/${wrongType.id}/trip`,{trip_id:trip.id},422);
+      const project=await make({delivery_type:'PROJECT'});
+      await call('LOGISTICS','POST',`/requests/${project.id}/trip`,{trip_id:trip.id},422);
+      const pending=await create('SALES',{requested_date:day,delivery_zone:'Local'});
+      await call('LOGISTICS','POST',`/requests/${pending.id}/trip`,{trip_id:trip.id},409);
+      const r1=await make({shipment_weight_kg:60});
+      await call('SALES','POST',`/requests/${r1.id}/trip`,{trip_id:trip.id},403);
+      await call('LOGISTICS','POST',`/requests/${r1.id}/trip`,{trip_id:trip.id,shipment_weight_kg:1},400);
+      await call('LOGISTICS','POST',`/requests/${r1.id}/trip`,{trip_id:trip.id},201);
+      const remaining=(await available()).runs[0].trips[0];
+      assert.equal(remaining.remaining_kg,40);assert.equal(remaining.remaining_stops,1);
+      await call('LOGISTICS','POST',`/requests/${r1.id}/trip`,{trip_id:trip.id},409);
+      await call('LOGISTICS','POST',`/trips/${trip.id}/cancel`,{reason:'Test'},409);
+      const heavy=await make({shipment_weight_kg:41});
+      await call('LOGISTICS','POST',`/requests/${heavy.id}/trip`,{trip_id:trip.id},409);
+      const candidates=[await make({shipment_weight_kg:20}),await make({shipment_weight_kg:20})];
+      const results=await Promise.all(candidates.map(r=>call('LOGISTICS','POST',`/requests/${r.id}/trip`,{trip_id:trip.id})));
+      assert.deepEqual(results.map(r=>r.status).sort(),[201,409]);
+      assert.equal((await available()).runs[0].status,'FULL');
+      const legacy=await make({});
+      await call('LOGISTICS','POST',`/requests/${legacy.id}/schedule`,{vehicle_id:vehicle.id,scheduled_start:`${day}T10:00:00+08:00`,scheduled_end:`${day}T11:00:00+08:00`},409);
+      const afternoon=(await call('LOGISTICS','POST','/trips',{...body,run:'AFTERNOON',scheduled_end:`${day}T18:00:00+08:00`},201)).data;
+      await call('SALES','POST',`/trips/${afternoon.id}/cancel`,{reason:'Test'},403);
+      await call('LOGISTICS','POST',`/trips/${afternoon.id}/cancel`,{reason:'Vehicle no longer required'},200);
+      assert.equal((await available()).runs[1].status,'NOT_PLANNED');
+      assert.ok(Number((await db.query("SELECT count(*) FROM configuration_audit_records WHERE entity_type='delivery_trip'")).rows[0].count)>=5);
+      // Cancelled deliveries release capacity; completed stops still consume the trip budget.
+      await db.query("UPDATE delivery_schedules SET status='CANCELLED' WHERE delivery_request_id=$1",[r1.id]);
+      assert.equal((await available()).runs[0].status,'LIMITED');
+      await db.query('UPDATE vehicles SET is_active=FALSE WHERE id=$1',[vehicle.id]);
+      assert.equal((await available()).runs[0].status,'CHECK_LOGISTICS');
+      await call('LOGISTICS','POST',`/requests/${heavy.id}/trip`,{trip_id:trip.id},422);
+      await db.query('UPDATE vehicles SET is_active=TRUE WHERE id=$1',[vehicle.id]);
+    });
+    await t.test('correct the same request with fresh approvals and preserve original requirements/history; undo mistaken planned bookings',async()=>{
+      const patch={requested_date:'2032-11-01',delivery_zone:'Local'};
+      const request=await create('SALES',patch);await approve(request);
+      const original=await get(request);
+      const count=(await db.query('SELECT count(*) FROM delivery_requests')).rows[0].count;
+      const changed={...input,...patch,delivery_zone:'North',preferred_run:'AFTERNOON'};
+      const correction={request:changed,reason:'Wrong zone and run selected',approval_instance_id:original.approval_instance.id};
+      await call('PRODUCT','POST',`/requests/${request.id}/correct`,correction,404);
+      await call('DRIVER','POST',`/requests/${request.id}/correct`,correction,403);
+      await call('SALES','POST',`/requests/${request.id}/correct`,{...correction,reason:''},400);
+      await call('SALES','POST',`/requests/${request.id}/correct`,{...correction,request:{...changed,estimated_cost_rm:1}},400);
+      const saved=(await call('SALES','POST',`/requests/${request.id}/correct`,correction,200)).data;
+      assert.equal(saved.request.id,request.id);assert.equal(saved.request.status,'PENDING');
+      assert.equal(saved.request.requested_by,users.SALES.id);
+      assert.equal((await db.query('SELECT count(*) FROM delivery_requests')).rows[0].count,count);
+      let view=await get(request);
+      assert.equal(view.request.delivery_zone,'North');assert.equal(view.history.length,original.history.length);
+      assert.equal(view.previous_approvals[0].request_snapshot.delivery_zone,'Local');
+      assert.equal(view.previous_approvals[0].status,'APPROVED');
+      assert.equal(view.changes[0].after_value.reason,correction.reason);
+      assert.deepEqual((await db.query('SELECT * FROM delivery_approval_instance_steps WHERE approval_instance_id=$1 ORDER BY step_order,id',[original.approval_instance.id])).rows,original.steps);
+      await call('LOGISTICS','POST',`/requests/${request.id}/approvals/${original.steps[0].id}`,{decision:'APPROVED'},404);
+      await call('SALES','POST',`/requests/${request.id}/correct`,correction,409);
+      const vehicle=(await call('ADMIN','POST','/config/vehicles',{plate_number:'CORRECTION-VAN',vehicle_type:'VAN',max_load_kg:100},201)).data;
+      const booking={vehicle_id:vehicle.id,driver_id:users.DRIVER.id,scheduled_start:'2032-11-01T15:00:00+08:00',scheduled_end:'2032-11-01T17:00:00+08:00'};
+      await call('LOGISTICS','POST',`/requests/${request.id}/schedule`,booking,409);
+      await approve(request);
+      const schedule=(await call('LOGISTICS','POST',`/requests/${request.id}/schedule`,booking,201)).data;
+      view=await get(request);
+      const next={...correction,approval_instance_id:view.approval_instance.id,request:{...changed,requested_date:'2032-11-02'}};
+      await call('LOGISTICS','POST',`/requests/${request.id}/correct`,next,409);
+      await call('SALES','POST',`/schedules/${schedule.id}/undo`,{reason:'Misclick'},403);
+      await call('LOGISTICS','POST',`/schedules/${schedule.id}/undo`,{reason:''},400);
+      await db.query("UPDATE delivery_schedules SET status='IN_PROGRESS' WHERE id=$1",[schedule.id]);
+      await call('LOGISTICS','POST',`/schedules/${schedule.id}/undo`,{reason:'Misclick'},409);
+      await db.query("UPDATE delivery_schedules SET status='PLANNED' WHERE id=$1",[schedule.id]);
+      await call('LOGISTICS','POST',`/schedules/${schedule.id}/undo`,{reason:'Wrong vehicle selection'},200);
+      await call('LOGISTICS','POST',`/schedules/${schedule.id}/undo`,{reason:'Again'},409);
+      assert.equal((await get(request)).schedules[0].status,'CANCELLED');
+      // A correction by Logistics must evaluate the original requester's role, not the editor's role.
+      await call('ADMIN','POST','/config/workflows',{name:'Sales correction role test',description:null,conditions:{all:[{field:'requester_role',op:'eq',value:'SALES'}]},priority:0,is_active:true,steps:[{step_order:1,approver_role:'MANAGEMENT',is_required:true}]},201);
+      await call('LOGISTICS','POST',`/requests/${request.id}/correct`,next,200);
+      view=await get(request);
+      assert.equal(view.approval_instance.workflow_name_snapshot,'Sales correction role test');
+      assert.equal(view.request.requested_date,'2032-11-02');
+      assert.equal(view.previous_approvals.length,2);
+      await approve(request);
+      const another=await create('SALES',{...patch,requested_date:'2032-11-03'});
+      const pending=await get(another);
+      const body={request:{...input,...patch,requested_date:'2032-11-03'},reason:'Concurrent change',approval_instance_id:pending.approval_instance.id};
+      const concurrent=await Promise.all([1,2].map(()=>call('SALES','POST',`/requests/${another.id}/correct`,body)));
+      assert.deepEqual(concurrent.map(r=>r.status).sort(),[200,409]);
+    });
+    await t.test('weekly schedule includes exclusive bookings and multi-day project reservations without leaking customer details',async()=>{
+      const vehicle=(await call('ADMIN','POST','/config/vehicles',{plate_number:'WEEKLY-EXCLUSIVE',vehicle_type:'VAN',max_load_kg:100},201)).data;
+      const request=await create('SALES',{requested_date:'2034-03-01',delivery_zone:'Local'});await approve(request);
+      const available=async (day,role='SALES')=>(await call(role,'GET',`/availability?date=${day}&days=7&zone=Local`,undefined,200)).data;
+      assert.equal((await available('2034-03-01')).runs[0].status,'NOT_PLANNED');
+      const booking=(await call('LOGISTICS','POST',`/requests/${request.id}/schedule`,{vehicle_id:vehicle.id,driver_id:users.DRIVER.id,scheduled_start:'2034-03-01T10:00:00+08:00',scheduled_end:'2034-03-01T12:00:00+08:00'},201)).data;
+      const normal=await available('2034-03-01');
+      assert.equal(normal.runs[0].status,'RESERVED');assert.equal(normal.runs[0].reservations.length,1);
+      assert.equal(normal.runs[0].trips.length,0);assert.equal(normal.runs[1].reservations.length,0);
+      for(const key of ['request_id','customer_name','delivery_address','driver_name','plate_number','driver_id']) assert.ok(!(key in normal.runs[0].reservations[0]));
+      assert.equal((await available('2034-03-01','LOGISTICS')).runs[0].reservations[0].request_id,request.id);
+      const project=await create('SALES',{delivery_type:'PROJECT',preferred_run:null,requested_date:'2034-03-01',delivery_zone:'Local'});await approve(project);
+      await call('LOGISTICS','POST',`/requests/${project.id}/schedule`,{vehicle_id:vehicle.id,scheduled_start:'2034-03-01T16:00:00+08:00',scheduled_end:'2034-03-03T10:00:00+08:00'},201);
+      const span=await available('2034-03-02');
+      assert.equal(span.days[0].runs[0].reservations[0].delivery_type,'PROJECT');
+      assert.equal(span.days[0].runs[1].status,'RESERVED');
+      assert.equal(span.days[1].runs[0].reservations.length,0);
+      await call('LOGISTICS','POST',`/schedules/${booking.id}/undo`,{reason:'Test release'},200);
+      assert.equal((await available('2034-03-01')).runs[0].status,'NOT_PLANNED');
+    });
+    await t.test('resource editing/status enforces roles, booked capacity, trip reservations, token revocation and audit',async()=>{
+      const driver=(await call('MANAGEMENT','POST','/config/drivers',{full_name:'Editable Driver',email:'editable-driver@example.test',phone_number:'0123456789'},201)).data;
+      const vehicle=(await call('MANAGEMENT','POST','/config/vehicles',{plate_number:'EDIT-RESOURCE',vehicle_type:'VAN',max_load_kg:100},201)).data;
+      const driverBody={full_name:'Corrected Driver',email:'corrected-driver@example.test',phone_number:'01123456789'};
+      const vehicleBody={plate_number:'CORRECTED-RESOURCE',vehicle_type:'VAN',max_load_kg:100};
+      for(const role of ['SALES','PROCUREMENT','PRODUCT','DRIVER']) {
+        await call(role,'GET','/config/drivers',undefined,403);
+        await call(role,'PUT',`/config/drivers/${driver.id}`,driverBody,403);
+        await call(role,'PUT',`/config/vehicles/${vehicle.id}`,vehicleBody,403);
+        await call(role,'PATCH',`/config/vehicles/${vehicle.id}/status`,{is_active:false,reason:'Test'},403);
+        await call(role,'PATCH',`/config/drivers/${driver.id}/status`,{is_active:false,reason:'Test'},403);
+      }
+      await call('ADMIN','PUT',`/config/drivers/${users.SALES.id}`,driverBody,404);
+      await call('ADMIN','PUT',`/config/drivers/${driver.id}`,{...driverBody,role:'ADMIN'},400);
+      await call('ADMIN','PUT',`/config/drivers/${driver.id}`,{...driverBody,email:users.ADMIN.email},409);
+      await call('ADMIN','PUT',`/config/vehicles/${vehicle.id}`,{...vehicleBody,max_load_kg:0},400);
+      await call('ADMIN','PATCH',`/config/vehicles/${vehicle.id}/status`,{is_active:'false',reason:'Test'},400);
+      await call('ADMIN','PATCH',`/config/vehicles/${vehicle.id}/status`,{is_active:false,reason:''},400);
+      assert.equal((await call('ADMIN','PUT',`/config/drivers/${driver.id}`,driverBody,200)).data.phone_number,'+601123456789');
+      await call('MANAGEMENT','PUT',`/config/vehicles/${vehicle.id}`,vehicleBody,200);
+      tokens.TEMP_DRIVER=randomBytes(32).toString('hex');
+      await db.query("INSERT INTO api_access_tokens(user_id,token_hash,expires_at) VALUES($1,$2,NOW()+INTERVAL '1 hour')",[driver.id,hashToken(tokens.TEMP_DRIVER)]);
+      await call('TEMP_DRIVER','GET','/me',undefined,200);
+      await call('ADMIN','PATCH',`/config/drivers/${driver.id}/status`,{is_active:false,reason:'Temporarily unavailable'},200);
+      assert.ok(!(await call('LOGISTICS','GET','/drivers',undefined,200)).data.some(d=>d.id===driver.id));
+      assert.equal((await call('ADMIN','GET','/config/drivers',undefined,200)).data.find(d=>d.id===driver.id).is_active,false);
+      await call('TEMP_DRIVER','GET','/me',undefined,401);
+      await call('ADMIN','PATCH',`/config/drivers/${driver.id}/status`,{is_active:true,reason:'Returned to duty'},200);
+      await call('TEMP_DRIVER','GET','/me',undefined,401);
+      const day='2036-11-01';
+      const trip=(await call('LOGISTICS','POST','/trips',{date:day,run:'MORNING',delivery_zone:'Local',vehicle_id:vehicle.id,driver_id:driver.id,max_stops:3,scheduled_end:`${day}T12:00:00+08:00`},201)).data;
+      for(const kind of ['vehicles','drivers']) await call('ADMIN','PATCH',`/config/${kind}/${kind==='vehicles'?vehicle.id:driver.id}/status`,{is_active:false,reason:'Unavailable'},409);
+      const schedules=[];
+      for(let i=0;i<2;i++) {
+        const request=await create('SALES',{requested_date:day,delivery_zone:'Local',shipment_weight_kg:40,requested_vehicle_type:'VAN'});await approve(request);
+        schedules.push((await call('LOGISTICS','POST',`/requests/${request.id}/trip`,{trip_id:trip.id},201)).data);
+      }
+      await call('ADMIN','PUT',`/config/vehicles/${vehicle.id}`,{...vehicleBody,max_load_kg:70},409);
+      await call('ADMIN','PUT',`/config/vehicles/${vehicle.id}`,{...vehicleBody,max_load_kg:80},200);
+      await call('ADMIN','PUT',`/config/vehicles/${vehicle.id}`,{...vehicleBody,vehicle_type:'TRUCK'},409);
+      for(const schedule of schedules) await call('LOGISTICS','POST',`/schedules/${schedule.id}/undo`,{reason:'Reassign delivery'},200);
+      await call('ADMIN','PATCH',`/config/vehicles/${vehicle.id}/status`,{is_active:false,reason:'Unavailable'},409);
+      await call('LOGISTICS','POST',`/trips/${trip.id}/cancel`,{reason:'No longer needed'},200);
+      await call('ADMIN','PATCH',`/config/vehicles/${vehicle.id}/status`,{is_active:false,reason:'Maintenance'},200);
+      await call('ADMIN','PATCH',`/config/vehicles/${vehicle.id}/status`,{is_active:true,reason:'Maintenance complete'},200);
+      assert.equal((await db.query('SELECT count(*) FROM delivery_schedules WHERE trip_id=$1',[trip.id])).rows[0].count,'2');
+      const records=(await db.query("SELECT * FROM configuration_audit_records WHERE entity_type='vehicle' AND entity_id=$1 ORDER BY id",[vehicle.id])).rows;
+      assert.ok(records.some(r=>r.before_value?.is_active===true && r.after_value.is_active===false && r.after_value.reason==='Maintenance'));
+      assert.ok(records.some(r=>r.before_value?.plate_number==='EDIT-RESOURCE' && r.after_value.plate_number==='CORRECTED-RESOURCE'));
+      // A concurrent booking and deactivation must not leave a new assignment on an inactive vehicle.
+      const raceVehicle=(await call('ADMIN','POST','/config/vehicles',{plate_number:'RESOURCE-RACE',vehicle_type:'VAN',max_load_kg:100},201)).data;
+      const request=await create('SALES',{requested_date:day});await approve(request);
+      const race=await Promise.all([
+        call('LOGISTICS','POST',`/requests/${request.id}/schedule`,{vehicle_id:raceVehicle.id,scheduled_start:`${day}T10:00:00+08:00`,scheduled_end:`${day}T12:00:00+08:00`}),
+        call('ADMIN','PATCH',`/config/vehicles/${raceVehicle.id}/status`,{is_active:false,reason:'Concurrent test'})
+      ]);
+      assert.ok(JSON.stringify(race.map(r=>r.status))==='[201,409]' || JSON.stringify(race.map(r=>r.status))==='[422,200]');
+    });
+    await t.test('Logistics manages drivers and vehicles without receiving Management configuration access',async()=>{
+      for(const path of ['/config/workflows','/config/policies','/config/pricing','/config/audit']) await call('LOGISTICS','GET',path,undefined,403);
+      await call('LOGISTICS','POST','/config/workflows',{},403);
+      await call('LOGISTICS','POST','/config/policies',{},403);
+      await call('LOGISTICS','PUT','/config/pricing/NORMAL',{base_cost_rm:1,per_kg_rm:0},403);
+      const driver=(await call('LOGISTICS','POST','/config/drivers',{full_name:'Logistics Driver',email:'logistics-driver@example.test',phone_number:'0123456789'},201)).data;
+      const vehicle=(await call('LOGISTICS','POST','/config/vehicles',{plate_number:'LOGISTICS-RESOURCE',vehicle_type:'VAN',max_load_kg:100},201)).data;
+      await call('LOGISTICS','PUT',`/config/drivers/${driver.id}`,{full_name:'Logistics Edited Driver',email:'logistics-edited@example.test',phone_number:'01123456789'},200);
+      await call('LOGISTICS','PUT',`/config/vehicles/${vehicle.id}`,{plate_number:'LOGISTICS-EDITED',vehicle_type:'VAN',max_load_kg:120},200);
+      for(const active of [false,true]) {
+        await call('LOGISTICS','PATCH',`/config/drivers/${driver.id}/status`,{is_active:active,reason:'Logistics test'},200);
+        await call('LOGISTICS','PATCH',`/config/vehicles/${vehicle.id}/status`,{is_active:active,reason:'Logistics test'},200);
+        assert.equal((await call('LOGISTICS','GET','/config/drivers',undefined,200)).data.find(d=>d.id===driver.id).is_active,active);
+      }
+      const record=(await db.query("SELECT actor_id FROM configuration_audit_records WHERE entity_type='driver' AND entity_id=$1 ORDER BY id DESC LIMIT 1",[driver.id])).rows[0];
+      assert.equal(record.actor_id,users.LOGISTICS.id);
+    });
+    await t.test('availability Limited thresholds are configurable and allow booking; full/no-fit/past remain distinct',async()=>{
+      for(const role of ['SALES','PROCUREMENT','PRODUCT','LOGISTICS','DRIVER']) {
+        await call(role,'GET','/config/availability',undefined,403);
+        await call(role,'PUT','/config/availability',{limited_load_percent:10,limited_stops:0},403);
+      }
+      for(const body of [{limited_load_percent:-1,limited_stops:1},{limited_load_percent:101,limited_stops:1},{limited_load_percent:20,limited_stops:1.5},{limited_load_percent:20,limited_stops:1,status:'AVAILABLE'}]) await call('ADMIN','PUT','/config/availability',body,400);
+      const vehicle=(await call('ADMIN','POST','/config/vehicles',{plate_number:'LIMITED-TEST',vehicle_type:'VAN',max_load_kg:100},201)).data;
+      const day='2040-11-01';
+      const tripBody={date:day,run:'MORNING',delivery_zone:'Local',vehicle_id:vehicle.id,driver_id:users.DRIVER.id,max_stops:10,scheduled_end:`${day}T12:00:00+08:00`};
+      const trip=(await call('LOGISTICS','POST','/trips',tripBody,201)).data;
+      await call('LOGISTICS','POST','/trips',{...tripBody,run:'AFTERNOON',max_stops:1,scheduled_end:`${day}T17:00:00+08:00`},201);
+      const available=async extra=>(await call('SALES','GET',`/availability?date=${day}${extra ?? ''}`,undefined,200)).data;
+      assert.equal((await available()).runs[1].status,'LIMITED');
+      const heavy=await create('SALES',{requested_date:day,delivery_zone:'Local',shipment_weight_kg:80});await approve(heavy);
+      await call('LOGISTICS','POST',`/requests/${heavy.id}/trip`,{trip_id:trip.id},201);
+      assert.equal((await available()).runs[0].status,'LIMITED');
+      assert.equal((await available('&weight_kg=20.01')).runs[0].status,'NO_FIT');
+      await call('MANAGEMENT','PUT','/config/availability',{limited_load_percent:10,limited_stops:0},200);
+      assert.equal((await available()).runs[0].status,'AVAILABLE');
+      assert.equal((await available()).runs[1].status,'AVAILABLE');
+      await call('ADMIN','PUT','/config/availability',{limited_load_percent:20,limited_stops:1},200);
+      const last=await create('SALES',{requested_date:day,delivery_zone:'Local',shipment_weight_kg:20});await approve(last);
+      await call('LOGISTICS','POST',`/requests/${last.id}/trip`,{trip_id:trip.id},201);
+      assert.equal((await available()).runs[0].status,'FULL');
+      assert.equal((await call('SALES','GET','/availability?date=2020-01-01',undefined,200)).data.runs[0].status,'DEPARTED');
+      const audit=(await db.query("SELECT * FROM configuration_audit_records WHERE entity_type='availability' ORDER BY id")).rows;
+      assert.equal(audit.length,2);assert.equal(audit[0].actor_id,users.MANAGEMENT.id);
+      assert.equal(audit[0].before_value.limited_load_percent,20);assert.equal(audit[0].after_value.limited_load_percent,10);
     });
   } catch (error) {
     console.error('Integration failure:', error.message);

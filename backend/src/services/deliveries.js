@@ -1,7 +1,8 @@
 import { check, HttpError } from '../errors.js';
-import { requestInput, scheduleInput, text } from '../validation.js';
+import { requestInput, scheduleInput, text, bodyObject, id } from '../validation.js';
 import { enforcePolicies } from './rules.js';
 import { selectApprovalWorkflow } from './approvalRuleEngine.js';
+import { SCHEDULING_LOCK, resourceConflict } from './trips.js';
 
 export async function transaction(pool, work) {
   const db = await pool.connect();
@@ -13,16 +14,27 @@ export async function transaction(pool, work) {
 // Lock shared by all submissions and exclusive for configuration writes.
 // It prevents a request mixing old workflow steps with new policy/pricing values.
 export const CONFIG_LOCK = 7512401;
-export async function submit(pool, actor, body) {
+export async function submit(pool, actor, body, requestId = null, reason = null, expectedInstance = null) {
   const input = requestInput(body);
   return transaction(pool, async db => {
     await db.query('SELECT pg_advisory_xact_lock_shared($1)', [CONFIG_LOCK]);
+    let before, previous;
+    if (requestId) {
+      await db.query('SELECT pg_advisory_xact_lock($1)', [SCHEDULING_LOCK]);
+      before = (await db.query('SELECT * FROM delivery_requests WHERE id=$1 FOR UPDATE', [requestId])).rows[0];
+      check(before && canRead(actor,before), 404, 'Request not found');
+      check(before.status !== 'CANCELLED', 409, 'Cancelled requests cannot be corrected');
+      check(!(await db.query("SELECT 1 FROM delivery_schedules WHERE delivery_request_id=$1 AND status<>'CANCELLED'",[requestId])).rowCount,409,'Undo the planned schedule before correcting this request');
+      check(input.delivery_type === before.delivery_type,422,'Delivery type cannot be changed on a correction');
+      previous = (await db.query('SELECT * FROM delivery_approval_instances WHERE delivery_request_id=$1 AND superseded_at IS NULL',[requestId])).rows[0];
+      check(String(previous?.id)===expectedInstance,409,'This request changed since you opened it. Refresh before correcting it');
+    }
     const pricing = (await db.query('SELECT * FROM delivery_pricing WHERE delivery_type=$1', [input.delivery_type])).rows[0];
     check(pricing, 422, 'Management must configure pricing before submission');
     // PostgreSQL decimal arithmetic avoids binary floating-point currency errors.
     const cost = (await db.query('SELECT round($1::numeric + $2::numeric * $3::numeric,2) AS cost', [pricing.base_cost_rm, pricing.per_kg_rm, input.shipment_weight_kg])).rows[0].cost;
     check(Number(cost) <= 9999999999.99, 422, 'Calculated cost exceeds supported range');
-    const facts = {...input, estimated_cost_rm: cost, requester_role: actor.role};
+    const facts = {...input, estimated_cost_rm: cost, requester_role: previous?.request_snapshot?.requester_role ?? actor.role};
     const policies = (await db.query('SELECT * FROM business_policy_rules WHERE is_active=TRUE ORDER BY priority,id')).rows;
     enforcePolicies(policies, facts);
     let workflow;
@@ -35,17 +47,29 @@ export async function submit(pool, actor, body) {
     const columns = Object.keys(input);
     const values = Object.values(input);
     const extra = [actor.id, cost, JSON.stringify(pricing), JSON.stringify(policies)];
-    const request = (await db.query(`INSERT INTO delivery_requests (${columns.join(',')},requested_by,estimated_cost_rm,pricing_snapshot,policy_snapshot)
+    const request = requestId ? (await db.query(`UPDATE delivery_requests SET ${columns.map((c,i)=>`${c}=$${i+1}`).join(',')},
+      estimated_cost_rm=$${values.length+1},pricing_snapshot=$${values.length+2},policy_snapshot=$${values.length+3},status='PENDING',updated_at=NOW()
+      WHERE id=$${values.length+4} RETURNING *`,[...values,cost,JSON.stringify(pricing),JSON.stringify(policies),requestId])).rows[0] :
+      (await db.query(`INSERT INTO delivery_requests (${columns.join(',')},requested_by,estimated_cost_rm,pricing_snapshot,policy_snapshot)
       VALUES (${[...values, ...extra].map((_, i) => `$${i + 1}`).join(',')}) RETURNING *`, [...values, ...extra])).rows[0];
-    const instance = (await db.query(`INSERT INTO delivery_approval_instances(delivery_request_id,source_workflow_id,workflow_name_snapshot,conditions_snapshot)
-      VALUES ($1,$2,$3,$4) RETURNING *`, [request.id, workflow.workflow_id, workflow.workflow_name, JSON.stringify(workflow.conditions)])).rows[0];
+    if (previous) await db.query('UPDATE delivery_approval_instances SET superseded_at=NOW() WHERE id=$1',[previous.id]);
+    const {pricing_snapshot,policy_snapshot,...publicSnapshot}=request;
+    const instance = (await db.query(`INSERT INTO delivery_approval_instances(delivery_request_id,source_workflow_id,workflow_name_snapshot,conditions_snapshot,request_snapshot)
+      VALUES ($1,$2,$3,$4,$5) RETURNING *`, [request.id, workflow.workflow_id, workflow.workflow_name, JSON.stringify(workflow.conditions),JSON.stringify({...publicSnapshot,requester_role:facts.requester_role})])).rows[0];
     const first = Math.min(...workflow.steps.filter(s => s.is_required).map(s => s.step_order));
     for (const step of workflow.steps) {
       await db.query(`INSERT INTO delivery_approval_instance_steps(approval_instance_id,step_order,approver_role,is_required,status)
         VALUES ($1,$2,$3,$4,$5)`, [instance.id, step.step_order, step.approver_role, step.is_required, !step.is_required ? 'SKIPPED' : step.step_order === first ? 'READY' : 'WAITING']);
     }
+    if(requestId) await db.query(`INSERT INTO configuration_audit_records(actor_id,entity_type,entity_id,before_value,after_value) VALUES ($1,'request_correction',$2,$3,$4)`,
+      [actor.id,String(requestId),JSON.stringify({approval_instance_id:previous?.id}),JSON.stringify({reason,approval_instance_id:instance.id})]);
     return {request, approval_instance: instance};
   });
+}
+
+export async function correctRequest(pool, actor, requestId, body) {
+  bodyObject(body,['request','reason','approval_instance_id']);
+  return submit(pool,actor,body.request,requestId,text(body.reason,'Correction reason',1000),id(String(body.approval_instance_id ?? '')));
 }
 
 export function canRead(actor, request) {
@@ -56,13 +80,16 @@ export async function detail(pool, actor, requestId) {
   await db.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
   const request = (await db.query("SELECT *, to_char(requested_date,'YYYY-MM-DD') AS requested_date FROM delivery_requests WHERE id=$1", [requestId])).rows[0];
   check(request && canRead(actor, request), 404, 'Request not found');
-  const instance = (await db.query('SELECT * FROM delivery_approval_instances WHERE delivery_request_id=$1', [requestId])).rows[0] ?? null;
+  const instance = (await db.query('SELECT * FROM delivery_approval_instances WHERE delivery_request_id=$1 AND superseded_at IS NULL', [requestId])).rows[0] ?? null;
   const steps = instance ? (await db.query('SELECT * FROM delivery_approval_instance_steps WHERE approval_instance_id=$1 ORDER BY step_order,id', [instance.id])).rows : [];
   const history = (await db.query('SELECT * FROM delivery_approval_records WHERE delivery_request_id=$1 ORDER BY decided_at,id', [requestId])).rows;
   const schedules = (await db.query('SELECT * FROM delivery_schedules WHERE delivery_request_id=$1 ORDER BY id', [requestId])).rows;
   // Policy and pricing configuration are restricted; callers see the authoritative result.
   const {policy_snapshot, pricing_snapshot, ...publicRequest} = request;
-  return {request: publicRequest, approval_instance: instance, steps, history, schedules};
+  const previous_approvals = (await db.query('SELECT * FROM delivery_approval_instances WHERE delivery_request_id=$1 AND superseded_at IS NOT NULL ORDER BY id',[requestId])).rows;
+  const changes = (await db.query(`SELECT actor_id,entity_type,before_value,after_value,created_at FROM configuration_audit_records
+    WHERE (entity_type='request_correction' AND entity_id=$1) OR (entity_type='schedule' AND after_value->>'delivery_request_id'=$1) ORDER BY id`,[String(requestId)])).rows;
+  return {request: publicRequest, approval_instance: instance, steps, history, schedules, previous_approvals, changes};
   });
 }
 
@@ -74,7 +101,7 @@ export async function decide(pool, actor, requestId, stepId, body) {
     check(request, 404, 'Request not found');
     check(String(request.requested_by) !== String(actor.id), 403, 'Self approval is forbidden');
     check(request.status === 'PENDING', 409, 'Request is not pending');
-    const instance = (await db.query('SELECT * FROM delivery_approval_instances WHERE delivery_request_id=$1', [requestId])).rows[0];
+    const instance = (await db.query('SELECT * FROM delivery_approval_instances WHERE delivery_request_id=$1 AND superseded_at IS NULL', [requestId])).rows[0];
     check(instance?.status === 'PENDING', 409, 'Approval instance is not pending');
     const step = (await db.query('SELECT * FROM delivery_approval_instance_steps WHERE id=$1 AND approval_instance_id=$2', [stepId, instance.id])).rows[0];
     check(step, 404, 'Approval step not found');
@@ -100,6 +127,7 @@ export async function decide(pool, actor, requestId, stepId, body) {
 
 export async function schedule(pool, actor, requestId, body) {
   return transaction(pool, async db => {
+    await db.query('SELECT pg_advisory_xact_lock($1)', [SCHEDULING_LOCK]);
     const request = (await db.query("SELECT *,to_char(requested_date,'YYYY-MM-DD') AS requested_date FROM delivery_requests WHERE id=$1 FOR UPDATE", [requestId])).rows[0];
     check(request, 404, 'Request not found');
     check(request.status === 'APPROVED', 409, 'Only approved requests can be scheduled');
@@ -113,10 +141,32 @@ export async function schedule(pool, actor, requestId, body) {
       const driver = (await db.query('SELECT * FROM app_users WHERE id=$1 FOR UPDATE', [input.driver])).rows[0];
       check(driver?.is_active && driver.role === 'DRIVER', 422, 'Active driver required');
     }
-    const conflict = (await db.query(`SELECT id FROM delivery_schedules WHERE status<>'CANCELLED' AND
-      (delivery_request_id=$1 OR ((vehicle_id=$2 OR ($3::bigint IS NOT NULL AND driver_id=$3)) AND scheduled_start<$5 AND scheduled_end>$4)) LIMIT 1`, [requestId, input.vehicle, input.driver, input.start, input.end])).rows[0];
-    check(!conflict, 409, 'Request already scheduled or vehicle/driver has an overlapping schedule');
+    const conflict = (await db.query(`SELECT s.*,v.plate_number,u.full_name AS driver_name FROM delivery_schedules s
+      LEFT JOIN vehicles v ON v.id=s.vehicle_id LEFT JOIN app_users u ON u.id=s.driver_id WHERE s.status<>'CANCELLED' AND
+      (s.delivery_request_id=$1 OR ((s.vehicle_id=$2 OR ($3::bigint IS NOT NULL AND s.driver_id=$3)) AND s.scheduled_start<$5 AND s.scheduled_end>$4)) ORDER BY s.id LIMIT 1`, [requestId, input.vehicle, input.driver, input.start, input.end])).rows[0];
+    if(conflict) {
+      if(String(conflict.delivery_request_id)===String(requestId)) throw new HttpError(409,'This request already has a schedule. Refresh to see or undo the planned booking');
+      const resource = String(conflict.driver_id)===String(input.driver) ? `Driver ${conflict.driver_name}` : `Vehicle ${conflict.plate_number}`;
+      const format = value => new Intl.DateTimeFormat('en-MY',{timeZone:'Asia/Kuala_Lumpur',dateStyle:'medium',timeStyle:'short'}).format(value);
+      throw new HttpError(409,`${resource} is booked for DF-${String(conflict.delivery_request_id).padStart(4,'0')}, ${format(conflict.scheduled_start)} to ${format(conflict.scheduled_end)} (Malaysia time). Change the selection or undo that planned booking if it was a mistake`);
+    }
+    check(!await resourceConflict(db, input.vehicle, input.driver, input.start, input.end), 409, 'Vehicle or driver is reserved for a trip or schedule');
     return (await db.query(`INSERT INTO delivery_schedules(delivery_request_id,vehicle_id,driver_id,scheduled_start,scheduled_end,scheduled_by)
       VALUES ($1,$2,$3,$4,$5,$6) RETURNING *`, [requestId, input.vehicle, input.driver, input.start, input.end, actor.id])).rows[0];
+  });
+}
+
+export async function undoSchedule(pool, actor, scheduleId, body) {
+  bodyObject(body,['reason']);
+  const reason=text(body.reason,'Reason',1000);
+  return transaction(pool,async db=>{
+    await db.query('SELECT pg_advisory_xact_lock($1)',[SCHEDULING_LOCK]);
+    const existing=(await db.query('SELECT * FROM delivery_schedules WHERE id=$1 FOR UPDATE',[scheduleId])).rows[0];
+    check(existing,404,'Schedule not found');
+    check(existing.status==='PLANNED',409,'Only a planned booking can be undone; started or completed deliveries need the driver rescheduling process');
+    const saved=(await db.query("UPDATE delivery_schedules SET status='CANCELLED' WHERE id=$1 RETURNING *",[scheduleId])).rows[0];
+    await db.query(`INSERT INTO configuration_audit_records(actor_id,entity_type,entity_id,before_value,after_value) VALUES ($1,'schedule',$2,$3,$4)`,
+      [actor.id,String(scheduleId),JSON.stringify(existing),JSON.stringify({...saved,reason,action:'undo'})]);
+    return saved;
   });
 }

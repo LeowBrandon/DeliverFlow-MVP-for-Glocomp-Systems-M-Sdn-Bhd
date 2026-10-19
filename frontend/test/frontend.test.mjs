@@ -1,0 +1,81 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {createApi} from '../src/api.js'
+import {buildConditions, conditionDraft, deliveryPayload, filterRequests, isManager, isOperational, isRequester, canManageResources, malaysiaDate, timestamp, shiftDate, weekStart, availabilityStatus, availabilityBookingCount} from '../src/model.js'
+
+test('Sales status summary distinguishes unknown capacity from Full and counts bookings rather than empty trips',()=>{
+  assert.equal(availabilityStatus('RESERVED'),'UNAVAILABLE')
+  assert.equal(availabilityStatus('NO_FIT'),'UNAVAILABLE')
+  assert.equal(availabilityStatus('NOT_PLANNED'),'NOT_PLANNED')
+  assert.equal(availabilityStatus('LIMITED'),'LIMITED')
+  assert.equal(availabilityStatus('FULL'),'FULL')
+  assert.equal(availabilityStatus('DEPARTED'),'UNAVAILABLE')
+  assert.equal(availabilityBookingCount({trips:[{max_stops:4,remaining_stops:4}],reservations:[]}),0)
+  assert.equal(availabilityBookingCount({trips:[{max_stops:4,remaining_stops:3}],reservations:[{id:'1'}]}),2)
+})
+
+test('Logistics can manage resources without Management configuration permissions',()=>{
+  for(const role of ['LOGISTICS','MANAGEMENT','ADMIN']) assert.equal(canManageResources(role),true)
+  for(const role of ['SALES','PROCUREMENT','PRODUCT','DRIVER']) assert.equal(canManageResources(role),false)
+  assert.equal(isManager('LOGISTICS'),false)
+})
+
+test('weekly schedule uses Monday to Sunday across month and year boundaries', () => {
+  assert.equal(weekStart('2026-10-18'), '2026-10-12')
+  assert.equal(weekStart('2026-10-19'), '2026-10-19')
+  assert.equal(weekStart('2027-01-01'), '2026-12-28')
+  assert.equal(shiftDate('2026-12-28',6), '2027-01-03')
+  assert.equal(shiftDate('2028-02-28',1), '2028-02-29')
+})
+
+test('submission allowlist excludes client identity, cost and status', () => {
+  const form = new FormData()
+  for (const [key, value] of Object.entries({customer_name: ' Example ', requested_date: '2026-10-15', shipment_weight_kg: '10', preferred_run: 'AFTERNOON', requested_by: '99', role: 'ADMIN', estimated_cost_rm: '1', status: 'APPROVED'})) form.set(key, value)
+  const body = deliveryPayload(form, 'NORMAL')
+  assert.equal(body.customer_name, 'Example'); assert.equal(body.shipment_weight_kg, 10); assert.equal(body.preferred_run, 'AFTERNOON')
+  for (const name of ['requested_by', 'role', 'estimated_cost_rm', 'status']) assert.equal(Object.hasOwn(body, name), false)
+  assert.equal(Object.hasOwn(deliveryPayload(form, 'PROJECT'), 'preferred_run'), false)
+})
+test('Malaysia date and local schedule conversion preserve timezone across midnight', () => {
+  assert.equal(malaysiaDate('2026-10-14T17:00:00Z'), '2026-10-15')
+  assert.equal(timestamp('2026-10-15T10:00'), '2026-10-15T10:00:00+08:00')
+  assert.throws(() => timestamp('2026-10-15T10:00Z'))
+})
+test('legacy workflow conditions survive visual-editor conversion', () => {
+  assert.deepEqual(buildConditions(conditionDraft({delivery_type: 'NORMAL', cost_gte: 500})), {all: [{field: 'delivery_type', op: 'eq', value: 'NORMAL'}, {field: 'estimated_cost_rm', op: 'gte', value: 500}]})
+  assert.deepEqual(buildConditions(conditionDraft({})), {})
+  assert.throws(() => buildConditions({all: [{field: 'estimated_cost_rm', op: 'gte', value: ''}], any: []}), /value/)
+  assert.deepEqual(buildConditions({all: [{field: 'shipment_weight_kg', op: 'in', value: '10\n20'}], any: [{field: 'customer_contact_phone', op: 'exists', value: 'false'}]}), {all: [{field: 'shipment_weight_kg', op: 'in', value: [10, 20]}], any: [{field: 'customer_contact_phone', op: 'exists', value: false}]})
+  const membership = {all: [{field: 'delivery_zone', op: 'in', value: ['Kuala Lumpur, Selangor', 'Penang']}]}
+  assert.deepEqual(buildConditions(conditionDraft(membership)), membership)
+})
+test('record filters intersect instead of broadening the result', () => {
+  const rows = [{id: '1', customer_name: 'Example', status: 'APPROVED', delivery_type: 'PROJECT', requested_date: '2026-10-15'}, {id: '2', customer_name: 'Other', status: 'PENDING', delivery_type: 'NORMAL', requested_date: '2026-10-14'}]
+  assert.deepEqual(filterRequests(rows, {search: 'EXAM', status: 'APPROVED', type: 'PROJECT', date: '2026-10-15'}), [rows[0]])
+  assert.equal(filterRequests(rows, {status: 'PENDING', date: '2026-10-15'}).length, 0)
+})
+test('frontend permissions distinguish requester, operational and management users', () => {
+  for (const role of ['SALES', 'PRODUCT', 'PROCUREMENT']) {assert.ok(isRequester(role)); assert.ok(!isManager(role)); assert.ok(!isOperational(role))}
+  assert.ok(isOperational('LOGISTICS')); assert.ok(!isManager('LOGISTICS')); assert.ok(isManager('ADMIN')); assert.ok(!isOperational('DRIVER'))
+})
+test('API uses bearer headers and reports server validation messages', async () => {
+  let sent
+  const api = createApi('synthetic-token', () => {}, async (url, options) => {sent = {url, options}; return new Response(JSON.stringify({error: 'Overlapping schedule'}), {status: 409})})
+  await assert.rejects(api.request('/requests/1/schedule', {method: 'POST', body: {vehicle_id: '1'}}), error => error.status === 409 && error.message === 'Overlapping schedule')
+  assert.equal(sent.options.headers.Authorization, 'Bearer synthetic-token'); assert.equal(sent.url, '/api/requests/1/schedule')
+})
+test('API expires the session only on 401, not business-rule rejection', async () => {
+  let expired = 0
+  for (const status of [422, 401]) {
+    const api = createApi('synthetic-token', () => expired++, async () => new Response(JSON.stringify({error: 'Blocked'}), {status}))
+    await assert.rejects(api.request('/me'))
+  }
+  assert.equal(expired, 1)
+})
+test('API pagination includes later pages and rejects a repeated cursor', async () => {
+  const responses = [{requests: [{id: '1'}], next_after: '1'}, {requests: [{id: '2'}], next_after: null}]
+  const api = createApi('synthetic-token', () => {}, async () => new Response(JSON.stringify(responses.shift())))
+  assert.deepEqual(await api.collection('/requests', 'requests'), [{id: '1'}, {id: '2'}])
+  const stuck = createApi('synthetic-token', () => {}, async () => new Response(JSON.stringify({requests: [{id: '1'}], next_after: '1'})))
+  await assert.rejects(stuck.collection('/requests', 'requests'), /advance/)
+})
