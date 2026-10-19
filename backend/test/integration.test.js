@@ -7,6 +7,7 @@ import pg from 'pg';
 import pool from '../src/config/db.js';
 import { createApp } from '../server.js';
 import { hashToken } from '../src/auth.js';
+import { resolveLink } from '../src/services/podLinks.js';
 
 // Each invocation creates its own namespace. Never drop or clear the user's data.
 test('PostgreSQL + HTTP critical workflows in an isolated schema', {timeout: 120000}, async t => {
@@ -23,6 +24,9 @@ test('PostgreSQL + HTTP critical workflows in an isolated schema', {timeout: 120
     execFileSync(process.execPath, ['scripts/migrate.js', '--baseline-existing'], {env, stdio: 'pipe'});
     execFileSync(process.execPath, ['scripts/migrate.js'], {env, stdio: 'pipe'});
     assert.equal(Number((await db.query('SELECT count(*) FROM schema_migrations')).rows[0].count), (await readdir(migrations)).filter(f => /^\d{3}_.+\.sql$/.test(f)).length);
+    const applied = (await db.query('SELECT filename FROM schema_migrations ORDER BY filename')).rows.map(r => r.filename);
+    const onDisk = (await readdir(migrations)).filter(f => f.endsWith('.sql')).sort();
+    assert.deepEqual(applied, onDisk, 'applied migrations differ from files on disk');
     await db.query(await readFile(new URL('../../database/seeds/001_demo_approval_workflows.sql', import.meta.url), 'utf8'));
     const users = {}, tokens = {};
     for (const role of ['SALES', 'PROCUREMENT', 'PRODUCT', 'LOGISTICS', 'MANAGEMENT', 'ADMIN', 'DRIVER']) {
@@ -80,7 +84,7 @@ test('PostgreSQL + HTTP critical workflows in an isolated schema', {timeout: 120
       const listed=(await call('LOGISTICS','GET','/drivers',undefined,200)).data;
       assert.equal(listed.find(d=>d.id===driver.id).phone_number,'+60123456789');
       assert.equal(listed.find(d=>d.id===users.DRIVER.id).phone_number,null);
-      assert.equal((await db.query('SELECT updated_by FROM driver_contact_details WHERE driver_user_id=$1',[driver.id])).rows[0].updated_by,users.MANAGEMENT.id);
+      assert.equal((await db.query('SELECT updated_by FROM driver_contacts WHERE driver_id=$1',[driver.id])).rows[0].updated_by,users.MANAGEMENT.id);
       await call('ADMIN','POST','/config/drivers',{...body,email:'NEW.DRIVER@EXAMPLE.TEST'},409);
       await call('ADMIN','POST','/config/drivers',{full_name:'Duplicate Staff',email:users.SALES.email,phone_number:'+60123456789'},409);
       const adminDriver=(await call('ADMIN','POST','/config/drivers',{full_name:'Admin Added Driver',email:'admin-driver@example.test',phone_number:'+65 8123 4567'},201)).data;
@@ -297,6 +301,45 @@ test('PostgreSQL + HTTP critical workflows in an isolated schema', {timeout: 120
         vehicle_id: vehicles[i].id, driver_id: users.DRIVER.id, scheduled_start: '2026-11-05T09:00:00+08:00', scheduled_end: '2026-11-05T18:00:00+08:00'})));
       assert.deepEqual(results.map(r => r.status).sort(), [201, 409]);
     });
+    await t.test('driver sees only their own assigned deliveries', async () => {
+      const driverB = (await db.query("INSERT INTO app_users(full_name,email,role) VALUES ('Driver B','driver.b@test.invalid','DRIVER') RETURNING *")).rows[0];
+      const tokenB = randomBytes(32).toString('hex');
+      await db.query("INSERT INTO api_access_tokens(user_id,token_hash,expires_at) VALUES ($1,$2,NOW()+INTERVAL '1 hour')", [driverB.id, hashToken(tokenB)]);
+      const callB = async (method, path, expected) => {
+        const response = await fetch(url + path, {method, headers: {Authorization: `Bearer ${tokenB}`}});
+        const json = await response.json();
+        if (expected) assert.equal(response.status, expected, `${method} ${path}: ${JSON.stringify(json)}`);
+        return {status: response.status, data: json};
+      };
+
+      const v = (await call('MANAGEMENT', 'POST', '/config/vehicles', {plate_number: 'TEST-POD', vehicle_type: 'VAN', max_load_kg: 100}, 201)).data;
+      const request = await create('SALES', {requested_date: '2026-12-01'});
+      await approve(request);
+      const scheduled = (await call('LOGISTICS', 'POST', `/requests/${request.id}/schedule`,
+        {vehicle_id: v.id, driver_id: users.DRIVER.id, scheduled_start: '2026-12-01T10:00:00+08:00', scheduled_end: '2026-12-01T12:00:00+08:00'}, 201)).data;
+
+      // The list must contain exactly the schedules assigned to this driver, and no others.
+      const aList = (await call('DRIVER', 'GET', '/driver/deliveries', undefined, 200)).data;
+      const assignedCount = (await db.query("SELECT count(*) FROM delivery_schedules WHERE driver_id=$1 AND status<>'CANCELLED'", [users.DRIVER.id])).rows[0].count;
+      assert.equal(aList.length, Number(assignedCount));
+      const mine = aList.find(row => row.schedule_id === scheduled.id);
+      assert.ok(mine, 'assigned delivery missing from list');
+      assert.equal(mine.customer_name, 'UAT');
+      assert.equal(mine.delivery_address, 'Kuala Lumpur');
+      // Costs and internal configuration must never reach a driver.
+      for (const forbidden of ['estimated_cost_rm', 'pricing_snapshot', 'policy_snapshot']) assert.ok(!(forbidden in mine), `${forbidden} leaked to driver`);
+
+      const aDetail = (await call('DRIVER', 'GET', `/driver/deliveries/${scheduled.id}`, undefined, 200)).data;
+      assert.equal(aDetail.schedule_id, scheduled.id);
+
+      // Driver B has no assignments, and cannot open driver A's delivery.
+      assert.equal((await callB('GET', '/driver/deliveries', 200)).data.length, 0);
+      await callB('GET', `/driver/deliveries/${scheduled.id}`, 404);
+      // Other roles cannot use the driver endpoints at all.
+      for (const role of ['LOGISTICS', 'MANAGEMENT', 'ADMIN', 'SALES']) await call(role, 'GET', '/driver/deliveries', undefined, 403);
+      await call(null, 'GET', '/driver/deliveries', undefined, 401);
+    });
+
     await t.test('U19 both normal departures work and wrong dates/runs are rejected', async () => {
       const vehicle = (await call('MANAGEMENT', 'POST', '/config/vehicles', {plate_number: 'UAT-RUNS', vehicle_type: 'VAN', max_load_kg: 100}, 201)).data;
       for (const [run, hour, wrongHour] of [['MORNING', '10', '15'], ['AFTERNOON', '15', '10']]) {
@@ -575,6 +618,222 @@ test('PostgreSQL + HTTP critical workflows in an isolated schema', {timeout: 120
       assert.equal(audit.length,2);assert.equal(audit[0].actor_id,users.MANAGEMENT.id);
       assert.equal(audit[0].before_value.limited_load_percent,20);assert.equal(audit[0].after_value.limited_load_percent,10);
     });
+
+    await t.test('POD links are single-use, expiring, revocable and return a full URL', async () => {
+      const secretOf = link => link.url.split('/pod/')[1];
+      const v = (await call('MANAGEMENT', 'POST', '/config/vehicles', {plate_number: 'TEST-LINK', vehicle_type: 'VAN', max_load_kg: 100}, 201)).data;
+      const request = await create('SALES', {requested_date: '2026-12-02'});
+      await approve(request);
+      const scheduled = (await call('LOGISTICS', 'POST', `/requests/${request.id}/schedule`,
+        {vehicle_id: v.id, driver_id: users.DRIVER.id, scheduled_start: '2026-12-02T10:00:00+08:00', scheduled_end: '2026-12-02T12:00:00+08:00'}, 201)).data;
+
+      // Only staff may create a link.
+      await call('DRIVER', 'POST', `/schedules/${scheduled.id}/pod-link`, undefined, 403);
+      await call('SALES', 'POST', `/schedules/${scheduled.id}/pod-link`, undefined, 403);
+      await call(null, 'POST', `/schedules/${scheduled.id}/pod-link`, undefined, 401);
+
+      // A full URL is returned once; the database only holds the hash.
+      const first = (await call('LOGISTICS', 'POST', `/schedules/${scheduled.id}/pod-link`, undefined, 201)).data;
+      assert.match(first.url, /\/pod\/[a-f0-9]{64}$/);
+      assert.ok(!('secret' in first), 'raw secret returned outside the URL');
+      const stored = (await db.query('SELECT token_hash FROM pod_links WHERE id=$1', [first.id])).rows[0].token_hash;
+      assert.notEqual(stored, secretOf(first));
+      assert.equal((await resolveLink(db, secretOf(first))).schedule_id, scheduled.id);
+
+      // A replacement link revokes the previous one.
+      const second = (await call('LOGISTICS', 'POST', `/schedules/${scheduled.id}/pod-link`, undefined, 201)).data;
+      assert.equal(await resolveLink(db, secretOf(first)), null);
+      assert.equal((await resolveLink(db, secretOf(second))).schedule_id, scheduled.id);
+
+      // Revocation ends the live link.
+      await call('LOGISTICS', 'DELETE', `/schedules/${scheduled.id}/pod-link`, undefined, 200);
+      assert.equal(await resolveLink(db, secretOf(second)), null);
+      await call('LOGISTICS', 'DELETE', `/schedules/${scheduled.id}/pod-link`, undefined, 404);
+
+      // Expired links are refused.
+      const third = (await call('LOGISTICS', 'POST', `/schedules/${scheduled.id}/pod-link`, undefined, 201)).data;
+      await db.query("UPDATE pod_links SET expires_at=NOW()-INTERVAL '1 second' WHERE id=$1", [third.id]);
+      assert.equal(await resolveLink(db, secretOf(third)), null);
+
+      // Used links are refused, and a closed schedule cannot get a new link.
+      const fourth = (await call('LOGISTICS', 'POST', `/schedules/${scheduled.id}/pod-link`, undefined, 201)).data;
+      await db.query('UPDATE pod_links SET used_at=NOW() WHERE id=$1', [fourth.id]);
+      assert.equal(await resolveLink(db, secretOf(fourth)), null);
+      await db.query("UPDATE delivery_schedules SET status='COMPLETED' WHERE id=$1", [scheduled.id]);
+      await call('LOGISTICS', 'POST', `/schedules/${scheduled.id}/pod-link`, undefined, 409);
+
+      // Malformed and unknown secrets get the same answer.
+      assert.equal(await resolveLink(db, 'not-a-secret'), null);
+      assert.equal(await resolveLink(db, randomBytes(32).toString('hex')), null);
+    });
+
+    await t.test('POD submission closes the attempt and keeps the request bookable', async () => {
+      const secretOf = link => link.url.split('/pod/')[1];
+      const v = (await call('MANAGEMENT', 'POST', '/config/vehicles', {plate_number: 'TEST-SUBMIT', vehicle_type: 'VAN', max_load_kg: 100}, 201)).data;
+      const request = await create('SALES', {requested_date: '2026-12-03'});
+      await approve(request);
+      const scheduled = (await call('LOGISTICS', 'POST', `/requests/${request.id}/schedule`,
+        {vehicle_id: v.id, driver_id: users.DRIVER.id, scheduled_start: '2026-12-03T10:00:00+08:00', scheduled_end: '2026-12-03T12:00:00+08:00'}, 201)).data;
+      const link = (await call('LOGISTICS', 'POST', `/schedules/${scheduled.id}/pod-link`, undefined, 201)).data;
+      const secret = secretOf(link);
+
+      // The driver sees the delivery without any bearer token.
+      const view = (await call(null, 'GET', `/pod/${secret}`, undefined, 200)).data;
+      assert.equal(view.delivery.schedule_id, scheduled.id);
+      assert.equal(view.delivery.customer_name, 'UAT');
+      assert.ok(!('estimated_cost_rm' in view.delivery), 'cost leaked to driver');
+      assert.ok(view.failure_reasons.length > 0);
+
+      // Bad submissions are refused and change nothing.
+      await call(null, 'POST', `/pod/${secret}/submit`, {}, 400);
+      await call(null, 'POST', `/pod/${secret}/submit`, {outcome: 'CANCELLED'}, 400);
+      assert.equal((await db.query('SELECT status FROM delivery_schedules WHERE id=$1', [scheduled.id])).rows[0].status, 'PLANNED');
+
+      // A successful submission completes the schedule and consumes the link in one transaction.
+      const done = (await call(null, 'POST', `/pod/${secret}/submit`,
+        {outcome: 'COMPLETED', recipient_name: 'Aminah', latitude: 3.139, longitude: 101.6869, gps_accuracy_m: 12.5}, 200)).data;
+      assert.equal(done.schedule_status, 'COMPLETED');
+      assert.equal((await db.query('SELECT status FROM delivery_schedules WHERE id=$1', [scheduled.id])).rows[0].status, 'COMPLETED');
+      const linkRow = (await db.query('SELECT used_at FROM pod_links WHERE id=$1', [link.id])).rows[0];
+      assert.ok(linkRow.used_at, 'link was not consumed');
+
+      // The same link cannot be used twice, and the closed attempt cannot be reopened.
+      await call(null, 'POST', `/pod/${secret}/submit`, {outcome: 'COMPLETED'}, 404);
+      await call(null, 'GET', `/pod/${secret}`, undefined, 404);
+
+      // A second driver's link must not reach this delivery.
+      const other = (await call('LOGISTICS', 'POST', `/schedules/${scheduled.id}/pod-link`, undefined, 409));
+      assert.equal(other.status, 409);
+    });
+
+    await t.test('a failed attempt records its reason and leaves the request APPROVED', async () => {
+      const secretOf = link => link.url.split('/pod/')[1];
+      const v = (await call('MANAGEMENT', 'POST', '/config/vehicles', {plate_number: 'TEST-FAIL', vehicle_type: 'VAN', max_load_kg: 100}, 201)).data;
+      const request = await create('SALES', {requested_date: '2026-12-04'});
+      await approve(request);
+      const scheduled = (await call('LOGISTICS', 'POST', `/requests/${request.id}/schedule`,
+        {vehicle_id: v.id, driver_id: users.DRIVER.id, scheduled_start: '2026-12-04T10:00:00+08:00', scheduled_end: '2026-12-04T12:00:00+08:00'}, 201)).data;
+      const link = (await call('LOGISTICS', 'POST', `/schedules/${scheduled.id}/pod-link`, undefined, 201)).data;
+      const secret = secretOf(link);
+      const reason = (await db.query("SELECT id FROM delivery_failure_reasons WHERE code='WRONG_ADDRESS'")).rows[0];
+
+      const failed = (await call(null, 'POST', `/pod/${secret}/submit`,
+        {outcome: 'CANCELLED', failure_reason_id: reason.id, notes: 'Address not found'}, 200)).data;
+      assert.equal(failed.schedule_status, 'CANCELLED');
+
+      // The failure is preserved separately from the schedule.
+      const record = (await db.query(`SELECT r.failure_reason_id, r.remarks, s.outcome
+        FROM pod_failure_records r JOIN pod_submissions s ON s.id=r.pod_submission_id
+        WHERE s.schedule_id=$1`, [scheduled.id])).rows[0];
+      assert.equal(record.failure_reason_id, reason.id);
+      assert.equal(record.outcome, 'CANCELLED');
+      assert.equal(record.remarks, 'Address not found');
+
+      // The request is still APPROVED, so the existing scheduling endpoint accepts a same-day retry.
+      assert.equal((await db.query('SELECT status FROM delivery_requests WHERE id=$1', [request.id])).rows[0].status, 'APPROVED');
+      const retry = (await call('LOGISTICS', 'POST', `/requests/${request.id}/schedule`,
+                {vehicle_id: v.id, driver_id: users.DRIVER.id, scheduled_start: '2026-12-04T10:00:00+08:00', scheduled_end: '2026-12-04T12:00:00+08:00'}, 201)).data;
+      assert.notEqual(retry.id, scheduled.id);
+      assert.equal(retry.status, 'PLANNED');
+
+      // Another-day rescheduling is the known gap: the existing endpoint refuses it.
+      const anotherDay = await call('LOGISTICS', 'POST', `/requests/${request.id}/schedule`,
+        {vehicle_id: v.id, driver_id: users.DRIVER.id, scheduled_start: '2026-12-05T10:00:00+08:00', scheduled_end: '2026-12-05T12:00:00+08:00'});
+      assert.equal(anotherDay.status, 422);
+      assert.match(JSON.stringify(anotherDay.data), /requested_date/);
+    });
+
+    await t.test('a used link cannot close another delivery', async () => {
+      const secretOf = link => link.url.split('/pod/')[1];
+      const v = (await call('MANAGEMENT', 'POST', '/config/vehicles', {plate_number: 'TEST-ISOLATE', vehicle_type: 'VAN', max_load_kg: 100}, 201)).data;
+      const makeSchedule = async (date, start, end) => {
+        const request = await create('SALES', {requested_date: date});
+        await approve(request);
+        return (await call('LOGISTICS', 'POST', `/requests/${request.id}/schedule`,
+          {vehicle_id: v.id, driver_id: users.DRIVER.id, scheduled_start: start, scheduled_end: end}, 201)).data;
+      };
+      const first = await makeSchedule('2026-12-06', '2026-12-06T10:00:00+08:00', '2026-12-06T12:00:00+08:00');
+      const second = await makeSchedule('2026-12-07', '2026-12-07T10:00:00+08:00', '2026-12-07T12:00:00+08:00');
+      const linkA = (await call('LOGISTICS', 'POST', `/schedules/${first.id}/pod-link`, undefined, 201)).data;
+
+      await call(null, 'POST', `/pod/${secretOf(linkA)}/submit`, {outcome: 'COMPLETED'}, 200);
+      // The consumed link cannot be reused, and the second delivery is untouched.
+      await call(null, 'POST', `/pod/${secretOf(linkA)}/submit`, {outcome: 'COMPLETED'}, 404);
+      assert.equal((await db.query('SELECT status FROM delivery_schedules WHERE id=$1', [second.id])).rows[0].status, 'PLANNED');
+
+      // Link B still works for its own delivery.
+      const linkB = (await call('LOGISTICS', 'POST', `/schedules/${second.id}/pod-link`, undefined, 201)).data;
+      await call(null, 'POST', `/pod/${secretOf(linkB)}/submit`, {outcome: 'COMPLETED'}, 200);
+      assert.equal((await db.query('SELECT status FROM delivery_schedules WHERE id=$1', [second.id])).rows[0].status, 'COMPLETED');
+    });
+
+
+    await t.test('phone migration preserves 006/008 data, rejects conflicts and provides one live store',async()=>{
+      const phoneSchema=`${schema}_phones`;
+      await pool.query(`CREATE SCHEMA ${phoneSchema}`);
+      const phoneDb=new pg.Pool({...pool.options,password:pool.options.password,options:`-c search_path=${phoneSchema}`});
+      try {
+        for(const file of (await readdir(migrations)).filter(f=>/^\d{3}_.+\.sql$/.test(f) && !f.startsWith('012_')).sort()) await phoneDb.query(await readFile(new URL(file,migrations),'utf8'));
+        const drivers=(await phoneDb.query("INSERT INTO app_users(full_name,email,role) VALUES ('A','a@phone.invalid','DRIVER'),('B','b@phone.invalid','DRIVER'),('C','c@phone.invalid','DRIVER') RETURNING id")).rows;
+        const [a,b,c]=drivers.map(d=>d.id);
+        await phoneDb.query("INSERT INTO driver_contacts(driver_id,phone_country_code,phone_number) VALUES($1,'+60','123456789'),($2,'+65','81234567')",[a,b]);
+        await phoneDb.query("INSERT INTO driver_contact_details(driver_user_id,phone_number,updated_by) VALUES($1,'+60123456780',$1),($2,'+447911123456',$1)",[a,c]);
+        const sql=await readFile(new URL('012_unify_driver_contacts.sql',migrations),'utf8');
+        const client=await phoneDb.connect();
+        try {
+          await client.query('BEGIN');
+          await assert.rejects(client.query(sql),/Conflicting driver phone numbers/);
+          await client.query('ROLLBACK');
+        } finally { client.release(); }
+        assert.equal((await phoneDb.query('SELECT phone_number FROM driver_contact_details WHERE driver_user_id=$1',[a])).rows[0].phone_number,'+60123456780');
+        await phoneDb.query("UPDATE driver_contact_details SET phone_number='+60123456789' WHERE driver_user_id=$1",[a]);
+        await phoneDb.query(sql);
+        assert.deepEqual((await phoneDb.query('SELECT phone_e164 FROM driver_contacts ORDER BY driver_id')).rows.map(r=>r.phone_e164),['+60123456789','+6581234567','+447911123456']);
+        await phoneDb.query("UPDATE driver_contacts SET phone_e164='+60199876543' WHERE driver_id=$1",[a]);
+        assert.equal((await phoneDb.query('SELECT phone_country_code FROM driver_contacts WHERE driver_id=$1',[a])).rows[0].phone_country_code,null);
+        await phoneDb.query("UPDATE driver_contacts SET phone_country_code='+60',phone_number='123456789' WHERE driver_id=$1",[b]);
+        assert.equal((await phoneDb.query('SELECT phone_e164 FROM driver_contacts WHERE driver_id=$1',[b])).rows[0].phone_e164,'+60123456789');
+        await assert.rejects(phoneDb.query("UPDATE driver_contact_details SET phone_number='+60123456789' WHERE driver_user_id=$1",[c]),/historical archive/);
+      } finally { await phoneDb.end(); }
+    });
+
+    await t.test('shared-trip POD preserves completed capacity, releases failed stops and enforces link validation',async()=>{
+      const day='2031-03-03';
+      const vehicle=(await call('LOGISTICS','POST','/config/vehicles',{plate_number:'POD-SHARED',vehicle_type:'VAN',max_load_kg:100},201)).data;
+      const trip=(await call('LOGISTICS','POST','/trips',{date:day,run:'MORNING',delivery_zone:'Local',vehicle_id:vehicle.id,driver_id:users.DRIVER.id,max_stops:2,scheduled_end:`${day}T12:00:00+08:00`},201)).data;
+      async function assign(weight) {
+        const request=await create('SALES',{requested_date:day,delivery_zone:'Local',shipment_weight_kg:weight}); await approve(request);
+        return (await call('LOGISTICS','POST',`/requests/${request.id}/trip`,{trip_id:trip.id},201)).data;
+      }
+      const first=await assign(30), second=await assign(20);
+      const link=async schedule=>(await call('LOGISTICS','POST',`/schedules/${schedule.id}/pod-link`,undefined,201)).data.url.split('/pod/')[1];
+      const one=await link(first),two=await link(second);
+      const reason=(await db.query("SELECT id FROM delivery_failure_reasons WHERE code='OTHER'")).rows[0].id;
+      for(const body of [{outcome:'COMPLETED',latitude:3},{outcome:'COMPLETED',latitude:'3',longitude:101},{outcome:'COMPLETED',latitude:91,longitude:101},{outcome:'COMPLETED',role:'ADMIN'},{outcome:'CANCELLED',failure_reason_id:reason}]) await call(null,'POST',`/pod/${two}/submit`,body,400);
+      await db.query('UPDATE delivery_failure_reasons SET is_active=FALSE WHERE id=$1',[reason]);
+      await call(null,'POST',`/pod/${two}/submit`,{outcome:'CANCELLED',failure_reason_id:reason,notes:'test'},400);
+      await db.query('UPDATE delivery_failure_reasons SET is_active=TRUE WHERE id=$1',[reason]);
+      const results=await Promise.all([call(null,'POST',`/pod/${one}/submit`,{outcome:'COMPLETED'}),call(null,'POST',`/pod/${one}/submit`,{outcome:'COMPLETED'})]);
+      assert.deepEqual(results.map(r=>r.status).sort(),[200,404]);
+      await call(null,'POST',`/pod/${two}/submit`,{outcome:'CANCELLED',failure_reason_id:reason,notes:'Customer absent'},200);
+      const capacity=(await call('SALES','GET',`/availability?date=${day}&zone=Local`,undefined,200)).data.runs[0].trips.find(t=>t.id===trip.id);
+      assert.equal(capacity.remaining_kg,70);assert.equal(capacity.remaining_stops,1);
+      const retry=(await call('LOGISTICS','POST',`/requests/${second.delivery_request_id}/trip`,{trip_id:trip.id},201)).data;
+      const stale=await link(retry);
+      const blocker=await db.connect();
+      try {
+        await blocker.query('BEGIN');await blocker.query('SELECT pg_advisory_xact_lock(7512403)');
+        const pending=call(null,'POST',`/pod/${stale}/submit`,{outcome:'COMPLETED'});
+        await blocker.query('UPDATE pod_links SET revoked_at=NOW() WHERE schedule_id=$1 AND used_at IS NULL AND revoked_at IS NULL',[retry.id]);
+        await blocker.query('COMMIT');
+        assert.equal((await pending).status,404);
+      } finally {await blocker.query('ROLLBACK');blocker.release();}
+      const next=await link(retry);
+      await call('LOGISTICS','POST',`/schedules/${retry.id}/undo`,{reason:'Mistaken assignment'},200);
+      await call(null,'GET',`/pod/${next}`,undefined,404);
+      await call(null,'POST',`/pod/${next}/submit`,{outcome:'COMPLETED'},404);
+    });
+
   } catch (error) {
     console.error('Integration failure:', error.message);
     if (error.stderr) console.error(error.stderr.toString());

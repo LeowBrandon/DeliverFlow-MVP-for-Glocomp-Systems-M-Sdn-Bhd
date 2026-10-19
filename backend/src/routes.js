@@ -1,3 +1,5 @@
+import { podView, submitPod } from './services/podSubmission.js';
+import { listAssigned, assignedDetail } from './services/driver.js';
 import { Router } from 'express';
 import { authenticate, allow } from './auth.js';
 import { bodyObject, id, text, number, driverPhone } from './validation.js';
@@ -6,9 +8,12 @@ import { saveConfiguration, savePricing, audit } from './services/configuration.
 import { availability, createTrip, assignTrip, cancelTrip } from './services/trips.js';
 import { check } from './errors.js';
 import { editResource, resourceList, resourceStatus } from './services/resources.js';
+import { createLink, revokeLink } from './services/podLinks.js';
 
 export function apiRouter(pool) {
   const router = Router();
+  router.get('/pod/:secret', async (req, res) => res.json(await podView(pool, req.params.secret)));
+  router.post('/pod/:secret/submit', async (req, res) => res.json(await submitPod(pool, req.params.secret, req.body)));
   router.use(authenticate(pool));
   router.get('/me', (req, res) => res.json(req.user));
   router.get('/availability', allow('SALES', 'PROCUREMENT', 'PRODUCT', 'LOGISTICS', 'MANAGEMENT', 'ADMIN'), async (req, res) =>
@@ -43,7 +48,7 @@ export function apiRouter(pool) {
   });
   router.post('/requests/:id/schedule', allow('LOGISTICS', 'MANAGEMENT', 'ADMIN'), async (req, res) => res.status(201).json(await schedule(pool, req.user, id(req.params.id), req.body)));
   router.get('/vehicles', allow('LOGISTICS', 'MANAGEMENT', 'ADMIN'), async (req, res) => res.json((await pool.query('SELECT * FROM vehicles ORDER BY id')).rows));
-  router.get('/drivers', allow('LOGISTICS', 'MANAGEMENT', 'ADMIN'), async (req, res) => res.json((await pool.query("SELECT u.id,u.full_name,c.phone_number FROM app_users u LEFT JOIN driver_contact_details c ON c.driver_user_id=u.id WHERE u.role='DRIVER' AND u.is_active=TRUE ORDER BY u.id")).rows));
+  router.get('/drivers', allow('LOGISTICS', 'MANAGEMENT', 'ADMIN'), async (req, res) => res.json((await pool.query("SELECT u.id,u.full_name,c.phone_e164 AS phone_number FROM app_users u LEFT JOIN driver_contacts c ON c.driver_id=u.id WHERE u.role='DRIVER' AND u.is_active=TRUE ORDER BY u.id")).rows));
   router.get('/schedules', allow('LOGISTICS', 'MANAGEMENT', 'ADMIN'), async (req, res) => {
     const after = req.query.after === undefined ? '0' : id(req.query.after);
     res.json((await pool.query('SELECT * FROM delivery_schedules WHERE id>$1 ORDER BY id LIMIT 100', [after])).rows);
@@ -66,7 +71,7 @@ export function apiRouter(pool) {
       // Role and active status are server-controlled; this endpoint cannot create privileged users.
       const saved = (await db.query(`INSERT INTO app_users(full_name,email,role,is_active)
         VALUES ($1,$2,'DRIVER',TRUE) RETURNING id,full_name,email,role,is_active`, [name,email])).rows[0];
-      await db.query('INSERT INTO driver_contact_details(driver_user_id,phone_number,updated_by) VALUES ($1,$2,$3)', [saved.id,phone,req.user.id]);
+      await db.query('INSERT INTO driver_contacts(driver_id,phone_e164,updated_by) VALUES ($1,$2,$3)', [saved.id,phone,req.user.id]);
       const driver = {...saved, phone_number: phone};
       await audit(db, req.user, 'driver', saved.id, null, driver);
       return driver;
@@ -86,6 +91,10 @@ export function apiRouter(pool) {
     });
     res.status(201).json(vehicle);
   });
+  router.get('/driver/deliveries', allow('DRIVER'), async (req, res) => res.json(await listAssigned(pool, req.user)));
+  router.get('/driver/deliveries/:id', allow('DRIVER'), async (req, res) => res.json(await assignedDetail(pool, req.user, id(req.params.id))));
+  router.post('/schedules/:id/pod-link', allow('LOGISTICS', 'MANAGEMENT', 'ADMIN'), async (req, res) => res.status(201).json(await createLink(pool, req.user, id(req.params.id))));
+  router.delete('/schedules/:id/pod-link', allow('LOGISTICS', 'MANAGEMENT', 'ADMIN'), async (req, res) => res.json(await revokeLink(pool, id(req.params.id))));
   router.use('/config', allow('MANAGEMENT', 'ADMIN'));
   router.get('/config/availability',async(req,res)=>res.json((await pool.query('SELECT * FROM delivery_availability_settings WHERE id=TRUE')).rows[0]));
   router.put('/config/availability',async(req,res)=>{
