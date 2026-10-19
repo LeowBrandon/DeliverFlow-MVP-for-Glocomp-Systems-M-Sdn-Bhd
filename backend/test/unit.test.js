@@ -4,6 +4,24 @@ import { matchesConditions, enforcePolicies, validateConditions, validateActions
 import { requestInput, scheduleInput } from '../src/validation.js';
 import { configInput } from '../src/services/configuration.js';
 import { migrationChecksums } from '../src/services/migrationChecksum.js';
+import { publicBaseUrl } from '../src/services/podLinks.js';
+
+test('POD base URL is a real URL and production requires configured HTTPS', () => {
+  const oldBase=process.env.PUBLIC_BASE_URL, oldMode=process.env.NODE_ENV;
+  try {
+    delete process.env.PUBLIC_BASE_URL; process.env.NODE_ENV='test';
+    assert.equal(publicBaseUrl(),'http://localhost:5173');
+    for(const value of ['[localhost](http://localhost:5173)','javascript:alert(1)','https://user:password@example.test','https://example.test/?token=x']) {
+      process.env.PUBLIC_BASE_URL=value; assert.throws(()=>publicBaseUrl());
+    }
+    process.env.NODE_ENV='production'; delete process.env.PUBLIC_BASE_URL; assert.throws(()=>publicBaseUrl());
+    process.env.PUBLIC_BASE_URL='http://example.test'; assert.throws(()=>publicBaseUrl());
+    process.env.PUBLIC_BASE_URL='https://delivery.example.test/'; assert.equal(publicBaseUrl(),'https://delivery.example.test');
+  } finally {
+    if(oldBase===undefined) delete process.env.PUBLIC_BASE_URL; else process.env.PUBLIC_BASE_URL=oldBase;
+    if(oldMode===undefined) delete process.env.NODE_ENV; else process.env.NODE_ENV=oldMode;
+  }
+});
 
 test('migration integrity tolerates LF/CRLF checkout conversion but rejects SQL changes', () => {
   const lf = migrationChecksums('SELECT 1;\nSELECT 2;\n');

@@ -5,8 +5,8 @@ import { SCHEDULING_LOCK } from './trips.js';
 import { audit } from './configuration.js';
 
 export async function resourceList(db) {
-  return (await db.query(`SELECT u.id,u.full_name,u.email,u.is_active,c.phone_number
-    FROM app_users u LEFT JOIN driver_contact_details c ON c.driver_user_id=u.id
+  return (await db.query(`SELECT u.id,u.full_name,u.email,u.is_active,c.phone_e164 AS phone_number
+    FROM app_users u LEFT JOIN driver_contacts c ON c.driver_id=u.id
     WHERE u.role='DRIVER' ORDER BY u.id`)).rows;
 }
 
@@ -14,7 +14,7 @@ async function current(db,kind,resourceId) {
   const row=kind==='driver' ? (await db.query("SELECT id,full_name,email,is_active FROM app_users WHERE id=$1 AND role='DRIVER' FOR UPDATE",[resourceId])).rows[0]
     : (await db.query('SELECT * FROM vehicles WHERE id=$1 FOR UPDATE',[resourceId])).rows[0];
   check(row,404,`${kind==='driver'?'Driver':'Vehicle'} not found`);
-  if(kind==='driver') row.phone_number=(await db.query('SELECT phone_number FROM driver_contact_details WHERE driver_user_id=$1',[resourceId])).rows[0]?.phone_number ?? null;
+  if(kind==='driver') row.phone_number=(await db.query('SELECT phone_e164 AS phone_number FROM driver_contacts WHERE driver_id=$1',[resourceId])).rows[0]?.phone_number ?? null;
   return row;
 }
 
@@ -48,8 +48,8 @@ export async function editResource(pool,actor,kind,resourceId,body) {
     if(kind==='driver') {
       check(!(await db.query('SELECT 1 FROM app_users WHERE lower(email)=$1 AND id<>$2',[input.email,resourceId])).rowCount,409,'An account already uses this email address');
       saved=(await db.query("UPDATE app_users SET full_name=$2,email=$3 WHERE id=$1 RETURNING id,full_name,email,is_active",[resourceId,input.full_name,input.email])).rows[0];
-      await db.query(`INSERT INTO driver_contact_details(driver_user_id,phone_number,updated_by) VALUES ($1,$2,$3)
-        ON CONFLICT(driver_user_id) DO UPDATE SET phone_number=EXCLUDED.phone_number,updated_by=EXCLUDED.updated_by,updated_at=NOW()`,[resourceId,input.phone_number,actor.id]);
+      await db.query(`INSERT INTO driver_contacts(driver_id,phone_e164,updated_by) VALUES ($1,$2,$3)
+        ON CONFLICT(driver_id) DO UPDATE SET phone_e164=EXCLUDED.phone_e164,updated_by=EXCLUDED.updated_by,updated_at=NOW()`,[resourceId,input.phone_number,actor.id]);
       saved.phone_number=input.phone_number;
     } else {
       // Compare each trip's aggregate shipment load, retaining completed stops in its load budget.

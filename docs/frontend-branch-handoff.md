@@ -1,5 +1,7 @@
 # Frontend and scheduling handoff — 19 October 2026
 
+Follow-up: a combined local review branch is now documented in [driver-integration-review.md](driver-integration-review.md). The unresolved items below describe the original frontend checkpoint; migration 012 and its phone-store adapter have since been prepared and tested on that separate branch, pending teammate review.
+
 Branch: `codex/frontend-api-integration`. Local feature checkpoint; push and merge are separate actions.
 
 ## Scope
