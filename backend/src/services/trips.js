@@ -32,7 +32,7 @@ export async function createTrip(pool, actor, body) {
     await db.query('SELECT pg_advisory_xact_lock($1)', [SCHEDULING_LOCK]);
     const vehicle = (await db.query('SELECT * FROM vehicles WHERE id=$1 FOR UPDATE', [input.vehicle])).rows[0];
     const driver = (await db.query('SELECT * FROM app_users WHERE id=$1 FOR UPDATE', [input.driver])).rows[0];
-    check(vehicle?.is_active && Number(vehicle.max_load_kg) > 0, 422, 'Active vehicle with a load capacity required');
+    check(vehicle?.is_active && vehicle.capacity_confirmed && Number(vehicle.max_load_kg) > 0, 422, 'Active vehicle with a load capacity required');
     check(driver?.is_active && driver.role === 'DRIVER', 422, 'Active driver required');
     check(!await resourceConflict(db, input.vehicle, input.driver, input.start, input.end), 409, 'Vehicle or driver is already reserved during this interval');
     const trip = (await db.query(`INSERT INTO delivery_trips(vehicle_id,driver_id,delivery_zone,scheduled_start,scheduled_end,max_stops,created_by)
@@ -63,7 +63,7 @@ export async function assignTrip(pool, actor, requestId, body) {
       FROM delivery_schedules s JOIN delivery_requests r ON r.id=s.delivery_request_id WHERE s.trip_id=$1 AND s.status<>'CANCELLED'`, [tripId])).rows[0];
     check(usage.stops < trip.max_stops, 409, 'Trip has no remaining delivery stops');
     // Compare hundredths of kg, avoiding floating point additions around capacity boundaries.
-    check(vehicle.max_load_kg != null && Math.round(Number(usage.kg)*100) + Math.round(Number(request.shipment_weight_kg)*100) <= Math.round(Number(vehicle.max_load_kg)*100), 409, 'Trip has insufficient remaining load capacity');
+    check(vehicle.capacity_confirmed && vehicle.max_load_kg != null && Math.round(Number(usage.kg)*100) + Math.round(Number(request.shipment_weight_kg)*100) <= Math.round(Number(vehicle.max_load_kg)*100), 409, 'Trip has insufficient remaining load capacity');
     const existing = (await db.query(`SELECT 1 FROM delivery_schedules WHERE status<>'CANCELLED' AND
       (delivery_request_id=$1 OR ((vehicle_id=$2 OR driver_id=$3) AND trip_id IS DISTINCT FROM $4::bigint AND scheduled_start<$6 AND scheduled_end>$5)) LIMIT 1`,
     [requestId,trip.vehicle_id,trip.driver_id,tripId,trip.scheduled_start,trip.scheduled_end])).rowCount;
@@ -102,7 +102,7 @@ export async function availability(pool, query, operational = false) {
   await db.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
   const settings=(await db.query('SELECT limited_load_percent,limited_stops FROM delivery_availability_settings WHERE id=TRUE')).rows[0];
   const rows = (await db.query(`SELECT t.id,t.delivery_zone,t.scheduled_start,t.scheduled_end,t.max_stops,
-    v.vehicle_type,v.max_load_kg,v.is_active AS vehicle_active,d.is_active AS driver_active,d.role AS driver_role,
+    v.vehicle_type,v.max_load_kg,v.capacity_confirmed,v.is_active AS vehicle_active,d.is_active AS driver_active,d.role AS driver_role,
     count(s.id)::int AS used_stops,coalesce(sum(r.shipment_weight_kg),0) AS used_kg,
     CASE WHEN $2 THEN v.plate_number END AS plate_number,CASE WHEN $2 THEN d.full_name END AS driver_name
     FROM delivery_trips t JOIN vehicles v ON v.id=t.vehicle_id JOIN app_users d ON d.id=t.driver_id
@@ -122,7 +122,7 @@ export async function availability(pool, query, operational = false) {
     const remainingKg = Math.max(0, Math.round((Number(r.max_load_kg)-Number(r.used_kg))*100)/100);
     const remainingStops = Math.max(0,r.max_stops-r.used_stops);
     const lowLoad=Math.round(remainingKg*100)*100<=Math.round(Number(r.max_load_kg)*100)*settings.limited_load_percent;
-    const status = +r.scheduled_start <= Date.now() ? 'DEPARTED' : !r.vehicle_active || !r.driver_active || r.driver_role !== 'DRIVER' || r.max_load_kg == null ? 'UNAVAILABLE' : remainingKg <= 0 || remainingStops === 0 ? 'FULL' : weight !== null && weight > remainingKg ? 'NO_FIT' : lowLoad || remainingStops<=settings.limited_stops ? 'LIMITED' : 'AVAILABLE';
+    const status = +r.scheduled_start <= Date.now() ? 'DEPARTED' : !r.capacity_confirmed || !r.vehicle_active || !r.driver_active || r.driver_role !== 'DRIVER' || r.max_load_kg == null ? 'UNAVAILABLE' : remainingKg <= 0 || remainingStops === 0 ? 'FULL' : weight !== null && weight > remainingKg ? 'NO_FIT' : lowLoad || remainingStops<=settings.limited_stops ? 'LIMITED' : 'AVAILABLE';
     return {id:r.id,zone:r.delivery_zone,vehicle_type:r.vehicle_type,scheduled_start:r.scheduled_start,scheduled_end:r.scheduled_end,max_load_kg:Number(r.max_load_kg),max_stops:r.max_stops,remaining_kg:remainingKg,remaining_stops:remainingStops,status,
       ...(operational ? {plate_number:r.plate_number,driver_name:r.driver_name} : {})};
   });

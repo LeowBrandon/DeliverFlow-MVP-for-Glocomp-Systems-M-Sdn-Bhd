@@ -5,7 +5,7 @@ import { SCHEDULING_LOCK } from './trips.js';
 import { audit } from './configuration.js';
 
 export async function resourceList(db) {
-  return (await db.query(`SELECT u.id,u.full_name,u.email,u.is_active,c.phone_number
+  return (await db.query(`SELECT u.id,u.full_name,u.preferred_name,u.email,u.is_active,c.phone_number
     FROM app_users u LEFT JOIN driver_contact_details c ON c.driver_user_id=u.id
     WHERE u.role='DRIVER' ORDER BY u.id`)).rows;
 }
@@ -62,7 +62,7 @@ export async function editResource(pool,actor,kind,resourceId,body) {
         WHERE s.vehicle_id=$1 AND (s.status='IN_PROGRESS' OR (s.status='PLANNED' AND s.scheduled_end>NOW()))
         AND ((s.trip_id IS NULL AND r.shipment_weight_kg>$2::numeric) OR (r.requested_vehicle_type IS NOT NULL AND r.requested_vehicle_type<>$3)) LIMIT 1`,[resourceId,input.max_load_kg,input.vehicle_type])).rows[0];
       check(!invalid,409,`Vehicle capacity or type would invalidate DF-${String(invalid?.delivery_request_id).padStart(4,'0')}. Reassign it first`);
-      saved=(await db.query('UPDATE vehicles SET plate_number=$2,vehicle_type=$3,max_load_kg=$4 WHERE id=$1 RETURNING *',[resourceId,input.plate_number,input.vehicle_type,input.max_load_kg])).rows[0];
+      saved=(await db.query('UPDATE vehicles SET plate_number=$2,vehicle_type=$3,max_load_kg=$4,capacity_confirmed=TRUE WHERE id=$1 RETURNING *',[resourceId,input.plate_number,input.vehicle_type,input.max_load_kg])).rows[0];
     }
     await audit(db,actor,kind,resourceId,before,saved);
     return saved;

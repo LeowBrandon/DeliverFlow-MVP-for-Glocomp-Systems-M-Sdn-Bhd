@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { matchesConditions, enforcePolicies, validateConditions, validateActions } from '../src/services/rules.js';
-import { requestInput, scheduleInput } from '../src/validation.js';
+import { requestInput, scheduleInput, packageInput } from '../src/validation.js';
 import { configInput } from '../src/services/configuration.js';
 import { migrationChecksums } from '../src/services/migrationChecksum.js';
 
@@ -14,6 +14,15 @@ test('migration integrity tolerates LF/CRLF checkout conversion but rejects SQL 
 });
 
 const request = {customer_name: 'Demo', delivery_address: 'KL', delivery_type: 'NORMAL', requested_date: '2026-11-01', preferred_run: 'MORNING', shipment_weight_kg: 10};
+test('package rows derive trusted gross shipment weight and validate dimensions/units/net weight',()=>{
+  const packages=[{unit:'BX',quantity:3,gross_weight_kg:10,net_weight_kg:8,length_cm:50,width_cm:40,height_cm:30},{unit:'PL',quantity:2,gross_weight_kg:0.1}];
+  const result=requestInput({...request,shipment_weight_kg:30.2,packages});
+  assert.equal(result.shipment_weight_kg,30.2);
+  assert.equal(requestInput({...request,shipment_weight_kg:undefined,packages}).shipment_weight_kg,30.2);
+  assert.throws(()=>requestInput({...request,packages}),/total package gross weight/);
+  for(const patch of [{unit:'OTHER'},{quantity:0},{quantity:1.5},{gross_weight_kg:-1},{net_weight_kg:11},{length_cm:1,width_cm:undefined,height_cm:undefined},{role:'ADMIN'}]) assert.throws(()=>packageInput([{...packages[0],...patch}]));
+  assert.throws(()=>packageInput(null));
+});
 test('request rejects client identity, cost, state and unknown properties', () => {
   for (const key of ['role', 'requested_by', 'estimated_cost_rm', 'status', '__proto_value']) assert.throws(() => requestInput({...request, [key]: 'fake'}), /server-controlled/);
   assert.equal(requestInput(request).priority, 'NORMAL');

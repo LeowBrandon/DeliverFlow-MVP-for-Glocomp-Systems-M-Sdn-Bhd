@@ -6,11 +6,13 @@ import { saveConfiguration, savePricing, audit } from './services/configuration.
 import { availability, createTrip, assignTrip, cancelTrip } from './services/trips.js';
 import { check } from './errors.js';
 import { editResource, resourceList, resourceStatus } from './services/resources.js';
+import { businessDetails,saveBusinessDetail } from './services/businessDetails.js';
 
 export function apiRouter(pool) {
   const router = Router();
   router.use(authenticate(pool));
   router.get('/me', (req, res) => res.json(req.user));
+  router.get('/business-details',allow('SALES','PROCUREMENT','PRODUCT','LOGISTICS','MANAGEMENT','ADMIN'),async(req,res)=>res.json(await businessDetails(pool)));
   router.get('/availability', allow('SALES', 'PROCUREMENT', 'PRODUCT', 'LOGISTICS', 'MANAGEMENT', 'ADMIN'), async (req, res) =>
     res.json(await availability(pool, req.query, ['LOGISTICS','MANAGEMENT','ADMIN'].includes(req.user.role))));
   router.post('/trips', allow('LOGISTICS','MANAGEMENT','ADMIN'), async (req,res) => res.status(201).json(await createTrip(pool,req.user,req.body)));
@@ -43,7 +45,7 @@ export function apiRouter(pool) {
   });
   router.post('/requests/:id/schedule', allow('LOGISTICS', 'MANAGEMENT', 'ADMIN'), async (req, res) => res.status(201).json(await schedule(pool, req.user, id(req.params.id), req.body)));
   router.get('/vehicles', allow('LOGISTICS', 'MANAGEMENT', 'ADMIN'), async (req, res) => res.json((await pool.query('SELECT * FROM vehicles ORDER BY id')).rows));
-  router.get('/drivers', allow('LOGISTICS', 'MANAGEMENT', 'ADMIN'), async (req, res) => res.json((await pool.query("SELECT u.id,u.full_name,c.phone_number FROM app_users u LEFT JOIN driver_contact_details c ON c.driver_user_id=u.id WHERE u.role='DRIVER' AND u.is_active=TRUE ORDER BY u.id")).rows));
+  router.get('/drivers', allow('LOGISTICS', 'MANAGEMENT', 'ADMIN'), async (req, res) => res.json((await pool.query("SELECT u.id,u.full_name,u.preferred_name,c.phone_number FROM app_users u LEFT JOIN driver_contact_details c ON c.driver_user_id=u.id WHERE u.role='DRIVER' AND u.is_active=TRUE ORDER BY u.id")).rows));
   router.get('/schedules', allow('LOGISTICS', 'MANAGEMENT', 'ADMIN'), async (req, res) => {
     const after = req.query.after === undefined ? '0' : id(req.query.after);
     res.json((await pool.query('SELECT * FROM delivery_schedules WHERE id>$1 ORDER BY id LIMIT 100', [after])).rows);
@@ -87,6 +89,8 @@ export function apiRouter(pool) {
     res.status(201).json(vehicle);
   });
   router.use('/config', allow('MANAGEMENT', 'ADMIN'));
+  router.get('/config/business-details',async(req,res)=>res.json(await businessDetails(pool,true)));
+  router.put('/config/business-details/:kind/:key',async(req,res)=>res.json(await saveBusinessDetail(pool,req.user,req.params.kind,req.params.key,req.body)));
   router.get('/config/availability',async(req,res)=>res.json((await pool.query('SELECT * FROM delivery_availability_settings WHERE id=TRUE')).rows[0]));
   router.put('/config/availability',async(req,res)=>{
     bodyObject(req.body,['limited_load_percent','limited_stops']);

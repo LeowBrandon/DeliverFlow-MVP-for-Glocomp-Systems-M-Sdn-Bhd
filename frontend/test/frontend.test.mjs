@@ -14,6 +14,15 @@ test('Sales status summary distinguishes unknown capacity from Full and counts b
   assert.equal(availabilityBookingCount({trips:[{max_stops:4,remaining_stops:3}],reservations:[{id:'1'}]}),2)
 })
 
+test('package payload records per-type rows and derives total gross weight without trusting a manual total',()=>{
+  const form=new FormData();form.set('shipment_weight_kg','1');form.set('destination_region','Selangor');form.set('transport_service_code','OWN');
+  form.set('packages_json',JSON.stringify([{unit:'BX',quantity:'3',gross_weight_kg:'10',net_weight_kg:'8',length_cm:'50',width_cm:'40',height_cm:'30'},{unit:'CTN',quantity:'2',gross_weight_kg:'0.1',net_weight_kg:''}]));
+  const result=deliveryPayload(form,'NORMAL');
+  assert.equal(result.shipment_weight_kg,30.2);assert.equal(result.packages[0].quantity,3);
+  assert.equal(result.packages[0].unit,'BX');assert.equal(Object.hasOwn(result.packages[1],'net_weight_kg'),false);
+  assert.equal(result.destination_region,'Selangor');assert.equal(result.transport_service_code,'OWN');
+});
+
 test('Logistics can manage resources without Management configuration permissions',()=>{
   for(const role of ['LOGISTICS','MANAGEMENT','ADMIN']) assert.equal(canManageResources(role),true)
   for(const role of ['SALES','PROCUREMENT','PRODUCT','DRIVER']) assert.equal(canManageResources(role),false)
