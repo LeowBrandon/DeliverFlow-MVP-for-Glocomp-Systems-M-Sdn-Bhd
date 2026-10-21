@@ -3,6 +3,7 @@ import { requestInput, scheduleInput, text, bodyObject, id } from '../validation
 import { enforcePolicies } from './rules.js';
 import { selectApprovalWorkflow } from './approvalRuleEngine.js';
 import { SCHEDULING_LOCK, resourceConflict } from './trips.js';
+import { resolveBusinessDetails } from './businessDetails.js';
 
 export async function transaction(pool, work) {
   const db = await pool.connect();
@@ -18,6 +19,7 @@ export async function submit(pool, actor, body, requestId = null, reason = null,
   const input = requestInput(body);
   return transaction(pool, async db => {
     await db.query('SELECT pg_advisory_xact_lock_shared($1)', [CONFIG_LOCK]);
+    await resolveBusinessDetails(db,input);
     let before, previous;
     if (requestId) {
       await db.query('SELECT pg_advisory_xact_lock($1)', [SCHEDULING_LOCK]);
@@ -45,7 +47,7 @@ export async function submit(pool, actor, body, requestId = null, reason = null,
     }
     check(workflow.steps.some(s => s.is_required), 422, 'Workflow needs a required approval step');
     const columns = Object.keys(input);
-    const values = Object.values(input);
+    const values = columns.map(key=>key==='packages' ? JSON.stringify(input[key]) : input[key]);
     const extra = [actor.id, cost, JSON.stringify(pricing), JSON.stringify(policies)];
     const request = requestId ? (await db.query(`UPDATE delivery_requests SET ${columns.map((c,i)=>`${c}=$${i+1}`).join(',')},
       estimated_cost_rm=$${values.length+1},pricing_snapshot=$${values.length+2},policy_snapshot=$${values.length+3},status='PENDING',updated_at=NOW()
@@ -135,7 +137,7 @@ export async function schedule(pool, actor, requestId, body) {
     // Every scheduler locks the resource rows before checking overlaps.
     const vehicle = (await db.query('SELECT * FROM vehicles WHERE id=$1 FOR UPDATE', [input.vehicle])).rows[0];
     check(vehicle?.is_active, 422, 'Vehicle is unavailable');
-    check(vehicle.max_load_kg != null && Number(vehicle.max_load_kg) >= Number(request.shipment_weight_kg), 422, 'Vehicle capacity is missing or insufficient');
+    check(vehicle.capacity_confirmed && vehicle.max_load_kg != null && Number(vehicle.max_load_kg) >= Number(request.shipment_weight_kg), 422, 'Vehicle capacity is missing or insufficient');
     check(!request.requested_vehicle_type || request.requested_vehicle_type === vehicle.vehicle_type, 422, 'Vehicle type does not match request');
     if (input.driver) {
       const driver = (await db.query('SELECT * FROM app_users WHERE id=$1 FOR UPDATE', [input.driver])).rows[0];

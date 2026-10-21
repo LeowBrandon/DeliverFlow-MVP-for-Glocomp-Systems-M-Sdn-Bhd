@@ -4,7 +4,7 @@ import pool from './src/config/db.js';
 import { apiRouter } from './src/routes.js';
 import { pathToFileURL } from 'node:url';
 
-export function createApp(database = pool) {
+export function createApp(database = pool, insightService) {
 const app = express();
 const PORT = Number(process.env.PORT) || 3001;
 
@@ -45,7 +45,7 @@ if (process.env.NODE_ENV !== 'production') {
   });
 }
 
-app.use('/api', apiRouter(database));
+app.use('/api', apiRouter(database, insightService));
 app.use((req, res) => res.status(404).json({error: 'Endpoint not found'}));
 app.use((error, req, res, next) => {
   if (res.headersSent) return next(error);

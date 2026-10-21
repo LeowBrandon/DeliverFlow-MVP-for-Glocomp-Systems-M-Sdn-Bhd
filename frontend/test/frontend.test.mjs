@@ -1,6 +1,15 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {createApi} from '../src/api.js'
+import {reportPreset, reportValue} from '../src/managementReportModel.js'
+
+test('management reports use inclusive Malaysia presets and preserve exact monetary totals', () => {
+  assert.deepEqual(reportPreset('week', '2026-01-03'), {from:'2025-12-28', to:'2026-01-03'})
+  assert.deepEqual(reportPreset('month', '2028-02-29'), {from:'2028-02-01', to:'2028-02-29'})
+  assert.equal(reportValue({value:'9007199254740993.25', unit:'RM'}), 'RM 9,007,199,254,740,993.25')
+  assert.equal(reportValue({value:null, unit:'%'}), 'Not available')
+  assert.equal(reportValue({value:37.5, unit:'%'}), '37.5%')
+})
 import {buildConditions, conditionDraft, deliveryPayload, filterRequests, isManager, isOperational, isRequester, canManageResources, malaysiaDate, timestamp, shiftDate, weekStart, availabilityStatus, availabilityBookingCount} from '../src/model.js'
 
 test('Sales status summary distinguishes unknown capacity from Full and counts bookings rather than empty trips',()=>{
@@ -13,6 +22,15 @@ test('Sales status summary distinguishes unknown capacity from Full and counts b
   assert.equal(availabilityBookingCount({trips:[{max_stops:4,remaining_stops:4}],reservations:[]}),0)
   assert.equal(availabilityBookingCount({trips:[{max_stops:4,remaining_stops:3}],reservations:[{id:'1'}]}),2)
 })
+
+test('package payload records per-type rows and derives total gross weight without trusting a manual total',()=>{
+  const form=new FormData();form.set('shipment_weight_kg','1');form.set('destination_region','Selangor');form.set('transport_service_code','OWN');
+  form.set('packages_json',JSON.stringify([{unit:'BX',quantity:'3',gross_weight_kg:'10',net_weight_kg:'8',length_cm:'50',width_cm:'40',height_cm:'30'},{unit:'CTN',quantity:'2',gross_weight_kg:'0.1',net_weight_kg:''}]));
+  const result=deliveryPayload(form,'NORMAL');
+  assert.equal(result.shipment_weight_kg,30.2);assert.equal(result.packages[0].quantity,3);
+  assert.equal(result.packages[0].unit,'BX');assert.equal(Object.hasOwn(result.packages[1],'net_weight_kg'),false);
+  assert.equal(result.destination_region,'Selangor');assert.equal(result.transport_service_code,'OWN');
+});
 
 test('Logistics can manage resources without Management configuration permissions',()=>{
   for(const role of ['LOGISTICS','MANAGEMENT','ADMIN']) assert.equal(canManageResources(role),true)

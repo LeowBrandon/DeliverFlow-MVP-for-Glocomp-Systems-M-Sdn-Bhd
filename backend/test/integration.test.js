@@ -8,6 +8,7 @@ import pool from '../src/config/db.js';
 import { createApp } from '../server.js';
 import { hashToken } from '../src/auth.js';
 import { resolveLink } from '../src/services/podLinks.js';
+import { importBusinessResources } from '../src/services/businessImport.js';
 
 // Each invocation creates its own namespace. Never drop or clear the user's data.
 test('PostgreSQL + HTTP critical workflows in an isolated schema', {timeout: 120000}, async t => {
@@ -832,6 +833,87 @@ test('PostgreSQL + HTTP critical workflows in an isolated schema', {timeout: 120
       await call('LOGISTICS','POST',`/schedules/${retry.id}/undo`,{reason:'Mistaken assignment'},200);
       await call(null,'GET',`/pod/${next}`,undefined,404);
       await call(null,'POST',`/pod/${next}/submit`,{outcome:'COMPLETED'},404);
+    });
+      
+    await t.test('Glocomp catalog maps destinations server-side and snapshots package/provider details',async()=>{
+      await call(null,'GET','/business-details',undefined,401);
+      await call('DRIVER','GET','/business-details',undefined,403);
+      const catalog=(await call('SALES','GET','/business-details',undefined,200)).data;
+      assert.equal(catalog.regions.length,18);assert.equal(catalog.services.length,12);assert.equal(catalog.localities.length,14);
+      for(const [region,zone] of [['Selangor','Local'],['Johor','South'],['Penang','North'],['Pahang','East Coast'],['Sabah',"East M'sia"],['Labuan',"East M'sia"]]) {
+        const request=await create('SALES',{destination_region:region,delivery_zone:'CLIENT_OVERRIDE'});
+        assert.equal((await get(request)).request.delivery_zone,zone);
+      }
+      await call('SALES','POST','/requests',{...input,destination_region:'Invented'},422);
+      await call('SALES','POST','/requests',{...input,destination_region:'International'},422);
+      const packages=[{unit:'BX',quantity:3,gross_weight_kg:10,net_weight_kg:9,length_cm:50,width_cm:40,height_cm:30},{unit:'CTN',quantity:2,gross_weight_kg:0.1}];
+      const request=await create('SALES',{destination_region:'International',destination_country:'Singapore',delivery_locality:'Test district',transport_service_code:'INTL_FEDEX',shipment_weight_kg:30.2,packages});
+      const detail=await get(request);assert.equal(detail.request.shipment_weight_kg,'30.20');
+      assert.deepEqual(detail.request.packages,packages);assert.equal(detail.request.transport_service_snapshot.provider_name,'FedEX');
+      assert.deepEqual(detail.approval_instance.request_snapshot.packages,packages);
+      await db.query("UPDATE transport_services SET provider_name='Test rename',is_active=FALSE WHERE code='INTL_FEDEX'");
+      assert.equal((await get(request)).request.transport_service_snapshot.provider_name,'FedEX');
+      await call('SALES','POST','/requests',{...input,transport_service_code:'INTL_FEDEX'},422);
+      await call('SALES','POST','/requests',{...input,transport_service_code:'FAKE'},422);
+      await call('SALES','POST','/requests',{...input,packages},400);
+      const result=await call('SALES','POST',`/requests/${request.id}/correct`,{approval_instance_id:detail.approval_instance.id,reason:'Use own transport instead',request:{...input,destination_region:'Selangor',transport_service_code:'OWN',packages,shipment_weight_kg:30.2}},200);
+      assert.equal(result.data.request.delivery_zone,'Local');
+      assert.equal((await get(request)).previous_approvals[0].request_snapshot.transport_service_snapshot.provider_name,'FedEX');
+    });
+
+    await t.test('private business-resource import is authorized, repeatable and keeps vehicle load unconfirmed',async()=>{
+      const data={drivers:[{full_name:'Source Driver',preferred_name:'Source',email:'source.driver@test.invalid',phone_number:'012-3456789'}],vehicles:[{plate_number:'TEST SRC 1',description:'1 Ton'}]};
+      await assert.rejects(importBusinessResources(db,users.SALES,data),/Management/);
+      const first=await importBusinessResources(db,users.MANAGEMENT,data);assert.equal(first.drivers_added,1);assert.equal(first.vehicles_added,1);
+      const second=await importBusinessResources(db,users.MANAGEMENT,data);assert.equal(second.drivers_added,0);assert.equal(second.drivers_unchanged,1);assert.equal(second.vehicles_added,0);
+      const sourceDriver=(await db.query("SELECT * FROM app_users WHERE email='source.driver@test.invalid'")).rows[0];
+      assert.equal(sourceDriver.role,'DRIVER');assert.equal(sourceDriver.preferred_name,'Source');
+      assert.equal(Number((await db.query('SELECT count(*) FROM api_access_tokens WHERE user_id=$1',[sourceDriver.id])).rows[0].count),0);
+      const conflicting=await importBusinessResources(db,users.MANAGEMENT,{...data,drivers:[{...data.drivers[0],phone_number:'019-7654321'}]});assert.equal(conflicting.conflicts.length,1);
+      const vehicle=(await db.query("SELECT * FROM vehicles WHERE plate_number='TESTSRC1'")).rows[0];
+      assert.equal(vehicle.max_load_kg,null);assert.equal(vehicle.capacity_confirmed,false);
+      const request=await create('SALES',{requested_date:'2032-01-01',delivery_zone:'Local'});await approve(request);
+      await call('LOGISTICS','POST',`/requests/${request.id}/schedule`,{vehicle_id:vehicle.id,scheduled_start:'2032-01-01T10:00:00+08:00',scheduled_end:'2032-01-01T12:00:00+08:00'},422);
+      await call('LOGISTICS','POST','/trips',{vehicle_id:vehicle.id,driver_id:sourceDriver.id,date:'2032-01-01',run:'MORNING',delivery_zone:'Local',max_stops:2,scheduled_end:'2032-01-01T12:00:00+08:00'},422);
+      await call('LOGISTICS','PUT',`/config/vehicles/${vehicle.id}`,{plate_number:vehicle.plate_number,vehicle_type:vehicle.vehicle_type,max_load_kg:100},200);
+      assert.equal((await db.query('SELECT capacity_confirmed FROM vehicles WHERE id=$1',[vehicle.id])).rows[0].capacity_confirmed,true);
+      await importBusinessResources(db,users.MANAGEMENT,data);
+      assert.equal((await db.query('SELECT capacity_confirmed FROM vehicles WHERE id=$1',[vehicle.id])).rows[0].capacity_confirmed,true);
+    });
+
+    await t.test('business-detail configuration requires Management/Admin and preserves historical snapshots',async()=>{
+      for(const role of ['SALES','LOGISTICS','DRIVER']) {
+        await call(role,'GET','/config/business-details',undefined,403);
+        await call(role,'PUT','/config/business-details/regions/Selangor',{delivery_zone:'Fake',is_active:true},403);
+      }
+      await call('MANAGEMENT','PUT','/config/business-details/regions/Selangor',{delivery_zone:'Changed Local',is_active:'true'},400);
+      await call('MANAGEMENT','PUT','/config/business-details/regions/Selangor',{delivery_zone:'Changed Local',is_active:true,role:'ADMIN'},400);
+      const original=await create('SALES',{destination_region:'Selangor'});
+      await call('MANAGEMENT','PUT','/config/business-details/regions/Selangor',{delivery_zone:'Changed Local',is_active:true},200);
+      assert.equal((await get(original)).request.delivery_zone,'Local');
+      const changed=await create('SALES',{destination_region:'Selangor'});assert.equal(changed.delivery_zone,'Changed Local');
+      await call('ADMIN','PUT','/config/business-details/regions/Selangor',{delivery_zone:'Changed Local',is_active:false},200);
+      await call('SALES','POST','/requests',{...input,destination_region:'Selangor'},422);
+      const publicCatalog=(await call('SALES','GET','/business-details',undefined,200)).data;
+      assert.equal(publicCatalog.regions.some(r=>r.name==='Selangor'),false);
+      const adminCatalog=(await call('ADMIN','GET','/config/business-details',undefined,200)).data;
+      assert.equal(adminCatalog.regions.some(r=>r.name==='Selangor'),true);
+      await call('ADMIN','PUT','/config/business-details/services/OWN',{category:'Local transportation',provider_name:'Own',company_name:'Glocomp own transport',is_active:false},200);
+      await call('SALES','POST','/requests',{...input,transport_service_code:'OWN'},422);
+      assert.equal(Number((await db.query("SELECT count(*) FROM configuration_audit_records WHERE entity_type IN ('business_regions','business_services')")).rows[0].count),3);
+    });
+
+    await t.test('business import uses the canonical 012 contact contract without writing to the legacy archive',async()=>{
+      // 006/012 live on the driver branch; exercise their resulting contact-store contract here.
+      await db.query('CREATE TABLE driver_contacts(driver_id BIGINT PRIMARY KEY REFERENCES app_users(id),phone_e164 VARCHAR(16) NOT NULL,updated_by BIGINT REFERENCES app_users(id))');
+      await db.query(`CREATE FUNCTION reject_legacy_contact_write() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'legacy contact archive'; END $$`);
+      await db.query('CREATE TRIGGER reject_legacy_contact_write BEFORE INSERT OR UPDATE ON driver_contact_details FOR EACH ROW EXECUTE FUNCTION reject_legacy_contact_write()');
+      const data={drivers:[{full_name:'Canonical Driver',preferred_name:'Canonical',email:'canonical.driver@test.invalid',phone_number:'012-3456789'}],vehicles:[]};
+      const imported=await importBusinessResources(db,users.MANAGEMENT,data);assert.equal(imported.drivers_added,1);
+      const driver=(await db.query("SELECT * FROM app_users WHERE email='canonical.driver@test.invalid'")).rows[0];
+      assert.equal((await db.query('SELECT phone_e164 FROM driver_contacts WHERE driver_id=$1',[driver.id])).rows[0].phone_e164,'+60123456789');
+      assert.equal((await db.query('SELECT 1 FROM driver_contact_details WHERE driver_user_id=$1',[driver.id])).rowCount,0);
+      const repeated=await importBusinessResources(db,users.MANAGEMENT,data);assert.equal(repeated.drivers_unchanged,1);
     });
 
   } catch (error) {

@@ -14,6 +14,7 @@ function AvailabilitySettings({api,onSaved}) {
 }
 
 function TripSetup({api, day, onSaved}) {
+  const business=useQuery(api,'/business-details')
   const vehicles = useQuery(api,'/vehicles'), drivers = useQuery(api,'/drivers'), action = useAction()
   async function submit(e) {
     e.preventDefault()
@@ -25,9 +26,9 @@ function TripSetup({api, day, onSaved}) {
   }
   return <details className="panel form-panel"><summary>Plan a shared trip for {dateLabel(day)}</summary><form onSubmit={submit}><p className="hint">One request counts as one delivery stop. The assigned vehicle and driver are reserved until the end time, including travel back. Use the same zone name as the requests.</p><Feedback {...action}/><Feedback error={vehicles.error || drivers.error}/><div className="form-grid">
     <Field label="Departure *"><select name="run"><option value="MORNING">10:00 AM</option><option value="AFTERNOON">3:00 PM</option></select></Field>
-    <Field label="Delivery zone *"><input name="zone" required maxLength={100} placeholder="e.g. Local"/></Field>
-    <Field label="Vehicle *"><select name="vehicle" required defaultValue=""><option value="">Choose vehicle</option>{(vehicles.data ?? []).filter(v=>v.is_active).map(v=><option value={v.id} key={v.id}>{v.plate_number} · {v.vehicle_type} · {v.max_load_kg ?? 'Unknown'} kg</option>)}</select></Field>
-    <Field label="Driver *"><select name="driver" required defaultValue=""><option value="">Choose driver</option>{(drivers.data ?? []).map(d=><option key={d.id} value={d.id}>{d.full_name}</option>)}</select></Field>
+    <Field label="Delivery zone *"><input name="zone" required maxLength={100} list="trip-business-zones" placeholder="e.g. Local"/></Field>
+    <datalist id="trip-business-zones">{[...new Set((business.data?.regions ?? []).map(r=>r.delivery_zone))].map(z=><option key={z} value={z}/>)}</datalist><Field label="Vehicle *"><select name="vehicle" required defaultValue=""><option value="">Choose vehicle</option>{(vehicles.data ?? []).filter(v=>v.is_active).map(v=><option value={v.id} key={v.id} disabled={v.capacity_confirmed===false}>{v.plate_number} · {v.vehicle_type} · {v.capacity_confirmed===false ? 'Unconfirmed' : v.max_load_kg ?? 'Unknown'} kg</option>)}</select></Field>
+    <Field label="Driver *"><select name="driver" required defaultValue=""><option value="">Choose driver</option>{(drivers.data ?? []).map(d=><option key={d.id} value={d.id}>{d.preferred_name ?? d.full_name}</option>)}</select></Field>
     <Field label="Maximum delivery stops *"><input type="number" name="stops" required min="1" max="1000" step="1"/></Field>
     <Field label="Vehicle / driver available again (MYT) *"><input type="datetime-local" name="end" required min={`${day}T10:01`}/></Field>
     </div><button className="primary" disabled={action.busy || vehicles.loading || drivers.loading || Boolean(vehicles.error || drivers.error)}>Create trip</button></form></details>
