@@ -7,11 +7,13 @@ import { availability, createTrip, assignTrip, cancelTrip } from './services/tri
 import { check } from './errors.js';
 import { editResource, resourceList, resourceStatus } from './services/resources.js';
 import { businessDetails,saveBusinessDetail } from './services/businessDetails.js';
+import { managementReportRouter } from './managementReportRoutes.js';
 
-export function apiRouter(pool) {
+export function apiRouter(pool, insightService) {
   const router = Router();
   router.use(authenticate(pool));
   router.get('/me', (req, res) => res.json(req.user));
+  router.use('/reports/management', allow('MANAGEMENT', 'ADMIN'), managementReportRouter(pool, insightService));
   router.get('/business-details',allow('SALES','PROCUREMENT','PRODUCT','LOGISTICS','MANAGEMENT','ADMIN'),async(req,res)=>res.json(await businessDetails(pool)));
   router.get('/availability', allow('SALES', 'PROCUREMENT', 'PRODUCT', 'LOGISTICS', 'MANAGEMENT', 'ADMIN'), async (req, res) =>
     res.json(await availability(pool, req.query, ['LOGISTICS','MANAGEMENT','ADMIN'].includes(req.user.role))));

@@ -102,6 +102,11 @@ npm.cmd run build
 - `backend/`: Express API.
 - `docs/`: Team documentation and API agreements.
 
+Management/Admin reporting: see [management-reporting.md](docs/management-reporting.md)
+for report definitions, AI configuration, API access and UAT. Reporting works
+without a model; AI-assisted topic selection requires a separately configured
+internal inference service.
+
 ## Troubleshooting
 
 - **Connection failed:** Check that the backend is running on port 3001.

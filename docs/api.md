@@ -105,3 +105,10 @@ Vehicle is required; driver is optional but must be active with DRIVER role when
 One active schedule per request. Each interval reserves the entire vehicle and assigned driver. Overlaps use half-open intervals `[start,end)`, so adjacent schedules are allowed. Resource row locks serialize competing schedulers, including different vehicles sharing a driver. Conflict protection applies to API writes; restrict direct SQL writers. This MVP does not batch several requests into the same run, route-optimize, reschedule, cancel, track POD or send notifications. Those need explicit follow-up scope.
 
 Status codes: 201 create, 200 read/update/decision, 400 malformed input, 401 missing/expired/revoked identity, 403 role/self-approval violation, 404 absent/inaccessible request, 409 state/duplicate/schedule conflict, 422 business/rule/resource rejection. Unexpected errors return a generic 500 without database details.
+
+## Management reports
+
+Management/Admin-only report, insight generation and feedback routes are
+documented in [management-reporting.md](management-reporting.md). They use
+trusted aggregate queries and cannot change operational records. AI remains
+disabled until an approved model endpoint is configured.

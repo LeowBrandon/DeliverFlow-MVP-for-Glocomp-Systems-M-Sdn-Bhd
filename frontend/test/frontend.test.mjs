@@ -1,6 +1,15 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {createApi} from '../src/api.js'
+import {reportPreset, reportValue} from '../src/managementReportModel.js'
+
+test('management reports use inclusive Malaysia presets and preserve exact monetary totals', () => {
+  assert.deepEqual(reportPreset('week', '2026-01-03'), {from:'2025-12-28', to:'2026-01-03'})
+  assert.deepEqual(reportPreset('month', '2028-02-29'), {from:'2028-02-01', to:'2028-02-29'})
+  assert.equal(reportValue({value:'9007199254740993.25', unit:'RM'}), 'RM 9,007,199,254,740,993.25')
+  assert.equal(reportValue({value:null, unit:'%'}), 'Not available')
+  assert.equal(reportValue({value:37.5, unit:'%'}), '37.5%')
+})
 import {buildConditions, conditionDraft, deliveryPayload, filterRequests, isManager, isOperational, isRequester, canManageResources, malaysiaDate, timestamp, shiftDate, weekStart, availabilityStatus, availabilityBookingCount} from '../src/model.js'
 
 test('Sales status summary distinguishes unknown capacity from Full and counts bookings rather than empty trips',()=>{
