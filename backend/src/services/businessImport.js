@@ -3,6 +3,7 @@ import { bodyObject, driverPhone, text } from '../validation.js';
 import { transaction, CONFIG_LOCK } from './deliveries.js';
 import { SCHEDULING_LOCK } from './trips.js';
 import { audit } from './configuration.js';
+import { readDriverPhone, saveDriverPhone } from './driverContacts.js';
 
 // Input is a private, locally extracted file; never bundle real contact details in source.
 export async function importBusinessResources(pool,actor,source) {
@@ -23,19 +24,16 @@ export async function importBusinessResources(pool,actor,source) {
     await db.query('SELECT pg_advisory_xact_lock($1)',[CONFIG_LOCK]);
     await db.query('SELECT pg_advisory_xact_lock($1)',[SCHEDULING_LOCK]);
     const report={drivers_added:0,drivers_unchanged:0,vehicles_added:0,vehicles_review_required:[],conflicts:[]};
-    // Supports the separately prepared 012 phone consolidation without a second live store.
-    const canonical=(await db.query("SELECT 1 FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='driver_contacts' AND column_name='phone_e164'")).rowCount>0;
     for(const d of drivers) {
       const existing=(await db.query('SELECT * FROM app_users WHERE lower(email)=$1 FOR UPDATE',[d.email])).rows[0];
       if(existing) {
-        const contact=canonical ? (await db.query('SELECT phone_e164 AS phone FROM driver_contacts WHERE driver_id=$1',[existing.id])).rows[0] : (await db.query('SELECT phone_number AS phone FROM driver_contact_details WHERE driver_user_id=$1',[existing.id])).rows[0];
-        if(existing.role!=='DRIVER' || existing.full_name!==d.full_name || existing.preferred_name!==d.preferred_name || contact?.phone!==d.phone_number) report.conflicts.push({kind:'driver',id:existing.id,reason:'Existing identity/contact differs; preserved for review'});
+        const phone=await readDriverPhone(db,existing.id);
+        if(existing.role!=='DRIVER' || existing.full_name!==d.full_name || existing.preferred_name!==d.preferred_name || phone!==d.phone_number) report.conflicts.push({kind:'driver',id:existing.id,reason:'Existing identity/contact differs; preserved for review'});
         else report.drivers_unchanged++;
         continue;
       }
       const saved=(await db.query("INSERT INTO app_users(full_name,preferred_name,email,role) VALUES($1,$2,$3,'DRIVER') RETURNING *",[d.full_name,d.preferred_name,d.email])).rows[0];
-      if(canonical) await db.query('INSERT INTO driver_contacts(driver_id,phone_e164,updated_by) VALUES($1,$2,$3)',[saved.id,d.phone_number,actor.id]);
-      else await db.query('INSERT INTO driver_contact_details(driver_user_id,phone_number,updated_by) VALUES($1,$2,$3)',[saved.id,d.phone_number,actor.id]);
+      await saveDriverPhone(db,saved.id,d.phone_number,actor.id);
       await audit(db,actor,'driver',saved.id,null,{...saved,phone_number:d.phone_number,source:'Glocomp workbook'});
       report.drivers_added++;
     }
