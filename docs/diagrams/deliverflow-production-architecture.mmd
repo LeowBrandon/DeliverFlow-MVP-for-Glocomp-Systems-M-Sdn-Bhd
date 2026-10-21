@@ -1,0 +1,31 @@
+flowchart LR
+  staff["Staff - corporate LAN or VPN"]
+  driver["Driver mobile Internet - planned"]
+  edge["Protected driver gateway - approved routes only - planned"]
+  subgraph privateNetwork["Private corporate network"]
+    subgraph applicationVm["Application VM - estimated 4 vCPU and 8 GB RAM"]
+      web["Nginx OR IIS - React static build - HTTPS 443"]
+      api["Express - loopback 127.0.0.1:3001 - server-side authorization"]
+    end
+    db[("PostgreSQL 18 - estimated VM 4 vCPU and 8 GB RAM")]
+    files["Private POD storage - photos and signed documents - video if approved"]
+    logs["Monitoring - planned"]
+    backup["Encrypted DB and POD backups - separate failure domain - planned"]
+  end
+  identity["Entra ID OR Google Workspace - AD federation or sync if needed - pending IT"]
+  whatsapp["WhatsApp Business API - account and provider pending IT"]
+  capacity["Glocomp provides 1 TB - allocation and five-year capacity unvalidated"]
+  staff -->|"HTTPS 443"| web
+  driver -.->|"HTTPS 443 - restricted job token or session"| edge
+  edge -.->|"Private HTTPS 443 - approved driver routes only"| web
+  web -->|"Loopback 3001"| api
+  api -->|"Private TLS 5432 - source allowlist"| db
+  api -.->|"Private storage protocol confirmed by IT"| files
+  staff -.->|"SSO redirect - HTTPS 443"| identity
+  api -.->|"OIDC BFF exchange - HTTPS 443"| identity
+  api -.->|"Job link - outbound HTTPS 443"| whatsapp
+  api -.->|"Logs and metrics"| logs
+  db -.->|"Database backups and WAL"| backup
+  files -.->|"File backups"| backup
+  capacity -.->|"Allocation pending"| db
+  capacity -.->|"Allocation pending"| files

@@ -5,7 +5,7 @@ export const fields = {
   shipment_size: 'string', priority: 'string', urgency: 'string', delivery_zone: 'string',
   requested_vehicle_type: 'string', preferred_run: 'string', requested_date: 'string',
   customer_contact_name: 'string', customer_contact_phone: 'string',
-  requirements: 'string', requester_role: 'string'
+  requirements: 'string', requester_role: 'string',destination_region:'string',destination_country:'string',transport_service_code:'string'
 };
 const ops = ['eq', 'ne', 'gt', 'gte', 'lt', 'lte', 'in', 'not_in', 'exists'];
 const object = v => v !== null && typeof v === 'object' && !Array.isArray(v);

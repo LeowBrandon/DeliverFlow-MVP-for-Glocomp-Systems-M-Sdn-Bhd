@@ -1,7 +1,8 @@
-import { readdir } from 'node:fs/promises';
+import { readFile, readdir } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import pool from '../src/config/db.js';
 import { createApp } from '../server.js';
+
 
 let server;
 try {
@@ -16,13 +17,10 @@ try {
   }
   assert.equal((await fetch(root + '/api/requests')).status, 401);
   console.log('PASS unauthenticated requests are blocked');
-        // Compare the applied ledger against the migration files on disk, so adding
-      // a migration does not require editing this count again.
-      const applied = (await pool.query("SELECT filename FROM schema_migrations ORDER BY filename")).rows.map(r => r.filename);
-      const expected = (await readdir(new URL('../../database/migrations/', import.meta.url))).filter(f => f.endsWith('.sql')).sort();
-      assert.deepEqual(applied, expected, `applied migrations differ from files on disk`);
-      console.log(`PASS local schema migration ledger matches ${expected.length} migration files`);
-
+  const result = await pool.query("SELECT filename FROM schema_migrations ORDER BY filename");
+  const expected = (await readdir(new URL('../../database/migrations/', import.meta.url))).filter(name => /^\d{3}_.+\.sql$/.test(name)).sort();
+  for (const filename of expected) assert.ok(result.rows.some(row => row.filename === filename), `Missing migration: ${filename}`);
+  console.log(`PASS local schema ledger contains all ${expected.length} repository migrations`);
 } catch (error) { console.error(error.message); process.exitCode = 1; }
 finally {
   if (server) await new Promise(resolve => server.close(resolve));

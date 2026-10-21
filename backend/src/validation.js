@@ -32,15 +32,19 @@ export function date(value) {
   return value;
 }
 export function requestInput(body) {
-  const allowed = ['customer_name', 'delivery_address', 'delivery_type', 'requested_date', 'preferred_run', 'requirements', 'shipment_size', 'shipment_weight_kg', 'priority', 'urgency', 'delivery_zone', 'requested_vehicle_type', 'customer_contact_name', 'customer_contact_phone'];
+  const allowed = ['customer_name', 'delivery_address', 'delivery_type', 'requested_date', 'preferred_run', 'requirements', 'shipment_size', 'shipment_weight_kg', 'priority', 'urgency', 'delivery_zone', 'requested_vehicle_type', 'customer_contact_name', 'customer_contact_phone','destination_region','destination_country','delivery_locality','transport_service_code','packages'];
   bodyObject(body, allowed);
+  const packages=packageInput(body.packages);
+  const total=packages.reduce((sum,p)=>sum+p.quantity*Math.round(p.gross_weight_kg*100),0)/100;
+  if(packages.length && body.shipment_weight_kg !== undefined) check(body.shipment_weight_kg===total,400,'Shipment weight must equal total package gross weight');
   const r = {
     customer_name: text(body.customer_name, 'customer_name', 200),
     delivery_address: text(body.delivery_address, 'delivery_address', 2000),
     delivery_type: body.delivery_type,
     requested_date: date(body.requested_date),
     preferred_run: body.preferred_run ?? null,
-    shipment_weight_kg: number(body.shipment_weight_kg, 'shipment_weight_kg', 0.01, 99999999.99),
+    shipment_weight_kg: number(packages.length ? total : body.shipment_weight_kg, 'shipment_weight_kg', 0.01, 99999999.99),
+    packages,
     shipment_size: body.shipment_size ?? null,
     priority: body.priority ?? 'NORMAL', urgency: body.urgency ?? 'NORMAL'
   };
@@ -50,7 +54,24 @@ export function requestInput(body) {
   check(r.shipment_size === null || ['SMALL', 'MEDIUM', 'LARGE'].includes(r.shipment_size), 400, 'Invalid shipment_size');
   check(['LOW', 'NORMAL', 'HIGH'].includes(r.priority) && ['NORMAL', 'URGENT'].includes(r.urgency), 400, 'Invalid priority or urgency');
   for (const [key, max] of Object.entries({requirements: 5000, delivery_zone: 100, requested_vehicle_type: 50, customer_contact_name: 150, customer_contact_phone: 30})) r[key] = text(body[key], key, max, false);
+  for(const key of ['destination_region','destination_country','delivery_locality']) r[key]=text(body[key],key,100,false);
+  r.transport_service_code=text(body.transport_service_code,'transport_service_code',60,false);
   return r;
+}
+
+export function packageInput(value=[]) {
+  check(Array.isArray(value) && value.length<=50,400,'Provide at most 50 package rows');
+  return value.map(p=>{
+    bodyObject(p,['unit','quantity','length_cm','width_cm','height_cm','gross_weight_kg','net_weight_kg']);
+    check(['BX','PL','CTN'].includes(p.unit),400,'Package unit must be BX, PL or CTN');
+    const row={unit:p.unit,quantity:number(p.quantity,'Package quantity',1,1000000,0),gross_weight_kg:number(p.gross_weight_kg,'Package gross weight',0.01,99999999.99)};
+    const dimensions=['length_cm','width_cm','height_cm'];
+    const count=dimensions.filter(k=>p[k]!=null).length;
+    check(count===0 || count===3,400,'Provide all three package dimensions');
+    for(const key of dimensions) if(p[key]!=null) row[key]=number(p[key],key,0.01,999999.99);
+    if(p.net_weight_kg!=null) row.net_weight_kg=number(p.net_weight_kg,'Package net weight',0,row.gross_weight_kg);
+    return row;
+  });
 }
 
 export function scheduleInput(body, request) {

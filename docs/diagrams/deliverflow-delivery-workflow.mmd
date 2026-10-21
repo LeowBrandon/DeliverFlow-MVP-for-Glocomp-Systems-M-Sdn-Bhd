@@ -1,0 +1,11 @@
+flowchart LR
+  submit["Sales, Procurement or Product submits"] --> validate["Server validates policy and calculates price"]
+  validate --> snapshot["Snapshot approval requirements"] --> approve["Sequential approvals as configured"]
+  approve --> decision{"Approved?"}
+  decision -->|"No"| rejected["Rejected - retain audit history"]
+  decision -->|"Yes"| plan["Logistics schedules and assigns resources - conflict checks"]
+  plan --> notify["Proposed WhatsApp link or manual PWA fallback"] --> pod["Driver delivery and POD - planned integration"]
+  pod --> delivered{"Delivered?"}
+  delivered -->|"Yes"| complete["Completed with POD and audit history"]
+  delivered -->|"No"| failed["Record failure reason - Logistics review"]
+  failed -->|"New schedule"| plan

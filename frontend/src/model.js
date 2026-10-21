@@ -42,19 +42,26 @@ export function timestamp(value) {
 }
 export function deliveryPayload(form, type) {
   const result = {delivery_type: type}
-  for (const name of ['customer_name', 'delivery_address', 'requested_date', 'requirements', 'shipment_size', 'priority', 'urgency', 'delivery_zone', 'requested_vehicle_type', 'customer_contact_name', 'customer_contact_phone']) {
+  for (const name of ['customer_name', 'delivery_address', 'requested_date', 'requirements', 'shipment_size', 'priority', 'urgency', 'delivery_zone', 'requested_vehicle_type', 'customer_contact_name', 'customer_contact_phone','destination_region','destination_country','delivery_locality','transport_service_code']) {
     const value = String(form.get(name) ?? '').trim()
     if (value) result[name] = value
   }
   result.shipment_weight_kg = Number(form.get('shipment_weight_kg'))
+  if(form.get('packages_json')) {
+    result.packages=JSON.parse(form.get('packages_json')).map(row=>Object.fromEntries(Object.entries(row).filter(([,value])=>value!=='' && value!=null).map(([key,value])=>[key,key==='unit'?value:Number(value)])))
+    if(result.packages.length) result.shipment_weight_kg=packageGrossWeight(result.packages)
+  }
   if (type === 'NORMAL') result.preferred_run = form.get('preferred_run')
   return result
+}
+export function packageGrossWeight(rows) {
+  return rows.reduce((total,p)=>total+Number(p.quantity)*Math.round(Number(p.gross_weight_kg)*100),0)/100
 }
 export const conditionFields = {
   delivery_type: ['Delivery type', 'string'], estimated_cost_rm: ['Calculated cost (RM)', 'number'], shipment_weight_kg: ['Shipment weight (kg)', 'number'],
   shipment_size: ['Shipment size', 'string'], priority: ['Priority', 'string'], urgency: ['Urgency', 'string'], delivery_zone: ['Delivery zone', 'string'],
   requested_vehicle_type: ['Vehicle type', 'string'], preferred_run: ['Preferred run', 'string'], requested_date: ['Requested date', 'string'],
-  customer_contact_name: ['Contact name', 'string'], customer_contact_phone: ['Contact phone', 'string'], requirements: ['Requirements', 'string'], requester_role: ['Requester role', 'string'],
+  customer_contact_name: ['Contact name', 'string'], customer_contact_phone: ['Contact phone', 'string'], requirements: ['Requirements', 'string'], requester_role: ['Requester role', 'string'],destination_region:['Destination region','string'],destination_country:['Destination country','string'],transport_service_code:['Transport option code','string'],
 }
 export const operatorNames = {eq: 'Equals', ne: 'Does not equal', gt: 'Greater than', gte: 'At least', lt: 'Less than', lte: 'At most', in: 'Is one of', not_in: 'Is not one of', exists: 'Has a value'}
 export function conditionDraft(conditions = {}) {

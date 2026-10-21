@@ -11,7 +11,7 @@ export function createApi(token, onExpired = () => {}, fetcher = fetch) {
         method: options.method ?? 'GET',
         headers: {Authorization: `Bearer ${token}`, ...(options.body ? {'Content-Type': 'application/json'} : {})},
         body: options.body ? JSON.stringify(options.body) : undefined,
-        signal: AbortSignal.timeout(20000),
+        signal: AbortSignal.timeout(options.timeoutMs ?? 20000),
       })
     } catch {
       throw new ApiError('Cannot reach DeliverFlow. Check the backend connection and try again.')
