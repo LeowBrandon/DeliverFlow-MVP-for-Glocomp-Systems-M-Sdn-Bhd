@@ -8,6 +8,7 @@ import { check } from './errors.js';
 import { editResource, resourceList, resourceStatus } from './services/resources.js';
 import { businessDetails,saveBusinessDetail } from './services/businessDetails.js';
 import { managementReportRouter } from './managementReportRoutes.js';
+import { driverContactStore, saveDriverPhone } from './services/driverContacts.js';
 
 export function apiRouter(pool, insightService) {
   const router = Router();
@@ -47,7 +48,11 @@ export function apiRouter(pool, insightService) {
   });
   router.post('/requests/:id/schedule', allow('LOGISTICS', 'MANAGEMENT', 'ADMIN'), async (req, res) => res.status(201).json(await schedule(pool, req.user, id(req.params.id), req.body)));
   router.get('/vehicles', allow('LOGISTICS', 'MANAGEMENT', 'ADMIN'), async (req, res) => res.json((await pool.query('SELECT * FROM vehicles ORDER BY id')).rows));
-  router.get('/drivers', allow('LOGISTICS', 'MANAGEMENT', 'ADMIN'), async (req, res) => res.json((await pool.query("SELECT u.id,u.full_name,u.preferred_name,c.phone_number FROM app_users u LEFT JOIN driver_contact_details c ON c.driver_user_id=u.id WHERE u.role='DRIVER' AND u.is_active=TRUE ORDER BY u.id")).rows));
+  router.get('/drivers', allow('LOGISTICS', 'MANAGEMENT', 'ADMIN'), async (req, res) => {
+    const store = await driverContactStore(pool);
+    res.json((await pool.query(`SELECT u.id,u.full_name,u.preferred_name,c.${store.phone} AS phone_number FROM app_users u
+      LEFT JOIN ${store.table} c ON c.${store.driver}=u.id WHERE u.role='DRIVER' AND u.is_active=TRUE ORDER BY u.id`)).rows);
+  });
   router.get('/schedules', allow('LOGISTICS', 'MANAGEMENT', 'ADMIN'), async (req, res) => {
     const after = req.query.after === undefined ? '0' : id(req.query.after);
     res.json((await pool.query('SELECT * FROM delivery_schedules WHERE id>$1 ORDER BY id LIMIT 100', [after])).rows);
@@ -70,7 +75,7 @@ export function apiRouter(pool, insightService) {
       // Role and active status are server-controlled; this endpoint cannot create privileged users.
       const saved = (await db.query(`INSERT INTO app_users(full_name,email,role,is_active)
         VALUES ($1,$2,'DRIVER',TRUE) RETURNING id,full_name,email,role,is_active`, [name,email])).rows[0];
-      await db.query('INSERT INTO driver_contact_details(driver_user_id,phone_number,updated_by) VALUES ($1,$2,$3)', [saved.id,phone,req.user.id]);
+      await saveDriverPhone(db,saved.id,phone,req.user.id);
       const driver = {...saved, phone_number: phone};
       await audit(db, req.user, 'driver', saved.id, null, driver);
       return driver;

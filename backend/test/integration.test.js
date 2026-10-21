@@ -8,6 +8,7 @@ import pool from '../src/config/db.js';
 import { createApp } from '../server.js';
 import { hashToken } from '../src/auth.js';
 import { importBusinessResources } from '../src/services/businessImport.js';
+import { driverContactStore } from '../src/services/driverContacts.js';
 
 // Each invocation creates its own namespace. Never drop or clear the user's data.
 test('PostgreSQL + HTTP critical workflows in an isolated schema', {timeout: 120000}, async t => {
@@ -81,7 +82,8 @@ test('PostgreSQL + HTTP critical workflows in an isolated schema', {timeout: 120
       const listed=(await call('LOGISTICS','GET','/drivers',undefined,200)).data;
       assert.equal(listed.find(d=>d.id===driver.id).phone_number,'+60123456789');
       assert.equal(listed.find(d=>d.id===users.DRIVER.id).phone_number,null);
-      assert.equal((await db.query('SELECT updated_by FROM driver_contact_details WHERE driver_user_id=$1',[driver.id])).rows[0].updated_by,users.MANAGEMENT.id);
+      const contactStore=await driverContactStore(db);
+      assert.equal((await db.query(`SELECT updated_by FROM ${contactStore.table} WHERE ${contactStore.driver}=$1`,[driver.id])).rows[0].updated_by,users.MANAGEMENT.id);
       await call('ADMIN','POST','/config/drivers',{...body,email:'NEW.DRIVER@EXAMPLE.TEST'},409);
       await call('ADMIN','POST','/config/drivers',{full_name:'Duplicate Staff',email:users.SALES.email,phone_number:'+60123456789'},409);
       const adminDriver=(await call('ADMIN','POST','/config/drivers',{full_name:'Admin Added Driver',email:'admin-driver@example.test',phone_number:'+65 8123 4567'},201)).data;
@@ -644,17 +646,53 @@ test('PostgreSQL + HTTP critical workflows in an isolated schema', {timeout: 120
       assert.equal(Number((await db.query("SELECT count(*) FROM configuration_audit_records WHERE entity_type IN ('business_regions','business_services')")).rows[0].count),3);
     });
 
-    await t.test('business import uses the canonical 012 contact contract without writing to the legacy archive',async()=>{
-      // 006/012 live on the driver branch; exercise their resulting contact-store contract here.
-      await db.query('CREATE TABLE driver_contacts(driver_id BIGINT PRIMARY KEY REFERENCES app_users(id),phone_e164 VARCHAR(16) NOT NULL,updated_by BIGINT REFERENCES app_users(id))');
-      await db.query(`CREATE FUNCTION reject_legacy_contact_write() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'legacy contact archive'; END $$`);
-      await db.query('CREATE TRIGGER reject_legacy_contact_write BEFORE INSERT OR UPDATE ON driver_contact_details FOR EACH ROW EXECUTE FUNCTION reject_legacy_contact_write()');
+    await t.test('all driver contact paths use the live 012 table and leave the archive unchanged',async()=>{
+      // 006/012 live on the driver branch. Build its contact table, then execute
+      // the actual 012 SQL fixture, including normalization and archive triggers.
+      const migratedStore=await driverContactStore(db);
+      if(migratedStore.table!=='driver_contacts') {
+      await db.query(`CREATE TABLE IF NOT EXISTS driver_contacts(driver_id BIGINT PRIMARY KEY REFERENCES app_users(id),
+        phone_country_code VARCHAR(5) NOT NULL,phone_number VARCHAR(20) NOT NULL,
+        updated_by BIGINT REFERENCES app_users(id),created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
+      await db.query(await readFile(new URL('fixtures/012_unify_driver_contacts.sql',import.meta.url),'utf8'));
+      }
+      const archiveBefore=JSON.stringify((await db.query('SELECT * FROM driver_contact_details ORDER BY driver_user_id')).rows);
       const data={drivers:[{full_name:'Canonical Driver',preferred_name:'Canonical',email:'canonical.driver@test.invalid',phone_number:'012-3456789'}],vehicles:[]};
       const imported=await importBusinessResources(db,users.MANAGEMENT,data);assert.equal(imported.drivers_added,1);
       const driver=(await db.query("SELECT * FROM app_users WHERE email='canonical.driver@test.invalid'")).rows[0];
       assert.equal((await db.query('SELECT phone_e164 FROM driver_contacts WHERE driver_id=$1',[driver.id])).rows[0].phone_e164,'+60123456789');
       assert.equal((await db.query('SELECT 1 FROM driver_contact_details WHERE driver_user_id=$1',[driver.id])).rowCount,0);
       const repeated=await importBusinessResources(db,users.MANAGEMENT,data);assert.equal(repeated.drivers_unchanged,1);
+      const list=async()=> (await call('LOGISTICS','GET','/config/drivers',undefined,200)).data;
+      const directory=async()=> (await call('LOGISTICS','GET','/drivers',undefined,200)).data;
+      assert.equal((await list()).find(d=>d.id===driver.id).phone_number,'+60123456789');
+      assert.equal((await list()).find(d=>d.id===driver.id).preferred_name,'Canonical');
+      assert.equal((await directory()).find(d=>d.id===driver.id).phone_number,'+60123456789');
+      assert.equal((await directory()).find(d=>d.id===driver.id).preferred_name,'Canonical');
+
+      const created=(await call('LOGISTICS','POST','/config/drivers',{full_name:'Post-012 Driver',email:'post012@test.invalid',phone_number:'019-7654321'},201)).data;
+      assert.equal((await db.query('SELECT phone_e164 FROM driver_contacts WHERE driver_id=$1',[created.id])).rows[0].phone_e164,'+60197654321');
+      await call('MANAGEMENT','PUT',`/config/drivers/${created.id}`,{full_name:created.full_name,email:created.email,phone_number:'018-7654321'},200);
+      assert.equal((await directory()).find(d=>d.id===created.id).phone_number,'+60187654321');
+      await call('ADMIN','PATCH',`/config/drivers/${created.id}/status`,{is_active:false,reason:'Compatibility test'},200);
+      assert.equal((await directory()).some(d=>d.id===created.id),false);
+      assert.equal((await list()).find(d=>d.id===created.id).phone_number,'+60187654321');
+
+      // A migrated driver has a stale archived phone after edits. No read or
+      // audit path may silently use that historical value instead of the live one.
+      const migrated=(await db.query("SELECT * FROM app_users WHERE email='source.driver@test.invalid'")).rows[0];
+      await call('LOGISTICS','PUT',`/config/drivers/${migrated.id}`,{full_name:migrated.full_name,email:migrated.email,phone_number:'017-7654321'},200);
+      assert.equal((await list()).find(d=>d.id===migrated.id).phone_number,'+60177654321');
+      assert.equal((await directory()).find(d=>d.id===migrated.id).phone_number,'+60177654321');
+      await call('MANAGEMENT','PUT',`/config/drivers/${migrated.id}`,{full_name:migrated.full_name,email:migrated.email,phone_number:'016-7654321'},200);
+      const latestAudit=(await db.query("SELECT * FROM configuration_audit_records WHERE entity_type='driver' AND entity_id=$1 ORDER BY id DESC LIMIT 1",[migrated.id])).rows[0];
+      assert.equal(latestAudit.before_value.phone_number,'+60177654321');
+      assert.equal(latestAudit.after_value.phone_number,'+60167654321');
+      const statusAudit=(await db.query("SELECT * FROM configuration_audit_records WHERE entity_type='driver' AND entity_id=$1 ORDER BY id DESC LIMIT 1",[created.id])).rows[0];
+      assert.equal(statusAudit.before_value.phone_number,'+60187654321');
+      assert.equal(statusAudit.after_value.phone_number,'+60187654321');
+      assert.equal(JSON.stringify((await db.query('SELECT * FROM driver_contact_details ORDER BY driver_user_id')).rows),archiveBefore);
+      await assert.rejects(db.query('UPDATE driver_contact_details SET phone_number=phone_number'),/historical archive/);
     });
 
   } catch (error) {
