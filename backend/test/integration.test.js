@@ -953,6 +953,60 @@ test('PostgreSQL + HTTP critical workflows in an isolated schema', {timeout: 120
       assert.equal(JSON.stringify((await db.query('SELECT * FROM driver_contact_details ORDER BY driver_user_id')).rows),archiveBefore);
       await assert.rejects(db.query('UPDATE driver_contact_details SET phone_number=phone_number'),/historical archive/);
     });
+    
+    await t.test('POD media uploads validate bytes, enforce limits and do not consume the link', async () => {
+      const secretOf = link => link.url.split('/pod/')[1];
+      const v = (await call('MANAGEMENT', 'POST', '/config/vehicles', {plate_number: 'TEST-MEDIA', vehicle_type: 'VAN', max_load_kg: 100}, 201)).data;
+      const request = await create('SALES', {requested_date: '2027-01-04'});
+      await approve(request);
+      const scheduled = (await call('LOGISTICS', 'POST', `/requests/${request.id}/schedule`,
+        {vehicle_id: v.id, driver_id: users.DRIVER.id, scheduled_start: '2027-01-04T10:00:00+08:00', scheduled_end: '2027-01-04T12:00:00+08:00'}, 201)).data;
+      const link = (await call('LOGISTICS', 'POST', `/schedules/${scheduled.id}/pod-link`, undefined, 201)).data;
+      const secret = secretOf(link);
+
+      const post = async (path, bytes, expected) => {
+        const response = await fetch(`${url}/pod/${secret}/${path}`, {method: 'POST', headers: {'Content-Type': 'application/octet-stream'}, body: bytes});
+        const json = await response.json();
+        if (expected) assert.equal(response.status, expected, `${path}: ${JSON.stringify(json)}`);
+        return {status: response.status, data: json};
+      };
+
+      const jpeg = Buffer.concat([Buffer.from([0xff,0xd8,0xff,0xe0]), Buffer.alloc(2048, 1)]);
+      const png  = Buffer.concat([Buffer.from([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a]), Buffer.alloc(1024, 2)]);
+      const mp4  = Buffer.concat([Buffer.from([0,0,0,0x18]), Buffer.from('ftypisom'), Buffer.alloc(4096, 3)]);
+
+      const photo = (await post('photos', jpeg, 201)).data;
+      assert.equal(photo.media_kind, 'PHOTO');
+      assert.equal(photo.mime_type, 'image/jpeg');
+      assert.equal((await post('photos', png, 201)).data.mime_type, 'image/png');
+      assert.equal((await post('videos', mp4, 201)).data.media_kind, 'VIDEO');
+
+      // The bytes decide the type, not the path or the filename.
+      assert.equal((await post('videos', jpeg, 201)).data.media_kind, 'PHOTO');
+      // A ZIP renamed .jpg is refused, and an empty body with it.
+      await post('photos', Buffer.from([0x50,0x4b,0x03,0x04, ...Buffer.alloc(512, 0)]), 415);
+      await post('photos', Buffer.alloc(0), 400);
+
+      // The sixth photo is refused, and the third video with it.
+      await post('photos', jpeg, 201);
+      await post('photos', jpeg, 201);
+      await post('photos', jpeg, 409);
+      await post('videos', mp4, 201);
+      await post('videos', mp4, 409);
+
+      // Uploads never consume the link: it is spent only on final submission.
+      assert.equal((await resolveLink(db, secret)).schedule_id, scheduled.id);
+      const rows = (await db.query('SELECT media_kind, count(*)::int AS n FROM pod_photos WHERE schedule_id=$1 GROUP BY media_kind ORDER BY media_kind', [scheduled.id])).rows;
+      assert.deepEqual(rows, [{media_kind: 'PHOTO', n: 5}, {media_kind: 'VIDEO', n: 2}]);
+
+      // Submitting binds every uploaded file to the closed attempt and spends the link.
+      await call(null, 'POST', `/pod/${secret}/submit`, {outcome: 'COMPLETED'}, 200);
+      const bound = (await db.query('SELECT count(*)::int AS n FROM pod_photos WHERE schedule_id=$1 AND pod_submission_id IS NOT NULL', [scheduled.id])).rows[0].n;
+      assert.equal(bound, 7);
+      assert.equal(await resolveLink(db, secret), null);
+      // A closed attempt accepts no more media.
+      await post('photos', jpeg, 404);
+    });
 
   } catch (error) {
     console.error('Integration failure:', error.message);

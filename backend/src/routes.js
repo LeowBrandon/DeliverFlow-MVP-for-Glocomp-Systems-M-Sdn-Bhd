@@ -12,11 +12,17 @@ import { createLink, revokeLink } from './services/podLinks.js';
 import { businessDetails,saveBusinessDetail } from './services/businessDetails.js';
 import { managementReportRouter } from './managementReportRoutes.js';
 import { driverContactStore, saveDriverPhone } from './services/driverContacts.js';
+import express from 'express';
+import { saveUpload } from './services/podUploads.js';
+import { PHOTO_LIMIT_BYTES, VIDEO_LIMIT_BYTES } from './services/podUploads.js';
 
 export function apiRouter(pool, insightService) {
   const router = Router();
   router.get('/pod/:secret', async (req, res) => res.json(await podView(pool, req.params.secret)));
   router.post('/pod/:secret/submit', async (req, res) => res.json(await submitPod(pool, req.params.secret, req.body)));
+  const podRaw = express.raw({type: () => true, limit: `${Math.ceil(VIDEO_LIMIT_BYTES / 1024 / 1024)}mb`});
+  router.post('/pod/:secret/photos', podRaw, async (req, res) => res.status(201).json(await saveUpload(pool, req.params.secret, req.body)));
+  router.post('/pod/:secret/videos', podRaw, async (req, res) => res.status(201).json(await saveUpload(pool, req.params.secret, req.body)));
   router.use(authenticate(pool));
   router.get('/me', (req, res) => res.json(req.user));
   router.use('/reports/management', allow('MANAGEMENT', 'ADMIN'), managementReportRouter(pool, insightService));

@@ -67,6 +67,8 @@ export async function submitPod(pool, secret, body) {
         [submission.id, reasonId, notes]);
     }
 
+    // Media uploaded during the session now belongs to this closed attempt.
+    await db.query('UPDATE pod_photos SET pod_submission_id=$2 WHERE schedule_id=$1 AND pod_submission_id IS NULL', [schedule.id, submission.id]);
     const status = outcome === 'COMPLETED' ? 'COMPLETED' : 'CANCELLED';
     await db.query('UPDATE delivery_schedules SET status=$2 WHERE id=$1', [schedule.id, status]);
     // The link is consumed only here, on final submission.
