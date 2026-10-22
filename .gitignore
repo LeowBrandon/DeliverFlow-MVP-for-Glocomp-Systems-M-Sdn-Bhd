@@ -150,3 +150,5 @@ vite.config.ts.timestamp-*
 
 # Local demo screenshots contain reviewer account identifiers
 /docs/frontend-evidence/remote-demo-*.png
+
+uploads/pod/

@@ -1,0 +1,43 @@
+import { randomBytes } from 'node:crypto';
+import { check } from '../errors.js';
+import { resolveLink } from './podLinks.js';
+import { buildKey, putObject } from './podStorage.js';
+
+export const PHOTO_LIMIT_BYTES = 10 * 1024 * 1024;
+export const VIDEO_LIMIT_BYTES = 50 * 1024 * 1024;
+export const PHOTO_MAX_PER_SCHEDULE = 5;
+export const VIDEO_MAX_PER_SCHEDULE = 2;
+
+// Magic numbers. The client's Content-Type and filename are never trusted.
+const starts = (bytes, pattern) => pattern.every((byte, i) => bytes[i] === byte);
+const JPEG = [0xff, 0xd8, 0xff];
+const PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+const isMp4Family = bytes => bytes.length > 12 && String.fromCharCode(...bytes.slice(4, 8)) === 'ftyp';
+
+export function detectMedia(bytes) {
+  if (starts(bytes, JPEG)) return {kind: 'PHOTO', mime: 'image/jpeg', extension: 'jpg'};
+  if (starts(bytes, PNG)) return {kind: 'PHOTO', mime: 'image/png', extension: 'png'};
+  if (isMp4Family(bytes)) return {kind: 'VIDEO', mime: 'video/mp4', extension: 'mp4'};
+  return null;
+}
+
+export async function saveUpload(pool, secret, bytes) {
+  check(Buffer.isBuffer(bytes) && bytes.length > 0, 400, 'A file is required');
+  const link = await resolveLink(pool, secret);
+  check(link, 404, 'Link is invalid, expired or already used');
+
+  const media = detectMedia(bytes);
+  check(media, 415, 'Only JPEG, PNG or MP4 files are accepted');
+  const limit = media.kind === 'PHOTO' ? PHOTO_LIMIT_BYTES : VIDEO_LIMIT_BYTES;
+  check(bytes.length <= limit, 413, `File exceeds the ${Math.floor(limit / 1024 / 1024)} MB limit`);
+
+  const maximum = media.kind === 'PHOTO' ? PHOTO_MAX_PER_SCHEDULE : VIDEO_MAX_PER_SCHEDULE;
+  const {rows} = await pool.query('SELECT count(*)::int AS n FROM pod_photos WHERE schedule_id=$1 AND media_kind=$2', [link.schedule_id, media.kind]);
+  check(rows[0].n < maximum, 409, `This delivery already has ${maximum} ${media.kind.toLowerCase()} file(s)`);
+
+  const key = buildKey(link.schedule_id, randomBytes(16).toString('hex'), media.extension);
+  const storageRef = await putObject(key, bytes);
+  // used_at is deliberately untouched: the link is spent only on final submission.
+  return (await pool.query(`INSERT INTO pod_photos(schedule_id,media_kind,storage_ref,mime_type,byte_size)
+    VALUES ($1,$2,$3,$4,$5) RETURNING id,media_kind,mime_type,byte_size`, [link.schedule_id, media.kind, storageRef, media.mime, bytes.length])).rows[0];
+}
