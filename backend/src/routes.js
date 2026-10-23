@@ -17,6 +17,7 @@ import { saveUpload } from './services/podUploads.js';
 import { PHOTO_LIMIT_BYTES, VIDEO_LIMIT_BYTES } from './services/podUploads.js';
 import { listMedia, readMedia } from './services/podMedia.js';
 import { renderPodPage } from './services/podPage.js';
+import { readFile } from 'node:fs/promises';
 
 export function apiRouter(pool, insightService) {
   const router = Router();
@@ -30,6 +31,12 @@ export function apiRouter(pool, insightService) {
   const podRaw = express.raw({type: () => true, limit: `${Math.ceil(VIDEO_LIMIT_BYTES / 1024 / 1024)}mb`});
   router.post('/pod/:secret/photos', podRaw, async (req, res) => res.status(201).json(await saveUpload(pool, req.params.secret, req.body)));
   router.post('/pod/:secret/videos', podRaw, async (req, res) => res.status(201).json(await saveUpload(pool, req.params.secret, req.body)));
+    router.get('/pod-manifest.webmanifest', async (req, res) => {
+    res.type('application/manifest+json').send(await readFile('public/pod-manifest.webmanifest', 'utf8'));
+  });
+  router.get('/pod-sw.js', async (req, res) => {
+    res.type('application/javascript').set('Service-Worker-Allowed', '/api/pod').send(await readFile('public/pod-sw.js', 'utf8'));
+  });
   router.use(authenticate(pool));
     router.get('/schedules/:id/media', allow('LOGISTICS', 'MANAGEMENT', 'ADMIN'), async (req, res) => res.json(await listMedia(pool, id(req.params.id))));
   router.get('/pod-media/:id', allow('LOGISTICS', 'MANAGEMENT', 'ADMIN'), async (req, res) => {
