@@ -63,7 +63,7 @@ export function apiRouter(pool, insightService) {
     res.json({requests: rows, next_after: rows.length === limit ? rows.at(-1).id : null});
   });
   router.get('/requests/:id', allow('SALES', 'PROCUREMENT', 'PRODUCT', 'LOGISTICS', 'MANAGEMENT', 'ADMIN'), async (req, res) => res.json(await detail(pool, req.user, id(req.params.id))));
-  router.put('/requests/:id/priority',allow('LOGISTICS'),async(req,res)=>res.json(await reviewPriority(pool,req.user,id(req.params.id),req.body)));
+  router.put('/requests/:id/priority',allow('LOGISTICS','MANAGEMENT'),async(req,res)=>res.json(await reviewPriority(pool,req.user,id(req.params.id),req.body)));
   router.put('/requests/:id/packaging', allow('LOGISTICS'), async (req,res) => res.json(await savePackaging(pool,req.user,id(req.params.id),req.body)));
   router.post('/requests/:id/correct', allow('SALES','PROCUREMENT','PRODUCT','LOGISTICS','MANAGEMENT','ADMIN'), async(req,res)=>{
     const result=await correctRequest(pool,req.user,id(req.params.id),req.body);

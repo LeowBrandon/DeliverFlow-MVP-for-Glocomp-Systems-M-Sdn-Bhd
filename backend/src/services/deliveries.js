@@ -141,7 +141,7 @@ export async function decide(pool, actor, requestId, stepId, body) {
     check(step, 404, 'Approval step not found');
     check(step.approver_role === actor.role, 403, 'Only the snapshot approver role can decide this step');
     check(step.status === 'READY', 409, 'Step is not ready or was already decided');
-    if(body.decision==='APPROVED') check(!request.priority_review_required,422,'Logistics must review priority and urgency before approval');
+    if(body.decision==='APPROVED') check(!request.priority_review_required,422,'Logistics or Management must review priority and urgency before approval');
     if (actor.role === 'LOGISTICS' && body.decision === 'APPROVED') check(request.packages?.length > 0, 422, 'Complete and save packaging details before Logistics approval');
     await db.query('UPDATE delivery_approval_instance_steps SET status=$2 WHERE id=$1', [step.id, body.decision]);
     await db.query(`INSERT INTO delivery_approval_records(delivery_request_id,approval_instance_step_id,decided_by,decision,remarks)
@@ -171,7 +171,7 @@ export async function scheduleInTransaction(db, actor, requestId, body) {
     const request = (await db.query("SELECT *,to_char(requested_date,'YYYY-MM-DD') AS requested_date FROM delivery_requests WHERE id=$1 FOR UPDATE", [requestId])).rows[0];
     check(request, 404, 'Request not found');
     check(request.status === 'APPROVED', 409, 'Only approved requests can be scheduled');
-    check(!request.priority_review_required,409,'Logistics must review priority and urgency before scheduling');
+    check(!request.priority_review_required,409,'Logistics or Management must review priority and urgency before scheduling');
     const input = scheduleInput(body, request);
     // Every scheduler locks the resource rows before checking overlaps.
     const vehicle = (await db.query('SELECT * FROM vehicles WHERE id=$1 FOR UPDATE', [input.vehicle])).rows[0];

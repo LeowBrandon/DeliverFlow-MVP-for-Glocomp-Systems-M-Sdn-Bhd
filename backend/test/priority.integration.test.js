@@ -8,7 +8,7 @@ import {createApp} from '../server.js';
 import {hashToken} from '../src/auth.js';
 import {reviewPriority} from '../src/services/priorityReview.js';
 
-test('Logistics owns priority and urgency without bypassing policies, approvals or history',{timeout:90000},async t=>{
+test('Logistics and Management own priority and urgency without bypassing policies, approvals or history',{timeout:90000},async t=>{
  const schema=`df_priority_${Date.now()}_${randomBytes(3).toString('hex')}`;let db,server;
  try {
   await pool.query(`CREATE SCHEMA ${schema}`);console.log(`Priority test schema retained: ${schema}`);
@@ -37,9 +37,9 @@ test('Logistics owns priority and urgency without bypassing policies, approvals 
    }
    request=await create();original=await get(request);
   });
-  await t.test('only Logistics may review; validation, pending approvals and version checks enforced server-side',async()=>{
+  await t.test('Logistics and Management may review; validation, pending approvals and version checks enforced server-side',async()=>{
    const body={priority:'NORMAL',urgency:'NORMAL',approval_instance_id:original.approval_instance.id,reason:'Review'};
-   for(const role of [null,'SALES','PROCUREMENT','PRODUCT','MANAGEMENT','ADMIN','DRIVER'])await call(role,'PUT',`/requests/${request.id}/priority`,body,role?403:401);
+   for(const role of [null,'SALES','PROCUREMENT','PRODUCT','ADMIN','DRIVER'])await call(role,'PUT',`/requests/${request.id}/priority`,body,role?403:401);
    await assert.rejects(reviewPriority(db,{id:users.ADMIN,role:'ADMIN'},request.id,body),/Only Logistics/);
    for(const patch of [{priority:'SUPER'},{urgency:'HIGH'},{reason:''},{status:'APPROVED'}])await review(request,patch,400);
    await review(request,{approval_instance_id:'999999'},409);
@@ -53,10 +53,26 @@ test('Logistics owns priority and urgency without bypassing policies, approvals 
   await t.test('policy failure rolls back values and snapshots; reviewed values select their workflow using the original requester role',async()=>{
    const policy=await call('MANAGEMENT','POST','/config/policies',{rule_name:'Urgent contact required',priority:0,is_active:true,conditions:{all:[{field:'urgency',op:'eq',value:'URGENT'}]},actions:{type:'REQUIRE',fields:['customer_contact_phone'],message:'Phone required'}},201);
    const before=await get(request);await review(request,{priority:'HIGH',urgency:'URGENT'},422);const after=await get(request);assert.equal(after.approval_instance.id,before.approval_instance.id);assert.equal(after.request.priority,'NORMAL');
+   await call('MANAGEMENT','PUT',`/requests/${request.id}/priority`,{priority:'HIGH',urgency:'URGENT',approval_instance_id:before.approval_instance.id,reason:'Management urgent policy check'},422);
    const workflow=await call('MANAGEMENT','POST','/config/workflows',{name:'Urgent Sales review',priority:0,is_active:true,conditions:{all:[{field:'urgency',op:'eq',value:'URGENT'},{field:'requester_role',op:'eq',value:'SALES'}]},steps:[{step_order:1,approver_role:'LOGISTICS',is_required:true},{step_order:2,approver_role:'MANAGEMENT',is_required:true}]},201);
    const r=await create({customer_contact_phone:'+60123456789'}),old=await get(r);await review(r,{priority:'HIGH',urgency:'URGENT'});const v=await get(r);
    assert.equal(v.approval_instance.source_workflow_id,workflow.id);assert.equal(v.approval_instance.request_snapshot.requester_role,'SALES');assert.equal(v.approval_instance.request_snapshot.priority,'HIGH');assert.equal(old.approval_instance.request_snapshot.priority,'NORMAL');
    await call('MANAGEMENT','PUT',`/config/policies/${policy.id}`,{rule_name:'Urgent contact required',priority:0,is_active:false,conditions:{all:[{field:'urgency',op:'eq',value:'URGENT'}]},actions:{type:'REQUIRE',fields:['customer_contact_phone'],message:'Phone required'}},200);
+  });
+  await t.test('Management may set both fields, but must restart approvals and cannot bypass Logistics approval or scheduling locks',async()=>{
+   const r=await create(),before=await get(r);
+   const result=await call('MANAGEMENT','PUT',`/requests/${r.id}/priority`,{priority:'HIGH',urgency:'URGENT',approval_instance_id:before.approval_instance.id,reason:'Management confirmed timing'});
+   assert.equal(result.request.priority,'HIGH');assert.equal(result.request.urgency,'URGENT');assert.equal(result.request.status,'PENDING');assert.equal(result.request.priority_reviewed_by,users.MANAGEMENT);
+   let v=await get(r);assert.notEqual(v.approval_instance.id,before.approval_instance.id);assert.equal(v.approval_instance.request_snapshot.requester_role,'SALES');
+   assert.ok(v.changes.some(c=>c.after_value.reviewer_role==='MANAGEMENT' && c.actor_id===users.MANAGEMENT));
+   const management=v.steps.find(s=>s.approver_role==='MANAGEMENT');await call('MANAGEMENT','POST',`/requests/${r.id}/approvals/${management.id}`,{decision:'APPROVED'},409);
+   await call('LOGISTICS','PUT',`/requests/${r.id}/packaging`,{packages:[{unit:'BX',quantity:1,gross_weight_kg:10}],expected_packages:[],approval_instance_id:v.approval_instance.id});
+   await call('LOGISTICS','POST',`/requests/${r.id}/approvals/${v.steps.find(s=>s.approver_role==='LOGISTICS').id}`,{decision:'APPROVED'});
+   v=await get(r);const priorId=v.approval_instance.id;
+   await call('MANAGEMENT','PUT',`/requests/${r.id}/priority`,{priority:'LOW',urgency:'NORMAL',approval_instance_id:priorId,reason:'Management revised priority'});
+   v=await get(r);assert.equal(v.request.priority,'LOW');assert.equal(v.request.urgency,'NORMAL');assert.equal(v.history.length,1);assert.equal(v.steps[0].status,'READY');assert.equal(v.request.packages.length,1);
+   await db.query("INSERT INTO delivery_schedules(delivery_request_id,scheduled_start,scheduled_end,status) VALUES($1,'2026-11-22T09:00:00+08:00','2026-11-22T10:00:00+08:00','PLANNED')",[r.id]);
+   await call('MANAGEMENT','PUT',`/requests/${r.id}/priority`,{priority:'HIGH',urgency:'URGENT',approval_instance_id:v.approval_instance.id,reason:'Cannot edit active booking'},409);
   });
   await t.test('re-review restarts approvals; corrections preserve values but require fresh review',async()=>{
    const r=await create();await review(r,{priority:'HIGH',urgency:'URGENT'});let v=await get(r);
@@ -69,7 +85,7 @@ test('Logistics owns priority and urgency without bypassing policies, approvals 
   });
   await t.test('concurrent reviews accept one; scheduled/completed requests and rejected requests remain protected',async()=>{
    const r=await create(),v=await get(r),body={priority:'NORMAL',urgency:'NORMAL',approval_instance_id:v.approval_instance.id,reason:'Concurrent review'};
-   const responses=await Promise.all([1,2].map(()=>fetch(root+`/api/requests/${r.id}/priority`,{method:'PUT',headers:{Authorization:`Bearer ${tokens.LOGISTICS}`,'Content-Type':'application/json'},body:JSON.stringify(body)})));assert.deepEqual(responses.map(r=>r.status).sort(),[200,409]);
+   const responses=await Promise.all(['LOGISTICS','MANAGEMENT'].map(role=>fetch(root+`/api/requests/${r.id}/priority`,{method:'PUT',headers:{Authorization:`Bearer ${tokens[role]}`,'Content-Type':'application/json'},body:JSON.stringify(body)})));assert.deepEqual(responses.map(r=>r.status).sort(),[200,409]);
    await db.query("INSERT INTO delivery_schedules(delivery_request_id,scheduled_start,scheduled_end,status) VALUES($1,'2026-11-22T09:00:00+08:00','2026-11-22T10:00:00+08:00','PLANNED')",[r.id]);await review(r,{},409);
    await db.query("UPDATE delivery_schedules SET status='COMPLETED' WHERE delivery_request_id=$1",[r.id]);await review(r,{},409);
    const rejected=await create(),rv=await get(rejected);await call('LOGISTICS','POST',`/requests/${rejected.id}/approvals/${rv.steps[0].id}`,{decision:'REJECTED',remarks:'Missing details'});await review(rejected,{},409);

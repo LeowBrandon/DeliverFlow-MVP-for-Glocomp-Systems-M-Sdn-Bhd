@@ -120,7 +120,7 @@ export async function confirmAllocation(pool,actor,requestId,body) {
     await db.query('SELECT pg_advisory_xact_lock($1)',[SCHEDULING_LOCK]);
     const request=(await db.query("SELECT *,to_char(requested_date,'YYYY-MM-DD') AS requested_date FROM delivery_requests WHERE id=$1 FOR UPDATE",[requestId])).rows[0];
     check(request,404,'Request not found');check(request.status==='APPROVED',409,'Complete all required approvals before confirming a booking');
-    check(!request.priority_review_required,409,'Logistics must review priority and urgency before confirming');
+    check(!request.priority_review_required,409,'Logistics or Management must review priority and urgency before confirming');
     const draft=(await db.query('SELECT * FROM logistics_allocations WHERE id=$1 AND delivery_request_id=$2 FOR UPDATE',[allocationId,requestId])).rows[0];
     check(draft?.status==='DRAFT' && draft.version===version,409,'Draft changed or already confirmed. Refresh before confirming');
     const instance=(await db.query('SELECT * FROM delivery_approval_instances WHERE delivery_request_id=$1 AND superseded_at IS NULL',[requestId])).rows[0];

@@ -7,7 +7,7 @@ import {selectApprovalWorkflow} from './approvalRuleEngine.js';
 import {audit} from './configuration.js';
 
 export async function reviewPriority(pool,actor,requestId,body) {
-  check(actor.role==='LOGISTICS',403,'Only Logistics can decide priority and urgency');
+  check(['LOGISTICS','MANAGEMENT'].includes(actor.role),403,'Only Logistics or Management can decide priority and urgency');
   bodyObject(body,['priority','urgency','approval_instance_id','reason']);
   check(['LOW','NORMAL','HIGH'].includes(body.priority) && ['NORMAL','URGENT'].includes(body.urgency),400,'Invalid priority or urgency');
   const expected=id(String(body.approval_instance_id ?? '')),reason=text(body.reason,'Review reason',1000);
@@ -33,7 +33,7 @@ export async function reviewPriority(pool,actor,requestId,body) {
     await db.query('UPDATE delivery_approval_instances SET superseded_at=NOW() WHERE id=$1',[previous.id]);
     const instance=await createApprovalSnapshot(db,request,workflow,facts.requester_role);
     await audit(db,actor,'request_priority',requestId,{priority:before.priority,urgency:before.urgency,approval_instance_id:previous.id,review_required:before.priority_review_required},
-      {priority:request.priority,urgency:request.urgency,approval_instance_id:instance.id,review_required:false,reason});
+      {priority:request.priority,urgency:request.urgency,approval_instance_id:instance.id,review_required:false,reviewer_role:actor.role,reason});
     const {pricing_snapshot,policy_snapshot,...publicRequest}=request;
     return {request:publicRequest,approval_instance:instance};
   });

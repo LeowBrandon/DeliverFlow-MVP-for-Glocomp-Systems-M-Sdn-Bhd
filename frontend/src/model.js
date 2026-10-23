@@ -1,6 +1,7 @@
 export const roleNames = {SALES: 'Sales', PROCUREMENT: 'Procurement', PRODUCT: 'Product', LOGISTICS: 'Logistics', MANAGEMENT: 'Management', ADMIN: 'Admin', DRIVER: 'Driver'}
 export const isRequester = role => ['SALES', 'PROCUREMENT', 'PRODUCT'].includes(role)
 export const isOperational = role => ['LOGISTICS', 'MANAGEMENT', 'ADMIN'].includes(role)
+export const canReviewPriority = role => ['LOGISTICS','MANAGEMENT'].includes(role)
 export const canManageResources = role => ['LOGISTICS', 'MANAGEMENT', 'ADMIN'].includes(role)
 export const isManager = role => ['MANAGEMENT', 'ADMIN'].includes(role)
 export const userAccessSnapshot = user => Object.fromEntries(['full_name','email','role','is_active','phone_number'].map(key=>[key,user[key] ?? null]))

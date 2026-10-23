@@ -3,6 +3,12 @@ import assert from 'node:assert/strict'
 import {createApi} from '../src/api.js'
 import {reportPreset, reportValue} from '../src/managementReportModel.js'
 
+test('priority review is available to Logistics and Management only',async()=>{
+  const {canReviewPriority}=await import('../src/model.js')
+  for(const role of ['LOGISTICS','MANAGEMENT'])assert.equal(canReviewPriority(role),true)
+  for(const role of ['SALES','PROCUREMENT','PRODUCT','ADMIN','DRIVER'])assert.equal(canReviewPriority(role),false)
+})
+
 test('requester payload never includes Logistics priority, urgency or review authority',async()=>{
   const {deliveryPayload}=await import('../src/model.js')
   const form=new FormData();form.set('shipment_weight_kg','10')
