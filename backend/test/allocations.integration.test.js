@@ -1,0 +1,133 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {randomBytes} from 'node:crypto';
+import {readdir,readFile} from 'node:fs/promises';
+import pg from 'pg';
+import pool from '../src/config/db.js';
+import {createApp} from '../server.js';
+import {hashToken} from '../src/auth.js';
+
+test('allocation handoff: approvals, reservations, external drivers and UAT notifications',{timeout:90000},async t=>{
+  const schema=`df_test_alloc_${Date.now()}_${randomBytes(3).toString('hex')}`;
+  let db,server;
+  try {
+    await pool.query(`CREATE SCHEMA ${schema}`);console.log(`Allocation test schema retained: ${schema}`);
+    db=new pg.Pool({...pool.options,password:pool.options.password,options:`-c search_path=${schema} -c lock_timeout=5000`,max:10});
+    const dir=new URL('../../database/migrations/',import.meta.url);
+    for(const file of (await readdir(dir)).filter(n=>/^\d{3}_.+\.sql$/.test(n)).sort()) await db.query(await readFile(new URL(file,dir),'utf8'));
+    await db.query(await readFile(new URL('../../database/seeds/001_demo_approval_workflows.sql',import.meta.url),'utf8'));
+    const tokens={},users={};
+    for(const role of ['SALES','LOGISTICS','MANAGEMENT','ADMIN','DRIVER']) {
+      users[role]=(await db.query('INSERT INTO app_users(full_name,email,role) VALUES($1,$2,$3) RETURNING id',[`Allocation ${role}`,`allocate.${role}@test.invalid`,role])).rows[0].id;
+      tokens[role]=randomBytes(32).toString('hex');await db.query("INSERT INTO api_access_tokens(user_id,token_hash,expires_at) VALUES($1,$2,NOW()+INTERVAL '1 hour')",[users[role],hashToken(tokens[role])]);
+    }
+    await db.query("INSERT INTO driver_contacts(driver_id,phone_e164,updated_by) VALUES($1,'+60123456789',$2)",[users.DRIVER,users.LOGISTICS]);
+    const vehicle=(await db.query("INSERT INTO vehicles(plate_number,vehicle_type,max_load_kg) VALUES('ALLOC-1','VAN',1000) RETURNING id")).rows[0].id;
+    await db.query("INSERT INTO delivery_pricing(delivery_type,base_cost_rm,per_kg_rm,updated_by) VALUES('PROJECT',300,0,$1),('NORMAL',300,0,$1)",[users.MANAGEMENT]);
+    server=createApp(db).listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));const root=`http://127.0.0.1:${server.address().port}`;
+    async function call(role,method,path,body,expected=200) {
+      const r=await fetch(root+'/api'+path,{method,headers:{...(role?{Authorization:`Bearer ${tokens[role]}`} : {}),'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)}),data=await r.json();
+      assert.equal(r.status,expected,`${method} ${path}: ${data.error ?? r.status}`);return data;
+    }
+    async function create(patch={}) {return (await call('SALES','POST','/requests',{customer_name:'Synthetic allocation UAT',delivery_address:'Test destination',delivery_type:'PROJECT',requested_date:'2026-11-10',shipment_weight_kg:10,...patch},201)).request;}
+    const get=async r=>call('LOGISTICS','GET',`/requests/${r.id}`);
+    async function approve(r) {
+      const view=await get(r);
+      await call('LOGISTICS','PUT',`/requests/${r.id}/packaging`,{packages:[{unit:'BX',quantity:1,gross_weight_kg:10}],expected_packages:[],approval_instance_id:view.approval_instance.id});
+      for(let i=0;i<5;i++) {const v=await get(r),step=v.steps.find(s=>s.status==='READY');if(!step){assert.equal(v.request.status,'APPROVED');return;}await call(step.approver_role,'POST',`/requests/${r.id}/approvals/${step.id}`,{decision:'APPROVED'});}
+      assert.fail('Approval did not finish');
+    }
+    const input={transport_mode:'INTERNAL',vehicle_id:vehicle,driver_id:users.DRIVER,scheduled_start:'2026-11-10T10:00:00+08:00',work_end:'2026-11-10T12:00:00+08:00',confirmed_arrival:'2026-11-10T11:00:00+08:00',buffer_minutes:30,permit_status:'NOT_REQUIRED'};
+    async function save(r,details=input,version=0,expected=200) {return call('LOGISTICS','PUT',`/requests/${r.id}/allocation`,{version,approval_instance_id:(await get(r)).approval_instance.id,details},expected);}
+    const confirm=(r,d,expected=201)=>call('LOGISTICS','POST',`/requests/${r.id}/allocation/confirm`,{allocation_id:d.id,version:d.version},expected);
+    let request,draft,booking;
+    await t.test('only planning roles may edit; pending drafts do not reserve or notify',async()=>{
+      request=await create();const instance=(await get(request)).approval_instance.id;
+      for(const role of [null,'SALES','DRIVER']) await call(role,'PUT',`/requests/${request.id}/allocation`,{version:0,approval_instance_id:instance,details:input},role?403:401);
+      await save(request,{...input,role:'ADMIN'},0,400);
+      draft=await save(request);await confirm(request,draft,409);
+      assert.equal((await db.query('SELECT count(*) FROM delivery_schedules')).rows[0].count,'0');
+      assert.equal((await db.query('SELECT count(*) FROM pod_links')).rows[0].count,'0');
+      await save(request,input,0,409);
+      await call('SALES','GET',`/requests/${request.id}/allocation`,undefined,403);
+    });
+    await t.test('confirmation atomically reserves full interval and produces a real single-use link, explicitly simulated',async()=>{
+      await approve(request);booking=await confirm(request,draft);
+      assert.equal(booking.notification.status,'UAT_SIMULATED');assert.equal(booking.notification.recipient_phone,'+60123456789');assert.match(booking.notification.url,/\/pod\/[a-f0-9]{64}$/);
+      assert.equal(new Date(booking.schedule.scheduled_end).toISOString(),'2026-11-10T04:30:00.000Z');
+      await confirm(request,draft,409);
+      const records=await call('LOGISTICS','GET',`/requests/${request.id}/allocation`);
+      assert.equal(JSON.stringify(records).includes(booking.notification.url),false);
+      const audit=JSON.stringify((await db.query('SELECT * FROM configuration_audit_records')).rows);assert.equal(audit.includes(booking.notification.url),false);
+      const json=await (await fetch(booking.notification.url.replace(/^https?:\/\/[^/]+/,root).replace('/pod/','/api/pod/'))).json();assert.equal(json.delivery.request_id,request.id);
+    });
+    await t.test('return buffer conflicts roll back; missing driver phone rolls back booking and link',async()=>{
+      const other=await create();await approve(other);const conflict=await save(other,{...input,scheduled_start:'2026-11-10T12:15:00+08:00',work_end:'2026-11-10T14:00:00+08:00',confirmed_arrival:'2026-11-10T13:00:00+08:00'});await confirm(other,conflict,409);
+      assert.equal((await db.query('SELECT count(*) FROM delivery_schedules WHERE delivery_request_id=$1',[other.id])).rows[0].count,'0');
+      const missing=await create();await approve(missing);const d=await save(missing,{...input,scheduled_start:'2026-11-10T16:00:00+08:00',work_end:'2026-11-10T17:00:00+08:00',confirmed_arrival:'2026-11-10T16:30:00+08:00'});
+      const noPhone=(await db.query("INSERT INTO app_users(full_name,email,role) VALUES('No phone','no.phone@test.invalid','DRIVER') RETURNING id")).rows[0].id;
+      const noPhoneDraft=await save(missing,{...d.details,driver_id:noPhone},d.version);await confirm(missing,noPhoneDraft,422);
+      assert.equal((await db.query('SELECT count(*) FROM delivery_schedules WHERE delivery_request_id=$1',[missing.id])).rows[0].count,'0');
+      await db.query("UPDATE driver_contacts SET phone_e164='+60123456789' WHERE driver_id=$1",[users.DRIVER]);
+    });
+    const external={...input,transport_mode:'OUTSOURCED',external_kind:'DRIVER',provider_code:'LOCAL_LINECLEAR',provider_confirmed:true,outsourcing_reason:'Own fleet occupied',external_driver_name:'Synthetic external driver',external_driver_phone:'+60187654321'};
+    let externalBooking,externalSecret;
+    await t.test('external driver needs no employee or fake vehicle, can open page/upload and submit POD',async()=>{
+      const r=await create();await approve(r);const d=await save(r,external);externalBooking=await confirm(r,d);
+      assert.equal(externalBooking.schedule.driver_id,null);assert.equal(externalBooking.schedule.vehicle_id,null);
+      externalSecret=externalBooking.notification.url.split('/').at(-1);
+      const page=await fetch(root+`/pod/${externalSecret}`);assert.equal(page.status,200);assert.match(await page.text(),/LineClear/);
+      const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a/HsAAAAASUVORK5CYII=','base64');
+      const media=await fetch(root+`/api/pod/${externalSecret}/photos`,{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:png});assert.equal(media.status,201);
+      const done=await call(null,'POST',`/pod/${externalSecret}/submit`,{outcome:'COMPLETED',recipient_name:'Test recipient'});assert.equal(done.schedule_status,'COMPLETED');
+      assert.equal((await fetch(root+`/pod/${externalSecret}`)).status,410);
+    });
+    await t.test('outsourced driver conflicts, provider confirmation and pending permits block confirmation',async()=>{
+      const r=await create();await approve(r);let d=await save(r,external);await confirm(r,d,409);
+      d=await save(r,{...external,provider_confirmed:false},d.version);await confirm(r,d,422);
+      d=await save(r,{...external,permit_status:'PENDING'},d.version);await confirm(r,d,422);
+      d=await save(r,{...external,provider_code:'OWN'},d.version);await confirm(r,d,422);
+      d=await save(r,{...external,external_driver_phone:'+60123456789'},d.version);await confirm(r,d,409);
+    });
+    await t.test('courier stores tracking and provider snapshot, reserves no own fleet and generates no driver link',async()=>{
+      const r=await create();await approve(r);const d=await save(r,{...external,external_kind:'COURIER',tracking_number:'TEST-TRACK-001'}),result=await confirm(r,d);
+      assert.equal(result.notification,null);assert.equal(result.schedule.tracking_number,'TEST-TRACK-001');assert.equal(result.schedule.external_driver_phone,null);
+      assert.equal(result.allocation.details.provider_snapshot.provider_name,'LineClear');
+      assert.equal((await db.query('SELECT count(*) FROM pod_links WHERE schedule_id=$1',[result.schedule.id])).rows[0].count,'0');
+      await call('LOGISTICS','POST',`/schedules/${result.schedule.id}/notification-preview`,{replace_link:true},422);
+    });
+    await t.test('Normal departures validated, concurrent confirmations create one booking, corrected requests invalidate drafts',async()=>{
+      const normal=await create({delivery_type:'NORMAL',preferred_run:'MORNING'});await approve(normal);
+      let d=await save(normal,{...external,external_kind:'COURIER',scheduled_start:'2026-11-10T11:00:00+08:00',confirmed_arrival:'2026-11-10T11:30:00+08:00'});await confirm(normal,d,422);
+      d=await save(normal,{...external,external_kind:'COURIER'},d.version);
+      const results=await Promise.all([201,409].map(()=>fetch(root+`/api/requests/${normal.id}/allocation/confirm`,{method:'POST',headers:{Authorization:`Bearer ${tokens.LOGISTICS}`,'Content-Type':'application/json'},body:JSON.stringify({allocation_id:d.id,version:d.version})})));
+      assert.deepEqual(results.map(r=>r.status).sort(),[201,409]);
+      const corrected=await create();const old=await save(corrected),view=await get(corrected);
+      await call('SALES','POST',`/requests/${corrected.id}/correct`,{approval_instance_id:view.approval_instance.id,reason:'Corrected client address',request:{customer_name:'Corrected',delivery_address:'New test address',delivery_type:'PROJECT',requested_date:'2026-11-10',shipment_weight_kg:10}});
+      await approve(corrected);await confirm(corrected,old,409);
+    });
+    await t.test('replacement revokes the previous link; undo cancels and revokes the replacement',async()=>{
+      const old=booking.notification.url.split('/').at(-1);
+      await call('LOGISTICS','POST',`/schedules/${booking.schedule.id}/notification-preview`,{},400);
+      const replacement=await call('LOGISTICS','POST',`/schedules/${booking.schedule.id}/notification-preview`,{replace_link:true},201);
+      assert.equal((await fetch(root+`/pod/${old}`)).status,410);
+      await call('LOGISTICS','POST',`/schedules/${booking.schedule.id}/undo`,{reason:'UAT correction'});
+      assert.equal((await fetch(root+`/pod/${replacement.url.split('/').at(-1)}`)).status,410);
+      assert.ok((await db.query('SELECT revoked_at FROM pod_links WHERE id=$1',[replacement.pod_link_id])).rows[0].revoked_at);
+    });
+    await t.test('shared-trip confirmation keeps stop/load accounting and automatically prepares the driver handoff',async()=>{
+      const trip=await call('LOGISTICS','POST','/trips',{vehicle_id:vehicle,driver_id:users.DRIVER,delivery_zone:'Test zone',date:'2026-11-11',run:'MORNING',scheduled_end:'2026-11-11T12:00:00+08:00',max_stops:5},201);
+      const r=await create({delivery_type:'NORMAL',preferred_run:'MORNING',requested_date:'2026-11-11',delivery_zone:'Test zone'});
+      await call('LOGISTICS','POST',`/requests/${r.id}/trip-allocation`,{trip_id:trip.id},409);
+      await approve(r);
+      const result=await call('LOGISTICS','POST',`/requests/${r.id}/trip-allocation`,{trip_id:trip.id},201);
+      assert.equal(result.schedule.trip_id,trip.id);assert.equal(result.notification.status,'UAT_SIMULATED');
+      const secret=result.notification.url.split('/').at(-1);
+      assert.equal((await fetch(root+`/pod/${secret}`)).status,200);
+      assert.equal((await db.query("SELECT count(*) FROM delivery_schedules WHERE trip_id=$1 AND status<>'CANCELLED'",[trip.id])).rows[0].count,'1');
+      const availability=await call('SALES','GET','/availability?date=2026-11-10');
+      assert.ok(availability.runs.every(run=>run.reservations.length===0),'Outsourced bookings must not reserve own-fleet availability');
+      assert.equal(JSON.stringify(availability).includes('+60187654321'),false);
+    });
+  } finally {if(server) await new Promise(r=>server.close(r));if(db) await db.end();await pool.end();}
+});

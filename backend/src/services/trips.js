@@ -12,7 +12,7 @@ async function record(db, actor, tripId, action, value) {
 
 export async function resourceConflict(db, vehicle, driver, start, end) {
   return (await db.query(`SELECT 1 FROM delivery_schedules WHERE status<>'CANCELLED'
-    AND (vehicle_id=$1 OR driver_id=$2) AND scheduled_start<$4 AND scheduled_end>$3
+    AND (vehicle_id=$1 OR driver_id=$2 OR external_driver_phone=(SELECT phone_e164 FROM driver_contacts WHERE driver_id=$2)) AND scheduled_start<$4 AND scheduled_end>$3
     UNION ALL SELECT 1 FROM delivery_trips WHERE status='OPEN'
     AND (vehicle_id=$1 OR driver_id=$2) AND scheduled_start<$4 AND scheduled_end>$3 LIMIT 1`,
   [vehicle, driver, start, end])).rowCount > 0;
@@ -43,9 +43,12 @@ export async function createTrip(pool, actor, body) {
 }
 
 export async function assignTrip(pool, actor, requestId, body) {
+  return transaction(pool,db=>assignTripInTransaction(db,actor,requestId,body));
+}
+
+export async function assignTripInTransaction(db, actor, requestId, body) {
   bodyObject(body, ['trip_id']);
   const tripId = id(String(body.trip_id ?? ''));
-  return transaction(pool, async db => {
     await db.query('SELECT pg_advisory_xact_lock($1)', [SCHEDULING_LOCK]);
     const trip = (await db.query('SELECT * FROM delivery_trips WHERE id=$1 FOR UPDATE', [tripId])).rows[0];
     check(trip && trip.status === 'OPEN' && +trip.scheduled_start > Date.now(), 409, 'Trip is not open for bookings');
@@ -72,7 +75,6 @@ export async function assignTrip(pool, actor, requestId, body) {
       VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *`, [requestId,trip.vehicle_id,trip.driver_id,trip.scheduled_start,trip.scheduled_end,actor.id,tripId])).rows[0];
     await record(db, actor, tripId, 'request_assigned', {request_id: requestId, schedule_id: saved.id});
     return saved;
-  });
 }
 
 export async function cancelTrip(pool, actor, tripId, body) {
@@ -115,7 +117,7 @@ export async function availability(pool, query, operational = false) {
     CASE WHEN $2 THEN v.plate_number END AS plate_number,CASE WHEN $2 THEN u.full_name END AS driver_name
     FROM delivery_schedules s JOIN delivery_requests r ON r.id=s.delivery_request_id
     LEFT JOIN vehicles v ON v.id=s.vehicle_id LEFT JOIN app_users u ON u.id=s.driver_id
-    WHERE s.trip_id IS NULL AND s.status<>'CANCELLED' AND s.scheduled_start<$1::timestamptz+$3::int*INTERVAL '24 hours'
+    WHERE s.trip_id IS NULL AND s.transport_mode='INTERNAL' AND s.status<>'CANCELLED' AND s.scheduled_start<$1::timestamptz+$3::int*INTERVAL '24 hours'
     AND s.scheduled_end>$1::timestamptz ORDER BY s.scheduled_start,s.id`,[start,operational,days])).rows;
   const zones = [...new Set([...rows,...exclusive].map(r => r.delivery_zone).filter(Boolean))].sort();
   const trips = rows.filter(r => (!zone || zoneKey(r.delivery_zone) === zoneKey(zone)) && (!vehicleType || r.vehicle_type === vehicleType)).map(r => {

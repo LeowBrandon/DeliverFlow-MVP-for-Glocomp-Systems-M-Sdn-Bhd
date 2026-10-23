@@ -3,6 +3,7 @@ import express from 'express';
 import pool from './src/config/db.js';
 import { apiRouter } from './src/routes.js';
 import { pathToFileURL } from 'node:url';
+import {podPageRouter} from './src/podRoutes.js';
 
 export function createApp(database = pool, insightService) {
 const app = express();
@@ -45,6 +46,7 @@ if (process.env.NODE_ENV !== 'production') {
   });
 }
 
+app.use('/pod',podPageRouter(database));
 app.use('/api', apiRouter(database, insightService));
 app.use((req, res) => res.status(404).json({error: 'Endpoint not found'}));
 app.use((error, req, res, next) => {

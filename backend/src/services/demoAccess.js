@@ -4,6 +4,8 @@ import { createHash,randomBytes,timingSafeEqual } from 'node:crypto';
 import { join } from 'node:path';
 import { apiRouter } from '../routes.js';
 import { hashToken } from '../auth.js';
+import {podPageRouter} from '../podRoutes.js';
+import {demoDriverLink} from './demoDriver.js';
 
 export const demoRoles=['SALES','PROCUREMENT','PRODUCT','LOGISTICS','MANAGEMENT','ADMIN','DRIVER'];
 const digest=value=>createHash('sha256').update(String(value??'')).digest();
@@ -15,12 +17,12 @@ function page(content,nonce) {
 export function createDemoApp({db,recipients,expiresAt,distPath,now=Date.now}) {
   if(!/search_path=df_demo_\d+_[a-f0-9]{8}(?:\s|$)/.test(db.options?.options??'')) throw new Error('An isolated df_demo schema is required');
   const allowed=new Map(recipients.map(r=>[r.email.toLowerCase(),{...r,keyHash:digest(r.key)}]));
-  const sessions=new Map(),failures=new Map();
+  const sessions=new Map(),failures=new Map(),driverLinks=new Map();
   const app=express();app.disable('x-powered-by');
   app.use((req,res,next)=>{
     res.set({'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','X-Frame-Options':'DENY'});
     res.locals.nonce=randomBytes(18).toString('base64');
-    res.set('Content-Security-Policy',`default-src 'self'; script-src 'self' 'nonce-${res.locals.nonce}'; style-src 'self' 'nonce-${res.locals.nonce}'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`);
+    res.set('Content-Security-Policy',`default-src 'self'; script-src 'self' 'nonce-${res.locals.nonce}'; style-src 'self' 'nonce-${res.locals.nonce}'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`);
     if(now()>=+expiresAt) return res.status(410).json({error:'This demo has expired. Contact the project team.'});
     next();
   });
@@ -38,7 +40,7 @@ export function createDemoApp({db,recipients,expiresAt,distPath,now=Date.now}) {
   }
   app.get('/demo', (req,res)=>{
     const session=current(req),nonce=res.locals.nonce;
-    const content=session ? `<p>Signed in as ${escape(session.email)}. Choose a role to test:</p><div class="roles">${demoRoles.map(role=>`<button type="button" data-role="${role}">${role}</button>`).join('')}</div><p id="error" role="alert"></p><small>Driver currently shows a placeholder. Full driver/POD integration is still pending.<br>Demo rates and capacities are synthetic. Access ends ${escape(expiresAt.toISOString())}.</small><button id="logout" type="button">End demo session</button><script nonce="${nonce}">const csrf=${JSON.stringify(session.csrf)};for(const button of document.querySelectorAll('[data-role]'))button.onclick=async()=>{button.disabled=true;try{const response=await fetch('/demo/role',{method:'POST',headers:{'Content-Type':'application/json','X-Demo-CSRF':csrf},body:JSON.stringify({role:button.dataset.role})});const data=await response.json();if(!response.ok)throw Error(data.error);location.assign('/?demo=1')}catch(error){document.getElementById('error').textContent=error.message;button.disabled=false}};document.getElementById('logout').onclick=async()=>{await fetch('/demo/logout',{method:'POST',headers:{'X-Demo-CSRF':csrf}});location.assign('/demo')};</script>` :
+    const content=session ? `<p>Signed in as ${escape(session.email)}. Choose a role to test:</p><div class="roles">${demoRoles.map(role=>`<button type="button" data-role="${role}">${role}</button>`).join('')}</div><p id="error" role="alert"></p><small>DRIVER opens an assigned synthetic delivery for POD testing. Completed attempts remain in history.<br>Demo rates and capacities are synthetic. Access ends ${escape(expiresAt.toISOString())}.</small><button id="logout" type="button">End demo session</button><script nonce="${nonce}">const csrf=${JSON.stringify(session.csrf)};for(const button of document.querySelectorAll('[data-role]'))button.onclick=async()=>{button.disabled=true;try{const response=await fetch('/demo/role',{method:'POST',headers:{'Content-Type':'application/json','X-Demo-CSRF':csrf},body:JSON.stringify({role:button.dataset.role})});const data=await response.json();if(!response.ok)throw Error(data.error);location.assign(data.redirect||'/?demo=1')}catch(error){document.getElementById('error').textContent=error.message;button.disabled=false}};document.getElementById('logout').onclick=async()=>{await fetch('/demo/logout',{method:'POST',headers:{'X-Demo-CSRF':csrf}});location.assign('/demo')};</script>` :
       `<p>Use one of the shared demo usernames and its password.</p><form id="login"><label>Username (email)<input name="email" type="email" autocomplete="username" required></label><label>Demo password<input name="key" type="password" autocomplete="off" required></label><button>Open demo roles</button><p id="error" role="alert"></p></form><small>No email verification code is needed. Keep the demo password private.</small><script nonce="${nonce}">document.getElementById('login').onsubmit=async event=>{event.preventDefault();const form=event.currentTarget;const button=form.querySelector('button');button.disabled=true;try{const response=await fetch('/demo/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.fromEntries(new FormData(form)))});const data=await response.json();if(!response.ok)throw Error(data.error);location.assign('/demo')}catch(error){document.getElementById('error').textContent=error.message;button.disabled=false}};</script>`;
     res.type('html').send(page(content,nonce));
   });
@@ -78,7 +80,8 @@ export function createDemoApp({db,recipients,expiresAt,distPath,now=Date.now}) {
     if(req.demo.token) await db.query('UPDATE api_access_tokens SET revoked_at=NOW() WHERE token_hash=$1',[hashToken(req.demo.token)]);
     await db.query('INSERT INTO api_access_tokens(user_id,token_hash,expires_at) VALUES($1,$2,$3)',[user.id,hashToken(token),expires]);
     req.demo.token=token;req.demo.user=user;req.demo.tokens.push(hashToken(token));
-    res.json({ok:true});
+    const redirect=req.body.role==='DRIVER' ? await demoDriverLink(db,req.demo.users,expiresAt,driverLinks,now()) : '/?demo=1';
+    res.json({ok:true,redirect});
   });
   app.get('/demo/context',requireSession,(req,res)=>{
     if(!req.demo.token) return res.status(401).json({error:'Choose a demo role first'});
@@ -89,6 +92,7 @@ export function createDemoApp({db,recipients,expiresAt,distPath,now=Date.now}) {
     req.demo.expires=0;res.clearCookie('df_demo',{path:'/'});res.json({ok:true});
   });
   // No main-app health, development health, fixture or provisioning endpoints exposed.
+  app.use('/pod',podPageRouter(db,{demo:true}));
   app.use('/api',apiRouter(db));
   app.get('/',(req,res)=>current(req) && req.query.demo==='1' ? res.sendFile(join(distPath,'index.html')) : res.redirect('/demo'));
   app.use(express.static(distPath,{index:false,dotfiles:'deny'}));

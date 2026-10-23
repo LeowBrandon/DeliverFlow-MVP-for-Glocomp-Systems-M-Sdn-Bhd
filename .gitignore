@@ -147,6 +147,7 @@ vite.config.ts.timestamp-*
 # Local document outputs and temporary review helpers
 /output/
 /tmp/
+/backend/uploads/
 
 # Local demo screenshots contain reviewer account identifiers
 /docs/frontend-evidence/remote-demo-*.png

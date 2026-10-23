@@ -37,5 +37,14 @@ export function createApi(token, onExpired = () => {}, fetcher = fetch) {
     }
     throw new ApiError('This list is too large to load safely. Please contact the administrator.')
   }
-  return {request, collection}
+  async function media(path) {
+    let response
+    try { response=await fetcher(`/api${path}`,{headers:{Authorization:`Bearer ${token}`},signal:AbortSignal.timeout(30000)}) }
+    catch { throw new ApiError('Cannot load POD media. Check your connection.') }
+    if(response.status===401) onExpired()
+    if(!response.ok) { const data=await response.json().catch(()=>null);throw new ApiError(data?.error ?? 'POD media is unavailable.',response.status) }
+    if(!['image/jpeg','image/png','video/mp4'].includes(response.headers.get('Content-Type')?.split(';')[0])) throw new ApiError('Unsupported POD media type.')
+    return response.blob()
+  }
+  return {request, collection, media}
 }

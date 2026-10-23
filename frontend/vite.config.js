@@ -9,6 +9,7 @@ export default defineConfig(({mode}) => {
   server:{
     proxy: {
       '/api': env.DELIVERFLOW_API_TARGET || 'http://127.0.0.1:3001',
+      '/pod': env.DELIVERFLOW_API_TARGET || 'http://127.0.0.1:3001',
     },
   },
   }

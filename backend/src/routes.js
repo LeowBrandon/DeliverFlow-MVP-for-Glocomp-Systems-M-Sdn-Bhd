@@ -10,11 +10,28 @@ import { businessDetails,saveBusinessDetail } from './services/businessDetails.j
 import { managementReportRouter } from './managementReportRoutes.js';
 import { driverContactStore, saveDriverPhone } from './services/driverContacts.js';
 import {listUsers,createUser,changeUser,userHistory} from './services/users.js';
+import {podApiRouter} from './podRoutes.js';
+import {listAssigned,assignedDetail} from './services/driver.js';
+import {createLink,revokeLink} from './services/podLinks.js';
+import {listMedia,readMedia} from './services/podMedia.js';
+import {allocationDetail,saveAllocation,confirmAllocation,confirmSharedAllocation,regeneratePreview} from './services/allocations.js';
 
 export function apiRouter(pool, insightService) {
   const router = Router();
+  router.use('/pod',podApiRouter(pool));
   router.use(authenticate(pool));
+  router.get('/driver/deliveries',allow('DRIVER'),async(req,res)=>res.json(await listAssigned(pool,req.user)));
+  router.get('/driver/deliveries/:id',allow('DRIVER'),async(req,res)=>res.json(await assignedDetail(pool,req.user,id(req.params.id))));
+  router.post('/schedules/:id/pod-link',allow('LOGISTICS','MANAGEMENT','ADMIN'),async(req,res)=>res.status(201).json(await createLink(pool,req.user,id(req.params.id))));
+  router.delete('/schedules/:id/pod-link',allow('LOGISTICS','MANAGEMENT','ADMIN'),async(req,res)=>res.json(await revokeLink(pool,id(req.params.id))));
+  router.get('/schedules/:id/media',allow('LOGISTICS','MANAGEMENT','ADMIN'),async(req,res)=>res.json(await listMedia(pool,id(req.params.id))));
+  router.get('/pod-media/:id',allow('LOGISTICS','MANAGEMENT','ADMIN'),async(req,res)=>{const media=await readMedia(pool,id(req.params.id));res.set('Content-Disposition','inline').type(media.mime).send(media.bytes)});
   router.get('/me', (req, res) => res.json(req.user));
+  router.get('/requests/:id/allocation',allow('LOGISTICS','MANAGEMENT','ADMIN'),async(req,res)=>res.json(await allocationDetail(pool,req.user,id(req.params.id))));
+  router.put('/requests/:id/allocation',allow('LOGISTICS','MANAGEMENT','ADMIN'),async(req,res)=>res.json(await saveAllocation(pool,req.user,id(req.params.id),req.body)));
+  router.post('/requests/:id/allocation/confirm',allow('LOGISTICS','MANAGEMENT','ADMIN'),async(req,res)=>res.status(201).json(await confirmAllocation(pool,req.user,id(req.params.id),req.body)));
+  router.post('/requests/:id/trip-allocation',allow('LOGISTICS','MANAGEMENT','ADMIN'),async(req,res)=>res.status(201).json(await confirmSharedAllocation(pool,req.user,id(req.params.id),req.body)));
+  router.post('/schedules/:id/notification-preview',allow('LOGISTICS','MANAGEMENT','ADMIN'),async(req,res)=>{bodyObject(req.body,['replace_link']);check(req.body.replace_link===true,400,'Confirm replacement of the previous link');res.status(201).json(await regeneratePreview(pool,req.user,id(req.params.id)))});
   router.get('/config/users',allow('ADMIN'),async(req,res)=>res.json(await listUsers(pool,req.user,req.query.after ?? '0')));
   router.post('/config/users',allow('ADMIN'),async(req,res)=>res.status(201).json(await createUser(pool,req.user,req.body)));
   router.put('/config/users/:id',allow('ADMIN'),async(req,res)=>res.json(await changeUser(pool,req.user,id(req.params.id),'profile',req.body)));

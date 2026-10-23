@@ -152,7 +152,11 @@ export async function decide(pool, actor, requestId, stepId, body) {
 }
 
 export async function schedule(pool, actor, requestId, body) {
-  return transaction(pool, async db => {
+  return transaction(pool, db => scheduleInTransaction(db, actor, requestId, body));
+}
+
+// Booking, allocation and link can share one transaction.
+export async function scheduleInTransaction(db, actor, requestId, body) {
     await db.query('SELECT pg_advisory_xact_lock($1)', [SCHEDULING_LOCK]);
     const request = (await db.query("SELECT *,to_char(requested_date,'YYYY-MM-DD') AS requested_date FROM delivery_requests WHERE id=$1 FOR UPDATE", [requestId])).rows[0];
     check(request, 404, 'Request not found');
@@ -179,7 +183,6 @@ export async function schedule(pool, actor, requestId, body) {
     check(!await resourceConflict(db, input.vehicle, input.driver, input.start, input.end), 409, 'Vehicle or driver is reserved for a trip or schedule');
     return (await db.query(`INSERT INTO delivery_schedules(delivery_request_id,vehicle_id,driver_id,scheduled_start,scheduled_end,scheduled_by)
       VALUES ($1,$2,$3,$4,$5,$6) RETURNING *`, [requestId, input.vehicle, input.driver, input.start, input.end, actor.id])).rows[0];
-  });
 }
 
 export async function undoSchedule(pool, actor, scheduleId, body) {
@@ -191,6 +194,7 @@ export async function undoSchedule(pool, actor, scheduleId, body) {
     check(existing,404,'Schedule not found');
     check(existing.status==='PLANNED',409,'Only a planned booking can be undone; started or completed deliveries need the driver rescheduling process');
     const saved=(await db.query("UPDATE delivery_schedules SET status='CANCELLED' WHERE id=$1 RETURNING *",[scheduleId])).rows[0];
+    await db.query('UPDATE pod_links SET revoked_at=NOW() WHERE schedule_id=$1 AND used_at IS NULL AND revoked_at IS NULL',[scheduleId]);
     await db.query(`INSERT INTO configuration_audit_records(actor_id,entity_type,entity_id,before_value,after_value) VALUES ($1,'schedule',$2,$3,$4)`,
       [actor.id,String(scheduleId),JSON.stringify(existing),JSON.stringify({...saved,reason,action:'undo'})]);
     return saved;

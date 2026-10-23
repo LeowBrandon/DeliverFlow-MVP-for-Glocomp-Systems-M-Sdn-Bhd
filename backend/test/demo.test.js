@@ -16,6 +16,8 @@ test('isolated remote demo requires authorized email/key, CSRF, expiry and role-
     const migrations=new URL('../../database/migrations/',import.meta.url);
     for(const file of (await readdir(migrations)).filter(f=>/^\d{3}_.+\.sql$/.test(f)).sort()) await db.query(await readFile(new URL(file,migrations),'utf8'));
     const users={};for(const role of demoRoles) users[role]=(await db.query('INSERT INTO app_users(full_name,email,role) VALUES($1,$2,$3) RETURNING id',[role,`${role}@demo.test.invalid`,role])).rows[0].id;
+    await db.query(await readFile(new URL('../../database/seeds/001_demo_approval_workflows.sql',import.meta.url),'utf8'));
+    await db.query("INSERT INTO delivery_pricing(delivery_type,base_cost_rm,per_kg_rm,updated_by) VALUES('NORMAL',300,0,$1),('PROJECT',300,0,$1)",[users.MANAGEMENT]);
     const key=randomBytes(24).toString('hex');let clock=Date.now();
     server=createDemoApp({db,recipients:[{email:'allowed@example.test',key,users}],expiresAt:new Date(clock+3600000),distPath:new URL('../../frontend/dist/',import.meta.url).pathname.replace(/^\/([A-Za-z]:)/,'$1'),now:()=>clock}).listen(0,'127.0.0.1');
     await new Promise(resolve=>server.once('listening',resolve));const root=`http://127.0.0.1:${server.address().port}`;
@@ -34,6 +36,7 @@ test('isolated remote demo requires authorized email/key, CSRF, expiry and role-
     let previous;
     for(const role of demoRoles) {
       const selected=await request('/demo/role',{role},{Cookie:cookie,'X-Demo-CSRF':csrf});assert.equal(selected.status,200);
+      if(role==='DRIVER') assert.match((await selected.json()).redirect,/^\/pod\/[a-f0-9]{64}$/);
       const context=await (await request('/demo/context',undefined,{Cookie:cookie})).json();assert.equal(context.user.role,role);
       const me=await (await request('/api/me',undefined,{Authorization:`Bearer ${context.token}`})).json();assert.equal(me.role,role);
       const config=await request('/api/config/pricing',undefined,{Authorization:`Bearer ${context.token}`});assert.equal(config.status,['MANAGEMENT','ADMIN'].includes(role)?200:403);

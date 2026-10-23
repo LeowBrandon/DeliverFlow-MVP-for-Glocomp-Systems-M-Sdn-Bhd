@@ -3,6 +3,19 @@ import assert from 'node:assert/strict'
 import {createApi} from '../src/api.js'
 import {reportPreset, reportValue} from '../src/managementReportModel.js'
 
+test('POD previews use bearer authorization, reject unexpected media and expire revoked access',async()=>{
+  let expired=false
+  const api=createApi('private-test-token',()=>{expired=true},async(url,options)=>{
+    assert.equal(url,'/api/pod-media/1');assert.equal(options.headers.Authorization,'Bearer private-test-token')
+    return new Response(new Uint8Array([137,80,78,71]),{headers:{'Content-Type':'image/png'}})
+  })
+  assert.equal((await api.media('/pod-media/1')).type,'image/png')
+  const denied=createApi('x',()=>{expired=true},async()=>new Response(JSON.stringify({error:'Revoked'}),{status:401,headers:{'Content-Type':'application/json'}}))
+  await assert.rejects(denied.media('/pod-media/1'),/Revoked/);assert.equal(expired,true)
+  const html=createApi('x',()=>{},async()=>new Response('<html>unexpected</html>',{headers:{'Content-Type':'text/html'}}))
+  await assert.rejects(html.media('/pod-media/1'),/Unsupported/)
+})
+
 test('management reports use inclusive Malaysia presets and preserve exact monetary totals', () => {
   assert.deepEqual(reportPreset('week', '2026-01-03'), {from:'2025-12-28', to:'2026-01-03'})
   assert.deepEqual(reportPreset('month', '2028-02-29'), {from:'2028-02-01', to:'2028-02-29'})
