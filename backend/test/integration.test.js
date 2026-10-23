@@ -953,7 +953,7 @@ test('PostgreSQL + HTTP critical workflows in an isolated schema', {timeout: 120
       assert.equal(JSON.stringify((await db.query('SELECT * FROM driver_contact_details ORDER BY driver_user_id')).rows),archiveBefore);
       await assert.rejects(db.query('UPDATE driver_contact_details SET phone_number=phone_number'),/historical archive/);
     });
-    
+
     await t.test('POD media uploads validate bytes, enforce limits and do not consume the link', async () => {
       const secretOf = link => link.url.split('/pod/')[1];
       const v = (await call('MANAGEMENT', 'POST', '/config/vehicles', {plate_number: 'TEST-MEDIA', vehicle_type: 'VAN', max_load_kg: 100}, 201)).data;
@@ -1007,6 +1007,41 @@ test('PostgreSQL + HTTP critical workflows in an isolated schema', {timeout: 120
       // A closed attempt accepts no more media.
       await post('photos', jpeg, 404);
     });
+
+        await t.test('POD media is viewable only by staff, through the API, without exposing storage keys', async () => {
+      const secretOf = link => link.url.split('/pod/')[1];
+      const v = (await call('MANAGEMENT', 'POST', '/config/vehicles', {plate_number: 'TEST-VIEW', vehicle_type: 'VAN', max_load_kg: 100}, 201)).data;
+      const request = await create('SALES', {requested_date: '2027-01-07'});
+      await approve(request);
+      const scheduled = (await call('LOGISTICS', 'POST', `/requests/${request.id}/schedule`,
+        {vehicle_id: v.id, driver_id: users.DRIVER.id, scheduled_start: '2027-01-07T10:00:00+08:00', scheduled_end: '2027-01-07T12:00:00+08:00'}, 201)).data;
+      const link = (await call('LOGISTICS', 'POST', `/schedules/${scheduled.id}/pod-link`, undefined, 201)).data;
+      const jpeg = Buffer.concat([Buffer.from([0xff,0xd8,0xff,0xe0]), Buffer.alloc(512, 9)]);
+      const uploaded = await (await fetch(`${url}/pod/${secretOf(link)}/photos`, {method: 'POST', headers: {'Content-Type': 'application/octet-stream'}, body: jpeg})).json();
+
+      // The list shows metadata only. The internal storage key never leaves the server.
+      const list = (await call('LOGISTICS', 'GET', `/schedules/${scheduled.id}/media`, undefined, 200)).data;
+      assert.equal(list.length, 1);
+      assert.equal(list[0].id, uploaded.id);
+      assert.ok(!('storage_ref' in list[0]), 'storage key leaked');
+
+      // Staff receive the exact bytes with the stored type.
+      const view = async role => fetch(`${url}/pod-media/${uploaded.id}`, {headers: role ? {Authorization: `Bearer ${tokens[role]}`} : {}});
+      const ok = await view('MANAGEMENT');
+      assert.equal(ok.status, 200);
+      assert.equal(ok.headers.get('content-type'), 'image/jpeg');
+      assert.ok(Buffer.from(await ok.arrayBuffer()).equals(jpeg));
+
+      // Drivers, requesters and anonymous callers cannot view or list media.
+      for (const role of ['DRIVER', 'SALES']) {
+        assert.equal((await view(role)).status, 403);
+        await call(role, 'GET', `/schedules/${scheduled.id}/media`, undefined, 403);
+      }
+      assert.equal((await view(null)).status, 401);
+      assert.equal((await view('LOGISTICS')).status, 200);
+      await call('LOGISTICS', 'GET', '/pod-media/999999999', undefined, 404);
+    });
+
 
   } catch (error) {
     console.error('Integration failure:', error.message);

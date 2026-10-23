@@ -15,6 +15,7 @@ import { driverContactStore, saveDriverPhone } from './services/driverContacts.j
 import express from 'express';
 import { saveUpload } from './services/podUploads.js';
 import { PHOTO_LIMIT_BYTES, VIDEO_LIMIT_BYTES } from './services/podUploads.js';
+import { listMedia, readMedia } from './services/podMedia.js';
 
 export function apiRouter(pool, insightService) {
   const router = Router();
@@ -24,6 +25,11 @@ export function apiRouter(pool, insightService) {
   router.post('/pod/:secret/photos', podRaw, async (req, res) => res.status(201).json(await saveUpload(pool, req.params.secret, req.body)));
   router.post('/pod/:secret/videos', podRaw, async (req, res) => res.status(201).json(await saveUpload(pool, req.params.secret, req.body)));
   router.use(authenticate(pool));
+    router.get('/schedules/:id/media', allow('LOGISTICS', 'MANAGEMENT', 'ADMIN'), async (req, res) => res.json(await listMedia(pool, id(req.params.id))));
+  router.get('/pod-media/:id', allow('LOGISTICS', 'MANAGEMENT', 'ADMIN'), async (req, res) => {
+    const media = await readMedia(pool, id(req.params.id));
+    res.set('Content-Disposition', 'inline').type(media.mime).send(media.bytes);
+  });
   router.get('/me', (req, res) => res.json(req.user));
   router.use('/reports/management', allow('MANAGEMENT', 'ADMIN'), managementReportRouter(pool, insightService));
   router.get('/business-details',allow('SALES','PROCUREMENT','PRODUCT','LOGISTICS','MANAGEMENT','ADMIN'),async(req,res)=>res.json(await businessDetails(pool)));
