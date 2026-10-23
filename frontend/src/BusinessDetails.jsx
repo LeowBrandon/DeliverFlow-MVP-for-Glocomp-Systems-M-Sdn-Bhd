@@ -45,12 +45,14 @@ export function PackageEditor({rows,onChange}) {
     </div><button className="text-button" type="button" onClick={()=>onChange(rows.filter((_,i)=>i!==index))}>Remove package type {index+1}</button></div>)}
     <button type="button" className="secondary compact" disabled={rows.length>=50} onClick={()=>onChange([...rows,{unit:'BX',quantity:'1',gross_weight_kg:''}])}>Add package type</button>
     <input type="hidden" name="packages_json" value={JSON.stringify(rows)}/>
-    {!rows.length && <p className="hint">Packaging details are optional. Enter the total gross shipment weight below if details are not available.</p>}
+    {!rows.length && <p className="hint">Logistics must add and save at least one package type before approving.</p>}
   </fieldset>
 }
 
 export function PackageSummary({request}) {
   return <>
+    <p>Requester’s estimated shipment weight: <strong>{request.shipment_weight_kg} kg</strong></p>
+    {!request.packages?.length && <p className="hint">Packaging details are awaiting Logistics review.</p>}
     {(request.destination_region || request.delivery_locality) && <p>Destination: {[request.delivery_locality,request.destination_region,request.destination_country].filter(Boolean).join(', ')}</p>}
     {request.transport_service_snapshot && <p>Preferred transport: {request.transport_service_snapshot.category} · {request.transport_service_snapshot.provider_name} (subject to Logistics confirmation)</p>}
     {request.packages?.length>0 && <div className="table-wrap"><table><thead><tr><th>Unit</th><th>Qty</th><th>Dimensions / package (cm)</th><th>Gross / package</th><th>Net / package</th><th>Total gross</th></tr></thead><tbody>{request.packages.map((p,i)=><tr key={i}><td>{p.unit}</td><td>{p.quantity}</td><td>{p.length_cm ? `${p.length_cm} × ${p.width_cm} × ${p.height_cm}` : 'Not provided'}</td><td>{p.gross_weight_kg} kg</td><td>{p.net_weight_kg==null ? 'Not provided' : `${p.net_weight_kg} kg`}</td><td>{Math.round(p.quantity*p.gross_weight_kg*100)/100} kg</td></tr>)}</tbody></table></div>}

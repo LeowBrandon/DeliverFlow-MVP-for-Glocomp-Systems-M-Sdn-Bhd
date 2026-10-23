@@ -32,19 +32,15 @@ export function date(value) {
   return value;
 }
 export function requestInput(body) {
-  const allowed = ['customer_name', 'delivery_address', 'delivery_type', 'requested_date', 'preferred_run', 'requirements', 'shipment_size', 'shipment_weight_kg', 'priority', 'urgency', 'delivery_zone', 'requested_vehicle_type', 'customer_contact_name', 'customer_contact_phone','destination_region','destination_country','delivery_locality','transport_service_code','packages'];
+  const allowed = ['customer_name', 'delivery_address', 'delivery_type', 'requested_date', 'preferred_run', 'requirements', 'shipment_size', 'shipment_weight_kg', 'priority', 'urgency', 'delivery_zone', 'requested_vehicle_type', 'customer_contact_name', 'customer_contact_phone','destination_region','destination_country','delivery_locality','transport_service_code'];
   bodyObject(body, allowed);
-  const packages=packageInput(body.packages);
-  const total=packages.reduce((sum,p)=>sum+p.quantity*Math.round(p.gross_weight_kg*100),0)/100;
-  if(packages.length && body.shipment_weight_kg !== undefined) check(body.shipment_weight_kg===total,400,'Shipment weight must equal total package gross weight');
   const r = {
     customer_name: text(body.customer_name, 'customer_name', 200),
     delivery_address: text(body.delivery_address, 'delivery_address', 2000),
     delivery_type: body.delivery_type,
     requested_date: date(body.requested_date),
     preferred_run: body.preferred_run ?? null,
-    shipment_weight_kg: number(packages.length ? total : body.shipment_weight_kg, 'shipment_weight_kg', 0.01, 99999999.99),
-    packages,
+    shipment_weight_kg: number(body.shipment_weight_kg, 'shipment_weight_kg', 0.01, 99999999.99),
     shipment_size: body.shipment_size ?? null,
     priority: body.priority ?? 'NORMAL', urgency: body.urgency ?? 'NORMAL'
   };

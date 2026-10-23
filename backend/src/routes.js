@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { authenticate, allow } from './auth.js';
 import { bodyObject, id, text, number, driverPhone } from './validation.js';
-import { submit, detail, decide, schedule, transaction, CONFIG_LOCK, correctRequest, undoSchedule } from './services/deliveries.js';
+import { submit, detail, decide, schedule, transaction, CONFIG_LOCK, correctRequest, undoSchedule, savePackaging } from './services/deliveries.js';
 import { saveConfiguration, savePricing, audit } from './services/configuration.js';
 import { availability, createTrip, assignTrip, cancelTrip } from './services/trips.js';
 import { check } from './errors.js';
@@ -36,6 +36,7 @@ export function apiRouter(pool, insightService) {
     res.json({requests: rows, next_after: rows.length === limit ? rows.at(-1).id : null});
   });
   router.get('/requests/:id', allow('SALES', 'PROCUREMENT', 'PRODUCT', 'LOGISTICS', 'MANAGEMENT', 'ADMIN'), async (req, res) => res.json(await detail(pool, req.user, id(req.params.id))));
+  router.put('/requests/:id/packaging', allow('LOGISTICS'), async (req,res) => res.json(await savePackaging(pool,req.user,id(req.params.id),req.body)));
   router.post('/requests/:id/correct', allow('SALES','PROCUREMENT','PRODUCT','LOGISTICS','MANAGEMENT','ADMIN'), async(req,res)=>{
     const result=await correctRequest(pool,req.user,id(req.params.id),req.body);
     const {pricing_snapshot,policy_snapshot,...request}=result.request;

@@ -14,12 +14,12 @@ test('migration integrity tolerates LF/CRLF checkout conversion but rejects SQL 
 });
 
 const request = {customer_name: 'Demo', delivery_address: 'KL', delivery_type: 'NORMAL', requested_date: '2026-11-01', preferred_run: 'MORNING', shipment_weight_kg: 10};
-test('package rows derive trusted gross shipment weight and validate dimensions/units/net weight',()=>{
+test('requester estimate is independent of Logistics packaging; package rows validate dimensions/units/net weight',()=>{
   const packages=[{unit:'BX',quantity:3,gross_weight_kg:10,net_weight_kg:8,length_cm:50,width_cm:40,height_cm:30},{unit:'PL',quantity:2,gross_weight_kg:0.1}];
-  const result=requestInput({...request,shipment_weight_kg:30.2,packages});
-  assert.equal(result.shipment_weight_kg,30.2);
-  assert.equal(requestInput({...request,shipment_weight_kg:undefined,packages}).shipment_weight_kg,30.2);
-  assert.throws(()=>requestInput({...request,packages}),/total package gross weight/);
+  assert.equal(requestInput(request).shipment_weight_kg,10);
+  assert.deepEqual(packageInput(packages),packages);
+  assert.throws(()=>requestInput({...request,packages}),/server-controlled/);
+  assert.throws(()=>requestInput({...request,shipment_weight_kg:undefined}));
   for(const patch of [{unit:'OTHER'},{quantity:0},{quantity:1.5},{gross_weight_kg:-1},{net_weight_kg:11},{length_cm:1,width_cm:undefined,height_cm:undefined},{role:'ADMIN'}]) assert.throws(()=>packageInput([{...packages[0],...patch}]));
   assert.throws(()=>packageInput(null));
 });

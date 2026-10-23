@@ -47,12 +47,11 @@ export function deliveryPayload(form, type) {
     if (value) result[name] = value
   }
   result.shipment_weight_kg = Number(form.get('shipment_weight_kg'))
-  if(form.get('packages_json')) {
-    result.packages=JSON.parse(form.get('packages_json')).map(row=>Object.fromEntries(Object.entries(row).filter(([,value])=>value!=='' && value!=null).map(([key,value])=>[key,key==='unit'?value:Number(value)])))
-    if(result.packages.length) result.shipment_weight_kg=packageGrossWeight(result.packages)
-  }
   if (type === 'NORMAL') result.preferred_run = form.get('preferred_run')
   return result
+}
+export function packagingPayload(rows) {
+  return rows.map(row=>Object.fromEntries(Object.entries(row).filter(([,value])=>value!=='' && value!=null).map(([key,value])=>[key,key==='unit'?value:Number(value)])))
 }
 export function packageGrossWeight(rows) {
   return rows.reduce((total,p)=>total+Number(p.quantity)*Math.round(Number(p.gross_weight_kg)*100),0)/100

@@ -42,7 +42,15 @@ test('PostgreSQL + HTTP critical workflows in an isolated schema', {timeout: 120
       return {status: response.status, data: json};
     }
     const input = {customer_name: 'UAT', delivery_address: 'Kuala Lumpur', delivery_type: 'NORMAL', requested_date: '2026-11-01', preferred_run: 'MORNING', shipment_weight_kg: 10};
-    const create = async (role = 'SALES', patch = {}) => (await call(role, 'POST', '/requests', {...input, ...patch}, 201)).data.request;
+    // Most scenarios start after Logistics has recorded packaging. Scenarios
+    // for the new handoff below submit directly to exercise the empty state.
+    const create = async (role = 'SALES', patch = {}) => {
+      const saved=(await call(role, 'POST', '/requests', {...input, ...patch}, 201)).data;
+      if ((await db.query("SELECT 1 FROM delivery_approval_instance_steps WHERE approval_instance_id=$1 AND approver_role='LOGISTICS' AND status IN ('READY','WAITING')",[saved.approval_instance.id])).rowCount) {
+        await call('LOGISTICS','PUT',`/requests/${saved.request.id}/packaging`,{packages:[{unit:'BX',quantity:1,gross_weight_kg:10}],expected_packages:[],approval_instance_id:saved.approval_instance.id},200);
+      }
+      return saved.request;
+    };
     const get = async (request, role = 'LOGISTICS') => (await call(role, 'GET', `/requests/${request.id}`, undefined, 200)).data;
     const approve = async request => {
       for (let i = 0; i < 10; i++) {
@@ -99,6 +107,50 @@ test('PostgreSQL + HTTP critical workflows in an isolated schema', {timeout: 120
       await call('SALES', 'POST', '/requests', input, 422);
       assert.equal((await db.query('SELECT count(*) FROM delivery_requests')).rows[0].count, '0');
       for (const type of ['NORMAL', 'PROJECT']) await call('MANAGEMENT', 'PUT', `/config/pricing/${type}`, {base_cost_rm: 300, per_kg_rm: 0}, 200);
+    });
+    await t.test('Logistics owns packaging; estimate, approvals, concurrency and audit remain separate', async () => {
+      const packages=[{unit:'BX',quantity:2,gross_weight_kg:20,net_weight_kg:18,length_cm:50,width_cm:40,height_cm:30}];
+      for (const role of ['SALES','PROCUREMENT','PRODUCT']) {
+        await call(role,'POST','/requests',{...input,packages},400);
+      }
+      const saved=(await call('SALES','POST','/requests',input,201)).data;
+      const request=saved.request, path=`/requests/${request.id}/packaging`;
+      const original=await get(request);
+      assert.deepEqual(original.request.packages,[]);
+      await call('LOGISTICS','POST',`/requests/${request.id}/approvals/${original.steps[0].id}`,{decision:'APPROVED'},422);
+      const body={packages,expected_packages:[],approval_instance_id:original.approval_instance.id};
+      await call(null,'PUT',path,body,401);
+      for (const role of ['SALES','PROCUREMENT','PRODUCT','MANAGEMENT','ADMIN','DRIVER']) await call(role,'PUT',path,body,403);
+      for (const patch of [{packages:null},{packages:[{...packages[0],quantity:0}]},{packages:[{...packages[0],net_weight_kg:21}]},{packages:[{...packages[0],height_cm:null}]},{shipment_weight_kg:40},{role:'LOGISTICS'}]) await call('LOGISTICS','PUT',path,{...body,...patch},400);
+      await call('LOGISTICS','PUT',path,{...body,approval_instance_id:'999999'},409);
+      const results=await Promise.all([packages,[{...packages[0],quantity:3}]].map(rows=>call('LOGISTICS','PUT',path,{...body,packages:rows})));
+      assert.deepEqual(results.map(r=>r.status).sort(),[200,409]);
+      let view=await get(request,'SALES');
+      assert.equal(view.request.shipment_weight_kg,'10.00');
+      assert.equal(view.request.estimated_cost_rm,original.request.estimated_cost_rm);
+      assert.deepEqual(view.approval_instance,original.approval_instance);
+      assert.deepEqual(view.steps,original.steps);
+      assert.equal(view.changes.filter(c=>c.entity_type==='request_packaging').length,1);
+      assert.equal(view.changes[0].actor_id,users.LOGISTICS.id);
+      assert.deepEqual(view.changes[0].before_value.packages,[]);
+      assert.deepEqual(view.changes[0].after_value.packages,view.request.packages);
+      await call('LOGISTICS','PUT',path,body,409);
+      await call('LOGISTICS','PUT',path,{...body,expected_packages:view.request.packages,packages:[]},200);
+      await call('LOGISTICS','POST',`/requests/${request.id}/approvals/${original.steps[0].id}`,{decision:'APPROVED'},422);
+      await call('LOGISTICS','PUT',path,body,200);
+      await approve(request);
+      await call('LOGISTICS','PUT',path,{...body,expected_packages:packages},409);
+      view=await get(request);
+      await call('SALES','POST',`/requests/${request.id}/correct`,{request:{...input,shipment_weight_kg:15,packages:[]},reason:'Cannot erase packaging',approval_instance_id:view.approval_instance.id},400);
+      await call('SALES','POST',`/requests/${request.id}/correct`,{request:{...input,shipment_weight_kg:15},reason:'Revise estimate',approval_instance_id:view.approval_instance.id},200);
+      const corrected=await get(request);
+      assert.equal(corrected.request.shipment_weight_kg,'15.00');
+      assert.deepEqual(corrected.request.packages,packages);
+      await call('LOGISTICS','PUT',path,{...body,expected_packages:packages},409);
+      // A rejection remains possible without inventing packaging information.
+      const rejected=(await call('PRODUCT','POST','/requests',input,201)).data;
+      const rejectView=await get(rejected.request);
+      await call('LOGISTICS','POST',`/requests/${rejected.request.id}/approvals/${rejectView.steps[0].id}`,{decision:'REJECTED',remarks:'Insufficient details'},200);
     });
     await t.test('all requester teams; server cost; ownership; forged fields rejected', async () => {
       for (const role of ['SALES', 'PROCUREMENT', 'PRODUCT']) {
@@ -420,7 +472,7 @@ test('PostgreSQL + HTTP critical workflows in an isolated schema', {timeout: 120
       assert.equal(view.request.delivery_zone,'North');assert.equal(view.history.length,original.history.length);
       assert.equal(view.previous_approvals[0].request_snapshot.delivery_zone,'Local');
       assert.equal(view.previous_approvals[0].status,'APPROVED');
-      assert.equal(view.changes[0].after_value.reason,correction.reason);
+      assert.equal(view.changes.find(c=>c.entity_type==='request_correction').after_value.reason,correction.reason);
       assert.deepEqual((await db.query('SELECT * FROM delivery_approval_instance_steps WHERE approval_instance_id=$1 ORDER BY step_order,id',[original.approval_instance.id])).rows,original.steps);
       await call('LOGISTICS','POST',`/requests/${request.id}/approvals/${original.steps[0].id}`,{decision:'APPROVED'},404);
       await call('SALES','POST',`/requests/${request.id}/correct`,correction,409);
@@ -590,17 +642,20 @@ test('PostgreSQL + HTTP critical workflows in an isolated schema', {timeout: 120
       await call('SALES','POST','/requests',{...input,destination_region:'Invented'},422);
       await call('SALES','POST','/requests',{...input,destination_region:'International'},422);
       const packages=[{unit:'BX',quantity:3,gross_weight_kg:10,net_weight_kg:9,length_cm:50,width_cm:40,height_cm:30},{unit:'CTN',quantity:2,gross_weight_kg:0.1}];
-      const request=await create('SALES',{destination_region:'International',destination_country:'Singapore',delivery_locality:'Test district',transport_service_code:'INTL_FEDEX',shipment_weight_kg:30.2,packages});
+      const request=await create('SALES',{destination_region:'International',destination_country:'Singapore',delivery_locality:'Test district',transport_service_code:'INTL_FEDEX',shipment_weight_kg:30.2});
+      const beforePackaging=await get(request);
+      await call('LOGISTICS','PUT',`/requests/${request.id}/packaging`,{packages,expected_packages:beforePackaging.request.packages,approval_instance_id:beforePackaging.approval_instance.id},200);
       const detail=await get(request);assert.equal(detail.request.shipment_weight_kg,'30.20');
       assert.deepEqual(detail.request.packages,packages);assert.equal(detail.request.transport_service_snapshot.provider_name,'FedEX');
-      assert.deepEqual(detail.approval_instance.request_snapshot.packages,packages);
+      assert.deepEqual(detail.approval_instance.request_snapshot.packages,[]);
       await db.query("UPDATE transport_services SET provider_name='Test rename',is_active=FALSE WHERE code='INTL_FEDEX'");
       assert.equal((await get(request)).request.transport_service_snapshot.provider_name,'FedEX');
       await call('SALES','POST','/requests',{...input,transport_service_code:'INTL_FEDEX'},422);
       await call('SALES','POST','/requests',{...input,transport_service_code:'FAKE'},422);
       await call('SALES','POST','/requests',{...input,packages},400);
-      const result=await call('SALES','POST',`/requests/${request.id}/correct`,{approval_instance_id:detail.approval_instance.id,reason:'Use own transport instead',request:{...input,destination_region:'Selangor',transport_service_code:'OWN',packages,shipment_weight_kg:30.2}},200);
+      const result=await call('SALES','POST',`/requests/${request.id}/correct`,{approval_instance_id:detail.approval_instance.id,reason:'Use own transport instead',request:{...input,destination_region:'Selangor',transport_service_code:'OWN',shipment_weight_kg:30.2}},200);
       assert.equal(result.data.request.delivery_zone,'Local');
+      assert.deepEqual(result.data.request.packages,packages);
       assert.equal((await get(request)).previous_approvals[0].request_snapshot.transport_service_snapshot.provider_name,'FedEX');
     });
 
@@ -692,7 +747,11 @@ test('PostgreSQL + HTTP critical workflows in an isolated schema', {timeout: 120
       assert.equal(statusAudit.before_value.phone_number,'+60187654321');
       assert.equal(statusAudit.after_value.phone_number,'+60187654321');
       assert.equal(JSON.stringify((await db.query('SELECT * FROM driver_contact_details ORDER BY driver_user_id')).rows),archiveBefore);
-      await assert.rejects(db.query('UPDATE driver_contact_details SET phone_number=phone_number'),/historical archive/);
+      // Fresh databases have an empty archive because all writes use the live
+      // table. INSERT exercises its row trigger even when UPDATE matches no rows.
+      await assert.rejects(db.query(`INSERT INTO driver_contact_details(driver_user_id,phone_number,updated_by)
+        VALUES($1,$2,$3)`,[driver.id,'+60000000000',users.MANAGEMENT.id]),/historical archive/);
+      assert.equal(JSON.stringify((await db.query('SELECT * FROM driver_contact_details ORDER BY driver_user_id')).rows),archiveBefore);
     });
 
   } catch (error) {
