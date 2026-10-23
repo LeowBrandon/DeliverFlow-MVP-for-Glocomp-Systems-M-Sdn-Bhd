@@ -681,7 +681,7 @@ test('PostgreSQL + HTTP critical workflows in an isolated schema', {timeout: 120
       const secret = secretOf(link);
 
       // The driver sees the delivery without any bearer token.
-      const view = (await call(null, 'GET', `/pod/${secret}`, undefined, 200)).data;
+           const view = (await call(null, 'GET', `/api/pod/${secret}`, undefined, 200)).data;
       assert.equal(view.delivery.schedule_id, scheduled.id);
       assert.equal(view.delivery.customer_name, 'UAT');
       assert.ok(!('estimated_cost_rm' in view.delivery), 'cost leaked to driver');
@@ -702,8 +702,7 @@ test('PostgreSQL + HTTP critical workflows in an isolated schema', {timeout: 120
 
       // The same link cannot be used twice, and the closed attempt cannot be reopened.
       await call(null, 'POST', `/pod/${secret}/submit`, {outcome: 'COMPLETED'}, 404);
-      await call(null, 'GET', `/pod/${secret}`, undefined, 404);
-
+            await call(null, 'GET', `/api/pod/${secret}`, undefined, 404);
       // A second driver's link must not reach this delivery.
       const other = (await call('LOGISTICS', 'POST', `/schedules/${scheduled.id}/pod-link`, undefined, 409));
       assert.equal(other.status, 409);
@@ -833,7 +832,7 @@ test('PostgreSQL + HTTP critical workflows in an isolated schema', {timeout: 120
       } finally {await blocker.query('ROLLBACK');blocker.release();}
       const next=await link(retry);
       await call('LOGISTICS','POST',`/schedules/${retry.id}/undo`,{reason:'Mistaken assignment'},200);
-      await call(null,'GET',`/pod/${next}`,undefined,404);
+            await call(null,'GET',`/api/pod/${next}`,undefined,404);
       await call(null,'POST',`/pod/${next}/submit`,{outcome:'COMPLETED'},404);
     });
       
