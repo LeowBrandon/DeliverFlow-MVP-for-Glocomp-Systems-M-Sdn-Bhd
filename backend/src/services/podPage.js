@@ -9,6 +9,10 @@ const shell = (nonce, body, title) => `<!doctype html>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#007c93">
 <title>${escape(title)} — DeliverFlow</title>
+<link rel="manifest" href="/api/pod-manifest.webmanifest">
+<link rel="apple-touch-icon" href="/api/pod-icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <style nonce="${nonce}">
   *{box-sizing:border-box}
   body{font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#f6f6f6;color:#404040;margin:0;padding:16px}
@@ -128,5 +132,9 @@ export async function renderPodPage(pool, secret) {
         if(!id) return notify('Choose a reason for the failed attempt.',false);
         send({outcome:'CANCELLED',failure_reason_id:Number(id),notes:document.getElementById('remarks').value||null,...gps()},e.currentTarget);
       };
+            if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.register('/api/pod-sw.js', {scope: '/api/pod'}).catch(() => {});
+      }
+
     </script>`, `Delivery ${d.schedule_id}`)};
 }
