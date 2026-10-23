@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { check } from '../errors.js';
 import { resolveLink } from './podLinks.js';
-import { buildKey, putObject } from './podStorage.js';
+import { buildKey, putObject, removeObject } from './podStorage.js';
 
 export const PHOTO_LIMIT_BYTES = 10 * 1024 * 1024;
 export const VIDEO_LIMIT_BYTES = 50 * 1024 * 1024;
@@ -40,4 +40,19 @@ export async function saveUpload(pool, secret, bytes) {
   // used_at is deliberately untouched: the link is spent only on final submission.
   return (await pool.query(`INSERT INTO pod_photos(schedule_id,media_kind,storage_ref,mime_type,byte_size)
     VALUES ($1,$2,$3,$4,$5) RETURNING id,media_kind,mime_type,byte_size`, [link.schedule_id, media.kind, storageRef, media.mime, bytes.length])).rows[0];
+}
+// Only a pending upload can be removed. Once bound to a submission, the
+// record is audit evidence and must stay.
+export async function deleteUpload(pool, secret, mediaId) {
+  const link = await resolveLink(pool, secret);
+  check(link, 404, 'Link is invalid, expired or already used');
+  const row = (await pool.query(
+    'SELECT id, storage_ref, pod_submission_id, schedule_id FROM pod_photos WHERE id=$1', [mediaId])).rows[0];
+  check(row, 404, 'Upload not found');
+  // A driver may only remove media from their own schedule.
+  check(String(row.schedule_id) === String(link.schedule_id), 404, 'Upload not found');
+  check(row.pod_submission_id === null, 409, 'This upload is already part of a submitted delivery');
+  await pool.query('DELETE FROM pod_photos WHERE id=$1', [mediaId]);
+  await removeObject(row.storage_ref).catch(() => {}); // file cleanup is best-effort
+  return {deleted: true, id: Number(mediaId)};
 }
