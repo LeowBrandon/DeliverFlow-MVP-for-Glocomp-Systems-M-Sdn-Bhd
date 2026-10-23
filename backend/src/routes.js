@@ -16,10 +16,16 @@ import express from 'express';
 import { saveUpload } from './services/podUploads.js';
 import { PHOTO_LIMIT_BYTES, VIDEO_LIMIT_BYTES } from './services/podUploads.js';
 import { listMedia, readMedia } from './services/podMedia.js';
+import { renderPodPage } from './services/podPage.js';
 
 export function apiRouter(pool, insightService) {
   const router = Router();
-  router.get('/pod/:secret', async (req, res) => res.json(await podView(pool, req.params.secret)));
+    router.get('/api/pod/:secret', async (req, res) => res.json(await podView(pool, req.params.secret)));
+  router.get('/pod/:secret', async (req, res) => {
+    const page = await renderPodPage(pool, req.params.secret);
+    res.status(page.status).type('html').send(page.html);
+  });
+
   router.post('/pod/:secret/submit', async (req, res) => res.json(await submitPod(pool, req.params.secret, req.body)));
   const podRaw = express.raw({type: () => true, limit: `${Math.ceil(VIDEO_LIMIT_BYTES / 1024 / 1024)}mb`});
   router.post('/pod/:secret/photos', podRaw, async (req, res) => res.status(201).json(await saveUpload(pool, req.params.secret, req.body)));
