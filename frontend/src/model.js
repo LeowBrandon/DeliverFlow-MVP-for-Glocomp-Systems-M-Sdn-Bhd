@@ -3,6 +3,11 @@ export const isRequester = role => ['SALES', 'PROCUREMENT', 'PRODUCT'].includes(
 export const isOperational = role => ['LOGISTICS', 'MANAGEMENT', 'ADMIN'].includes(role)
 export const canManageResources = role => ['LOGISTICS', 'MANAGEMENT', 'ADMIN'].includes(role)
 export const isManager = role => ['MANAGEMENT', 'ADMIN'].includes(role)
+export const userAccessSnapshot = user => Object.fromEntries(['full_name','email','role','is_active','phone_number'].map(key=>[key,user[key] ?? null]))
+export function filterUsers(users,{search='',role='',status=''}) {
+  const term=search.trim().toLowerCase()
+  return users.filter(user=>(!term || [user.full_name,user.email,user.phone_number].some(value=>String(value ?? '').toLowerCase().includes(term))) && (!role || user.role===role) && (!status || user.is_active===(status==='ACTIVE')))
+}
 export const availabilityNames = {AVAILABLE:'Available',LIMITED:'Limited',FULL:'Full',UNAVAILABLE:'Unavailable',NOT_PLANNED:'Not planned yet'}
 export function availabilityStatus(status) {
   return Object.hasOwn(availabilityNames,status) ? status : 'UNAVAILABLE'

@@ -10,7 +10,20 @@ test('management reports use inclusive Malaysia presets and preserve exact monet
   assert.equal(reportValue({value:null, unit:'%'}), 'Not available')
   assert.equal(reportValue({value:37.5, unit:'%'}), '37.5%')
 })
-import {buildConditions, conditionDraft, deliveryPayload, packagingPayload, filterRequests, isManager, isOperational, isRequester, canManageResources, malaysiaDate, timestamp, shiftDate, weekStart, availabilityStatus, availabilityBookingCount} from '../src/model.js'
+import {buildConditions, conditionDraft, deliveryPayload, packagingPayload, filterRequests, filterUsers, userAccessSnapshot, isManager, isOperational, isRequester, canManageResources, malaysiaDate, timestamp, shiftDate, weekStart, availabilityStatus, availabilityBookingCount} from '../src/model.js'
+
+test('Admin directory search, role and status filters intersect and retain inactive history',()=>{
+  const users=[{id:'1',full_name:'Alice',email:'alice@example.test',role:'SALES',is_active:true,phone_number:'+60123456789'},
+    {id:'2',full_name:'Alice Driver',email:'driver@example.test',role:'DRIVER',is_active:false,phone_number:null},
+    {id:'3',full_name:'Bob',email:'bob@example.test',role:'SALES',is_active:false,phone_number:'+6581234567'}];
+  assert.deepEqual(filterUsers(users,{search:' ALICE ',role:'DRIVER',status:'INACTIVE'}).map(u=>u.id),['2']);
+  assert.deepEqual(filterUsers(users,{search:'8123',role:'SALES',status:'INACTIVE'}).map(u=>u.id),['3']);
+  assert.deepEqual(filterUsers(users,{search:'alice',role:'DRIVER',status:'ACTIVE'}),[]);
+  assert.equal(filterUsers(users,{}).length,3);
+  const snapshot=userAccessSnapshot({...users[0],token:'must not send',created_at:'2026-01-01'});
+  assert.equal(snapshot.phone_number,users[0].phone_number);
+  assert.equal(Object.hasOwn(snapshot,'token'),false);assert.equal(Object.hasOwn(snapshot,'created_at'),false);
+});
 
 test('Sales status summary distinguishes unknown capacity from Full and counts bookings rather than empty trips',()=>{
   assert.equal(availabilityStatus('RESERVED'),'UNAVAILABLE')

@@ -9,11 +9,18 @@ import { editResource, resourceList, resourceStatus } from './services/resources
 import { businessDetails,saveBusinessDetail } from './services/businessDetails.js';
 import { managementReportRouter } from './managementReportRoutes.js';
 import { driverContactStore, saveDriverPhone } from './services/driverContacts.js';
+import {listUsers,createUser,changeUser,userHistory} from './services/users.js';
 
 export function apiRouter(pool, insightService) {
   const router = Router();
   router.use(authenticate(pool));
   router.get('/me', (req, res) => res.json(req.user));
+  router.get('/config/users',allow('ADMIN'),async(req,res)=>res.json(await listUsers(pool,req.user,req.query.after ?? '0')));
+  router.post('/config/users',allow('ADMIN'),async(req,res)=>res.status(201).json(await createUser(pool,req.user,req.body)));
+  router.put('/config/users/:id',allow('ADMIN'),async(req,res)=>res.json(await changeUser(pool,req.user,id(req.params.id),'profile',req.body)));
+  router.patch('/config/users/:id/role',allow('ADMIN'),async(req,res)=>res.json(await changeUser(pool,req.user,id(req.params.id),'role',req.body)));
+  router.patch('/config/users/:id/status',allow('ADMIN'),async(req,res)=>res.json(await changeUser(pool,req.user,id(req.params.id),'status',req.body)));
+  router.get('/config/users/:id/history',allow('ADMIN'),async(req,res)=>res.json(await userHistory(pool,req.user,id(req.params.id))));
   router.use('/reports/management', allow('MANAGEMENT', 'ADMIN'), managementReportRouter(pool, insightService));
   router.get('/business-details',allow('SALES','PROCUREMENT','PRODUCT','LOGISTICS','MANAGEMENT','ADMIN'),async(req,res)=>res.json(await businessDetails(pool)));
   router.get('/availability', allow('SALES', 'PROCUREMENT', 'PRODUCT', 'LOGISTICS', 'MANAGEMENT', 'ADMIN'), async (req, res) =>

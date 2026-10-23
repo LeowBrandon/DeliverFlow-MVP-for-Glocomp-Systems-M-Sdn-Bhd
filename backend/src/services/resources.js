@@ -25,7 +25,7 @@ async function lockResources(db) {
   await db.query('SELECT pg_advisory_xact_lock($1)',[SCHEDULING_LOCK]);
 }
 
-async function booking(db,kind,resourceId) {
+export async function resourceBooking(db,kind,resourceId) {
   const column=kind==='driver'?'driver_id':'vehicle_id';
   const schedule=(await db.query(`SELECT id,delivery_request_id FROM delivery_schedules
     WHERE ${column}=$1 AND (status='IN_PROGRESS' OR (status='PLANNED' AND scheduled_end>NOW())) ORDER BY id LIMIT 1`,[resourceId])).rows[0];
@@ -79,7 +79,7 @@ export async function resourceStatus(pool,actor,kind,resourceId,body) {
     const before=await current(db,kind,resourceId);
     check(before.is_active!==body.is_active,409,'Resource already has this status. Refresh the list');
     if(!body.is_active) {
-      const reserved=await booking(db,kind,resourceId);
+      const reserved=await resourceBooking(db,kind,resourceId);
       check(!reserved,409,`Cannot deactivate: assigned to ${reserved}. Undo/reassign its planned bookings or cancel its empty trip first`);
     }
     const table=kind==='driver'?'app_users':'vehicles';

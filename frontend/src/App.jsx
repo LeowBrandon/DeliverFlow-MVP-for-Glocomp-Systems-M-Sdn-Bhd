@@ -8,6 +8,7 @@ import { Feedback, Icon, Field } from './components'
 import { isManager, isOperational, isRequester, roleNames } from './model'
 import BackendConnection from './BackendConnection'
 import ManagementReports from './ManagementReports'
+import AdminUsers from './AdminUsers'
 
 function SignIn({onSignIn, message}) {
   const [token, setToken] = useState(''), [error, setError] = useState(''), [busy, setBusy] = useState(false)
@@ -39,12 +40,14 @@ function Workspace({session, onSignOut}) {
   if (operational) groups.push({label: 'OPERATIONS', items: [['approvals', 'check', 'Approval queue'], ['planning', 'calendar', 'Planning'], ['resources', 'truck', 'Resources']]})
   if (manager) groups.push({label: 'MANAGEMENT', items: [['workflows', 'settings', 'Rules & workflow'], ['policies', 'check', 'Business policies'], ['pricing', 'list', 'Delivery pricing'], ['business','settings','Business details'], ['audit', 'clock', 'Configuration audit']]})
   if (manager) groups.find(group => group.label === 'MANAGEMENT').items.unshift(['reports', 'list', 'Management reports'])
+  if (user.role==='ADMIN') groups.splice(1,0,{label:'ADMINISTRATION',items:[['users','list','Users & access']]})
   const allowed = new Set(groups.flatMap(g => g.items.map(([name]) => name)))
   let page
   if (user.role === 'DRIVER') page = <div className="panel form-panel"><h1>Driver workspace</h1><p>Your driver account is verified. Driver delivery links, POD and rescheduling are being integrated by the driver team.</p></div>
   else if (screen.name === 'detail') page = <RequestDetail api={api} user={user} requestId={screen.id} flash={screen.flash} onBack={() => navigate(screen.from ?? 'records')}/>
   else if (!allowed.has(screen.name)) page = <div role="alert">This page is not available for your role.</div>
   else switch (screen.name) {
+    case 'users': page=<AdminUsers api={api} user={user} onAccessChanged={onSignOut}/>; break
     case 'reports': page = <ManagementReports api={api}/>; break
     case 'business': page=<BusinessConfiguration api={api}/>; break
     case 'availability': page = <DeliveryAvailability api={api} user={user} onRequest={initial => setScreen({name: 'normal', initial})}/>; break
@@ -60,7 +63,7 @@ function Workspace({session, onSignOut}) {
   }
   return <div className="app-shell">{session.demo && <a className="demo-switch" href="/demo">Demo workspace · Test data only · Switch role</a>}<a className="skip-link" href="#main-content">Skip to content</a>{menuOpen && <button className="menu-backdrop" aria-label="Close navigation" onClick={() => setMenuOpen(false)}/>}
     <aside className={`sidebar ${menuOpen ? 'open' : ''}`}><button className="brand" onClick={() => navigate('dashboard')}><img className="brand-logo" src="/glocomp-logo.png" alt="Glocomp"/><span className="brand-product">DeliverFlow</span></button><nav aria-label="Main navigation">{(user.role === 'DRIVER' ? [] : groups).map(group => <div className="nav-group" key={group.label}><p>{group.label}</p>{group.items.map(([name, icon, text]) => <button key={name} className={screen.name === name ? 'active' : ''} aria-current={screen.name === name ? 'page' : undefined} onClick={() => navigate(name)}><Icon name={icon}/>{text}</button>)}</div>)}</nav><div className="sidebar-footer"><span className="live-dot"/>Local workspace<small>Connected to your backend</small></div></aside>
-    <div className="workspace"><header className="topbar"><div className="topbar-title"><button className="icon-button mobile-menu" aria-label="Open navigation" onClick={() => setMenuOpen(true)}>☰</button><strong>{titles[screen.name]}</strong></div><div className="account"><span className="account-role">{roleNames[user.role] ?? user.role}</span><span className="avatar">{user.full_name.slice(0, 1)}</span><div className="account-name"><strong>{user.full_name}</strong><small>{user.email}</small></div><button className="icon-button" aria-label="Sign out" title="Sign out" onClick={() => onSignOut('Signed out successfully.')}><Icon name="logout"/></button></div></header><main id="main-content" className="content" key={`${screen.name}:${screen.id ?? ''}`}>{page}</main><footer className="workspace-footer"><span>DeliverFlow · Glocomp Systems</span><span>Times shown in Malaysia time (UTC+08:00)</span></footer></div>
+    <div className="workspace"><header className="topbar"><div className="topbar-title"><button className="icon-button mobile-menu" aria-label="Open navigation" onClick={() => setMenuOpen(true)}>☰</button><strong>{screen.name==='users'?'Users & access':titles[screen.name]}</strong></div><div className="account"><span className="account-role">{roleNames[user.role] ?? user.role}</span><span className="avatar">{user.full_name.slice(0, 1)}</span><div className="account-name"><strong>{user.full_name}</strong><small>{user.email}</small></div><button className="icon-button" aria-label="Sign out" title="Sign out" onClick={() => onSignOut('Signed out successfully.')}><Icon name="logout"/></button></div></header><main id="main-content" className="content" key={`${screen.name}:${screen.id ?? ''}`}>{page}</main><footer className="workspace-footer"><span>DeliverFlow · Glocomp Systems</span><span>Times shown in Malaysia time (UTC+08:00)</span></footer></div>
   </div>
 }
 
