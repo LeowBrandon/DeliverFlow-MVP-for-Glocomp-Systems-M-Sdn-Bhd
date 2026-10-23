@@ -13,11 +13,10 @@ import { businessDetails,saveBusinessDetail } from './services/businessDetails.j
 import { managementReportRouter } from './managementReportRoutes.js';
 import { driverContactStore, saveDriverPhone } from './services/driverContacts.js';
 import express from 'express';
-import { saveUpload } from './services/podUploads.js';
-import { PHOTO_LIMIT_BYTES, VIDEO_LIMIT_BYTES } from './services/podUploads.js';
 import { listMedia, readMedia } from './services/podMedia.js';
 import { renderPodPage } from './services/podPage.js';
 import { readFile } from 'node:fs/promises';
+import { saveUpload, deleteUpload, PHOTO_LIMIT_BYTES, VIDEO_LIMIT_BYTES } from './services/podUploads.js';
 
 export function apiRouter(pool, insightService) {
   const router = Router();
@@ -37,6 +36,7 @@ export function apiRouter(pool, insightService) {
   router.get('/pod-sw.js', async (req, res) => {
     res.type('application/javascript').set('Service-Worker-Allowed', '/api/pod').send(await readFile('public/pod-sw.js', 'utf8'));
   });
+  router.delete('/pod/:secret/photos/:id', async (req, res) => res.json(await deleteUpload(pool, req.params.secret, id(req.params.id))));
   router.use(authenticate(pool));
     router.get('/schedules/:id/media', allow('LOGISTICS', 'MANAGEMENT', 'ADMIN'), async (req, res) => res.json(await listMedia(pool, id(req.params.id))));
   router.get('/pod-media/:id', allow('LOGISTICS', 'MANAGEMENT', 'ADMIN'), async (req, res) => {

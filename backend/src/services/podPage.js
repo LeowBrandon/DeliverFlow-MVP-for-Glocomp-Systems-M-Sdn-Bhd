@@ -31,7 +31,8 @@ const shell = (nonce, body, title) => `<!doctype html>
   .msg{border-radius:8px;padding:12px;margin:16px 0;font-size:14px;display:none}
   .ok{background:#e6f4ea;color:#1c6b32} .err{background:#fdeaea;color:#a3111f}
   ul.media{list-style:none;padding:0;margin:8px 0 0}
-  ul.media li{font-size:14px;color:#404040;padding:8px 0;border-bottom:1px solid #eee}
+    ul.media li{font-size:14px;color:#404040;padding:8px 0;border-bottom:1px solid #eee;display:flex;justify-content:space-between;align-items:center;gap:12px}
+  button.rm{width:auto;margin:0;padding:6px 12px;font-size:13px;background:#fff;color:#c8102e;border:1px solid #e0b4bb}
   .done{text-align:center;padding:24px 0} .tick{font-size:44px;line-height:1}
 </style></head>
 <body><main>${body}</main></body></html>`;
@@ -70,14 +71,17 @@ export async function renderPodPage(pool, secret) {
       ${d.requirements ? `<dt>Instructions</dt><dd>${escape(d.requirements)}</dd>` : ''}
     </dl>
     <h2>Evidence</h2>
-    <label>Attach photo or video
-      <input id="file" type="file" accept="image/jpeg,image/png,video/mp4" multiple>
-    </label>
-    <label>Or take a photo now
+        <label>Take a photo
       <input id="camera" type="file" accept="image/*" capture="environment">
     </label>
+    <label>Record a video
+      <input id="videos" type="file" accept="video/*" capture="environment">
+    </label>
+    <label>Attach a file
+      <input id="file" type="file" accept="image/jpeg,image/png,video/mp4" multiple>
+    </label>
     <ul class="media" id="media"></ul>
-    <p class="note">Up to 5 photos (10 MB each) and 2 videos (50 MB each).</p>
+    <p class="note">Up to 5 photos (10 MB each) and 2 videos (50 MB each). Remove any file before you submit.</p>
     <h2>Confirm</h2>
     <label>Received by
       <input id="recipient" type="text" maxlength="150" placeholder="Name of person who received it">
@@ -103,19 +107,45 @@ export async function renderPodPage(pool, secret) {
       if(navigator.geolocation){navigator.geolocation.getCurrentPosition(
         p=>{position=p.coords;document.getElementById('geo').textContent='Location captured (accuracy '+Math.round(p.coords.accuracy)+' m).'},
         ()=>{document.getElementById('geo').textContent='Location not available — you can still submit.';},{timeout:8000});}
+           const items=[];
+      const files=document.getElementById('media');
+      function render(){
+        files.innerHTML='';
+        for(const it of items){
+          const li=document.createElement('li');
+          const label=document.createElement('span');
+          label.textContent=it.name+' - '+(it.size/1024/1024).toFixed(1)+' MB';
+          const rm=document.createElement('button');
+          rm.type='button'; rm.textContent='Remove'; rm.className='rm';
+          rm.onclick=async()=>{
+            rm.disabled=true;
+            try{
+              const r=await fetch(PATH+'/photos/'+it.id,{method:'DELETE'});
+              const d=await r.json();
+              if(!r.ok) throw Error(d.error||'Could not remove the file');
+              items.splice(items.indexOf(it),1); render(); notify('File removed. You can attach another.',true);
+            }catch(e){ notify(e.message,false); rm.disabled=false; }
+          };
+          li.appendChild(label); li.appendChild(rm); files.appendChild(li);
+        }
+      }
       async function upload(input){
         for(const f of input.files){
           try{
-            const r=await fetch(PATH+(f.type.startsWith('video')?'/videos':'/photos'),{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:f});
+            // Always /photos: the server classifies by file contents, not the browser's type.
+            const r=await fetch(PATH+'/photos',{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:f});
             const data=await r.json();
             if(!r.ok) throw Error(data.error||'Upload failed');
-            say(f.name,data.byte_size);
-          }catch(e){notify(e.message,false);}
+            items.push({id:data.id,name:f.name,size:data.byte_size}); render();
+            notify('Uploaded. Remove it if it is the wrong file.',true);
+          }catch(e){ notify(e.message,false); }
         }
         input.value='';
       }
       document.getElementById('file').onchange=e=>upload(e.target);
       document.getElementById('camera').onchange=e=>upload(e.target);
+      document.getElementById('videos').onchange=e=>upload(e.target);
+
       const send=async(payload,button)=>{
         button.disabled=true;notify('Sending…',true);
         try{
