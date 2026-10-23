@@ -47,7 +47,7 @@ export function timestamp(value) {
 }
 export function deliveryPayload(form, type) {
   const result = {delivery_type: type}
-  for (const name of ['customer_name', 'delivery_address', 'requested_date', 'requirements', 'shipment_size', 'priority', 'urgency', 'delivery_zone', 'requested_vehicle_type', 'customer_contact_name', 'customer_contact_phone','destination_region','destination_country','delivery_locality','transport_service_code']) {
+  for (const name of ['so_number','po_number','customer_name', 'delivery_address', 'requested_date', 'requirements', 'shipment_size', 'delivery_zone', 'requested_vehicle_type', 'customer_contact_name', 'customer_contact_phone','destination_region','destination_country','delivery_locality','transport_service_code']) {
     const value = String(form.get(name) ?? '').trim()
     if (value) result[name] = value
   }
@@ -95,5 +95,5 @@ export function buildConditions(draft) {
 }
 export function filterRequests(rows, {search = '', status = '', type = '', date = ''}) {
   const term = search.trim().toLowerCase()
-  return rows.filter(r => (!term || `${r.id} ${r.customer_name}`.toLowerCase().includes(term)) && (!status || r.status === status) && (!type || r.delivery_type === type) && (!date || r.requested_date === date))
+  return rows.filter(r => (!term || `${r.id} DF-${String(r.id).padStart(4,'0')} ${r.customer_name} ${r.so_number ?? ''} ${r.po_number ?? ''}`.toLowerCase().includes(term)) && (!status || r.status === status) && (!type || r.delivery_type === type) && (!date || r.requested_date === date))
 }

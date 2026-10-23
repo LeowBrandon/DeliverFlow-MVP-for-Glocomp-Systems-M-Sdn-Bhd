@@ -3,6 +3,24 @@ import assert from 'node:assert/strict'
 import {createApi} from '../src/api.js'
 import {reportPreset, reportValue} from '../src/managementReportModel.js'
 
+test('requester payload never includes Logistics priority, urgency or review authority',async()=>{
+  const {deliveryPayload}=await import('../src/model.js')
+  const form=new FormData();form.set('shipment_weight_kg','10')
+  for(const field of ['priority','urgency','priority_review_required','priority_reviewed_by'])form.set(field,'FORGED')
+  const payload=deliveryPayload(form,'PROJECT')
+  for(const field of ['priority','urgency','priority_review_required','priority_reviewed_by'])assert.equal(Object.hasOwn(payload,field),false)
+})
+
+test('SO/PO payload and search support split deliveries while intersecting other filters',async()=>{
+  const {deliveryPayload,filterRequests}=await import('../src/model.js')
+  const f=new FormData();f.set('so_number',' SO-SPLIT-001 ');f.set('po_number',' PO-CLIENT-001 ');f.set('shipment_weight_kg','10')
+  const payload=deliveryPayload(f,'PROJECT');assert.equal(payload.so_number,'SO-SPLIT-001');assert.equal(payload.po_number,'PO-CLIENT-001')
+  const rows=[{id:1,so_number:'SO-SPLIT-001',po_number:'PO-CLIENT-001',status:'APPROVED'},{id:2,so_number:'SO-SPLIT-001',status:'PENDING'}]
+  assert.equal(filterRequests(rows,{search:'so-split-001'}).length,2)
+  assert.deepEqual(filterRequests(rows,{search:'po-client',status:'APPROVED'}).map(r=>r.id),[1])
+  assert.equal(filterRequests(rows,{search:'DF-0002'})[0].id,2)
+})
+
 test('POD previews use bearer authorization, reject unexpected media and expire revoked access',async()=>{
   let expired=false
   const api=createApi('private-test-token',()=>{expired=true},async(url,options)=>{

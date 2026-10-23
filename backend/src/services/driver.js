@@ -4,7 +4,7 @@ import { check } from '../errors.js';
 const DRIVER_FIELDS = `
   s.id AS schedule_id, s.status, s.scheduled_start, s.scheduled_end,
   v.plate_number, v.vehicle_type,
-  r.id AS request_id, r.customer_name, r.delivery_address, r.delivery_zone,
+  r.id AS request_id, r.so_number, r.po_number, r.customer_name, r.delivery_address, r.delivery_zone,
   r.customer_contact_name, r.customer_contact_phone,
   r.delivery_type, to_char(r.requested_date,'YYYY-MM-DD') AS requested_date,
   r.preferred_run, r.priority, r.urgency,

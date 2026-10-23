@@ -55,6 +55,7 @@ export async function assignTripInTransaction(db, actor, requestId, body) {
     const request = (await db.query("SELECT *,to_char(requested_date,'YYYY-MM-DD') AS requested_date FROM delivery_requests WHERE id=$1 FOR UPDATE", [requestId])).rows[0];
     check(request, 404, 'Request not found');
     check(request.status === 'APPROVED', 409, 'Only approved requests can be scheduled');
+    check(!request.priority_review_required,409,'Logistics must review priority and urgency before scheduling');
     check(request.delivery_type === 'NORMAL', 422, 'Shared trips support Normal delivery; use flexible scheduling for Project / Event');
     check(zoneKey(request.delivery_zone) === zoneKey(trip.delivery_zone), 422, 'Request zone must match the trip zone');
     scheduleInput({vehicle_id: trip.vehicle_id, driver_id: trip.driver_id, scheduled_start: trip.scheduled_start.toISOString(), scheduled_end: trip.scheduled_end.toISOString()}, request);

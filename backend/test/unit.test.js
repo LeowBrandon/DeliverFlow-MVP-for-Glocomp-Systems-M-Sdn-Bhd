@@ -13,7 +13,7 @@ test('migration integrity tolerates LF/CRLF checkout conversion but rejects SQL 
   assert.ok(!lf.compatible.has(migrationChecksums('SELECT 3;\nSELECT 2;\n').canonical));
 });
 
-const request = {customer_name: 'Demo', delivery_address: 'KL', delivery_type: 'NORMAL', requested_date: '2026-11-01', preferred_run: 'MORNING', shipment_weight_kg: 10};
+const request = {so_number:'UAT-SO-001',customer_name: 'Demo', delivery_address: 'KL', delivery_type: 'NORMAL', requested_date: '2026-11-01', preferred_run: 'MORNING', shipment_weight_kg: 10};
 test('requester estimate is independent of Logistics packaging; package rows validate dimensions/units/net weight',()=>{
   const packages=[{unit:'BX',quantity:3,gross_weight_kg:10,net_weight_kg:8,length_cm:50,width_cm:40,height_cm:30},{unit:'PL',quantity:2,gross_weight_kg:0.1}];
   assert.equal(requestInput(request).shipment_weight_kg,10);

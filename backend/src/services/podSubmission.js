@@ -10,7 +10,7 @@ export async function podView(pool, secret) {
   check(link, 404, 'Link is invalid, expired or already used');
   const row = (await pool.query(`SELECT s.id AS schedule_id, s.status, s.scheduled_start, s.scheduled_end,
       coalesce(v.plate_number,s.provider_name) AS plate_number, v.vehicle_type,
-      r.id AS request_id, r.customer_name, r.delivery_address, r.delivery_zone,
+      r.id AS request_id, r.so_number, r.po_number, r.customer_name, r.delivery_address, r.delivery_zone,
       r.customer_contact_name, r.customer_contact_phone,
       r.delivery_type, to_char(r.requested_date,'YYYY-MM-DD') AS requested_date,
       r.preferred_run, r.priority, r.urgency,
@@ -56,11 +56,13 @@ export async function submitPod(pool, secret, body) {
       check(!reason.requires_remarks || notes,400,'This failure reason requires remarks');
     }
 
+    const order=(await db.query('SELECT id,requested_by,so_number,po_number FROM delivery_requests WHERE id=$1 FOR SHARE',[schedule.delivery_request_id])).rows[0];
+    const snapshot={request_id:order.id,request_number:'DF-'+String(order.id).padStart(4,'0'),so_number:order.so_number,po_number:order.po_number};
     const submission = (await db.query(`INSERT INTO pod_submissions
-      (schedule_id,pod_link_id,driver_id,outcome,latitude,longitude,gps_accuracy_m,gps_captured_at,recipient_name,notes)
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id,outcome,submitted_at`,
+      (schedule_id,pod_link_id,driver_id,outcome,latitude,longitude,gps_accuracy_m,gps_captured_at,recipient_name,notes,order_snapshot)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id,outcome,submitted_at`,
       [schedule.id, resolved.link_id, schedule.driver_id, outcome, latitude, longitude, accuracy,
-        latitude == null ? null : new Date().toISOString(), recipient, notes])).rows[0];
+        latitude == null ? null : new Date().toISOString(), recipient, notes,JSON.stringify(snapshot)])).rows[0];
 
     if (outcome === 'CANCELLED') {
       await db.query('INSERT INTO pod_failure_records(pod_submission_id,failure_reason_id,remarks) VALUES ($1,$2,$3)',
@@ -73,7 +75,8 @@ export async function submitPod(pool, secret, body) {
     await db.query('UPDATE delivery_schedules SET status=$2 WHERE id=$1', [schedule.id, status]);
     // The link is consumed only here, on final submission.
     await db.query('UPDATE pod_links SET used_at=NOW() WHERE id=$1', [resolved.link_id]);
+    if(outcome==='COMPLETED') await db.query('INSERT INTO completion_notifications(recipient_id,delivery_request_id,pod_submission_id,order_snapshot) VALUES($1,$2,$3,$4)',[order.requested_by,order.id,submission.id,JSON.stringify(snapshot)]);
     // The delivery request stays APPROVED so logistics can book a retry.
-    return {submission_id: submission.id, schedule_id: schedule.id, schedule_status: status, outcome};
+    return {submission_id: submission.id, schedule_id: schedule.id, schedule_status: status, outcome,order_snapshot:snapshot};
   });
 }

@@ -94,7 +94,7 @@ try {
     await call('SALES', 'GET', '/config/workflows', undefined, 403);
     return {unauthenticated: 401, unauthorized_configuration: 403};
   });
-  const input = {customer_name: 'UAT Conflict Probe', delivery_address: 'Kuala Lumpur - UAT test address', delivery_type: 'PROJECT',
+  const input = {so_number:'UAT-SO-001',customer_name: 'UAT Conflict Probe', delivery_address: 'Kuala Lumpur - UAT test address', delivery_type: 'PROJECT',
     requested_date: '2026-10-14', shipment_weight_kg: 10, requirements: 'UAT only - no actual delivery'};
   await check('Sales cannot supply an authoritative approval cost', async () => {
     await call('SALES', 'POST', '/requests', {...input, estimated_cost_rm: 0}, 400); return {http_status: 400};
@@ -108,6 +108,10 @@ try {
     return {request_id: probe.id, http_status: 409};
   });
   await check('New test request completes Logistics then Management approvals through the running API', async () => {
+    let review=await call('LOGISTICS','GET',`/requests/${probe.id}`,undefined,200);
+    await call('LOGISTICS','PUT',`/requests/${probe.id}/priority`,{priority:'NORMAL',urgency:'NORMAL',approval_instance_id:review.approval_instance.id,reason:'Assisted UAT review'},200);
+    review=await call('LOGISTICS','GET',`/requests/${probe.id}`,undefined,200);
+    await call('LOGISTICS','PUT',`/requests/${probe.id}/packaging`,{packages:[{unit:'BX',quantity:1,gross_weight_kg:10}],expected_packages:review.request.packages,approval_instance_id:review.approval_instance.id},200);
     for (const role of ['LOGISTICS', 'MANAGEMENT']) {
       const view = await call(role, 'GET', `/requests/${probe.id}`, undefined, 200);
       const step = view.steps.find(s => s.status === 'READY' && s.approver_role === role);

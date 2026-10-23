@@ -32,9 +32,11 @@ export function date(value) {
   return value;
 }
 export function requestInput(body) {
-  const allowed = ['customer_name', 'delivery_address', 'delivery_type', 'requested_date', 'preferred_run', 'requirements', 'shipment_size', 'shipment_weight_kg', 'priority', 'urgency', 'delivery_zone', 'requested_vehicle_type', 'customer_contact_name', 'customer_contact_phone','destination_region','destination_country','delivery_locality','transport_service_code'];
+  const allowed = ['so_number','po_number','customer_name', 'delivery_address', 'delivery_type', 'requested_date', 'preferred_run', 'requirements', 'shipment_size', 'shipment_weight_kg', 'delivery_zone', 'requested_vehicle_type', 'customer_contact_name', 'customer_contact_phone','destination_region','destination_country','delivery_locality','transport_service_code'];
   bodyObject(body, allowed);
   const r = {
+    so_number: text(body.so_number,'SO Number',100),
+    po_number: body.po_number == null || body.po_number === '' ? null : text(body.po_number,'PO Number',100),
     customer_name: text(body.customer_name, 'customer_name', 200),
     delivery_address: text(body.delivery_address, 'delivery_address', 2000),
     delivery_type: body.delivery_type,
@@ -42,7 +44,7 @@ export function requestInput(body) {
     preferred_run: body.preferred_run ?? null,
     shipment_weight_kg: number(body.shipment_weight_kg, 'shipment_weight_kg', 0.01, 99999999.99),
     shipment_size: body.shipment_size ?? null,
-    priority: body.priority ?? 'NORMAL', urgency: body.urgency ?? 'NORMAL'
+    priority: 'NORMAL', urgency: 'NORMAL'
   };
   check(['NORMAL', 'PROJECT'].includes(r.delivery_type), 400, 'delivery_type must be NORMAL or PROJECT (including events)');
   check(r.preferred_run === null || ['MORNING', 'AFTERNOON'].includes(r.preferred_run), 400, 'Invalid preferred_run');

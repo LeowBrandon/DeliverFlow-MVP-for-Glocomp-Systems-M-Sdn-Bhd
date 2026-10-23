@@ -41,11 +41,12 @@ test('PostgreSQL + HTTP critical workflows in an isolated schema', {timeout: 120
       if (expected) assert.equal(response.status, expected, `${method} ${path}: ${JSON.stringify(json)}`);
       return {status: response.status, data: json};
     }
-    const input = {customer_name: 'UAT', delivery_address: 'Kuala Lumpur', delivery_type: 'NORMAL', requested_date: '2026-11-01', preferred_run: 'MORNING', shipment_weight_kg: 10};
+    const input = {so_number:'UAT-SO-001',customer_name: 'UAT', delivery_address: 'Kuala Lumpur', delivery_type: 'NORMAL', requested_date: '2026-11-01', preferred_run: 'MORNING', shipment_weight_kg: 10};
     // Most scenarios start after Logistics has recorded packaging. Scenarios
     // for the new handoff below submit directly to exercise the empty state.
     const create = async (role = 'SALES', patch = {}) => {
-      const saved=(await call(role, 'POST', '/requests', {...input, ...patch}, 201)).data;
+      let saved=(await call(role, 'POST', '/requests', {...input, ...patch}, 201)).data;
+      saved=(await call('LOGISTICS','PUT',`/requests/${saved.request.id}/priority`,{priority:'NORMAL',urgency:'NORMAL',approval_instance_id:saved.approval_instance.id,reason:'Synthetic test review'},200)).data;
       if ((await db.query("SELECT 1 FROM delivery_approval_instance_steps WHERE approval_instance_id=$1 AND approver_role='LOGISTICS' AND status IN ('READY','WAITING')",[saved.approval_instance.id])).rowCount) {
         await call('LOGISTICS','PUT',`/requests/${saved.request.id}/packaging`,{packages:[{unit:'BX',quantity:1,gross_weight_kg:10}],expected_packages:[],approval_instance_id:saved.approval_instance.id},200);
       }
@@ -53,6 +54,7 @@ test('PostgreSQL + HTTP critical workflows in an isolated schema', {timeout: 120
     };
     const get = async (request, role = 'LOGISTICS') => (await call(role, 'GET', `/requests/${request.id}`, undefined, 200)).data;
     const approve = async request => {
+      const initial=await get(request);if(initial.request.priority_review_required) await call('LOGISTICS','PUT',`/requests/${request.id}/priority`,{priority:initial.request.priority,urgency:initial.request.urgency,approval_instance_id:initial.approval_instance.id,reason:'Synthetic test review'},200);
       for (let i = 0; i < 10; i++) {
         const view = await get(request);
         const ready = view.steps.find(s => s.status === 'READY');
@@ -255,14 +257,16 @@ test('PostgreSQL + HTTP critical workflows in an isolated schema', {timeout: 120
       await call('MANAGEMENT', 'POST', '/config/policies', {rule_name: 'Invalid', conditions: {script: 'x'}, actions: {type: 'REJECT', message: 'No'}, priority: 1, is_active: true}, 400);
       const config = {rule_name: 'Urgent phone', conditions: {all: [{field: 'urgency', op: 'eq', value: 'URGENT'}]}, actions: {type: 'REQUIRE', fields: ['customer_contact_phone'], message: 'Phone required'}, priority: 1, is_active: true};
       const saved = (await call('MANAGEMENT', 'POST', '/config/policies', config, 201)).data;
-      const before = (await db.query('SELECT count(*) FROM delivery_requests')).rows[0].count;
-      await call('SALES', 'POST', '/requests', {...input, urgency: 'URGENT'}, 422);
-      assert.equal((await db.query('SELECT count(*) FROM delivery_requests')).rows[0].count, before);
-      await create('SALES', {urgency: 'URGENT', customer_contact_phone: '0123456789'});
-      await call('ADMIN', 'PUT', `/config/policies/${saved.id}`, {...config, actions: {type: 'REJECT', message: 'Urgent paused'}}, 200);
-      await call('SALES', 'POST', '/requests', {...input, urgency: 'URGENT'}, 422);
-      await call('ADMIN', 'PUT', `/config/policies/${saved.id}`, {...config, is_active: false}, 200);
-      await create('SALES', {urgency: 'URGENT'});
+      await call('SALES','POST','/requests',{...input,urgency:'URGENT'},400);
+      const request=await create();
+      const review=async(expected)=>{const v=await get(request);return call('LOGISTICS','PUT',`/requests/${request.id}/priority`,{priority:'NORMAL',urgency:'URGENT',approval_instance_id:v.approval_instance.id,reason:'Urgent policy test'},expected)};
+      await review(422);
+      const phone=await create('SALES',{customer_contact_phone:'0123456789'}),view=await get(phone);
+      await call('LOGISTICS','PUT',`/requests/${phone.id}/priority`,{priority:'NORMAL',urgency:'URGENT',approval_instance_id:view.approval_instance.id,reason:'Urgent phone supplied'},200);
+      await call('ADMIN','PUT',`/config/policies/${saved.id}`,{...config,actions:{type:'REJECT',message:'Urgent paused'}},200);
+      await review(422);
+      await call('ADMIN','PUT',`/config/policies/${saved.id}`,{...config,is_active:false},200);
+      await review(200);
       assert.ok((await call('ADMIN', 'GET', '/config/audit', undefined, 200)).data.length >= 8);
     });
     await t.test('U14 U16 maximum-weight policy enforces its boundary and records configuration actor/before/after', async () => {
@@ -470,8 +474,8 @@ test('PostgreSQL + HTTP critical workflows in an isolated schema', {timeout: 120
       assert.equal((await db.query('SELECT count(*) FROM delivery_requests')).rows[0].count,count);
       let view=await get(request);
       assert.equal(view.request.delivery_zone,'North');assert.equal(view.history.length,original.history.length);
-      assert.equal(view.previous_approvals[0].request_snapshot.delivery_zone,'Local');
-      assert.equal(view.previous_approvals[0].status,'APPROVED');
+      assert.equal(view.previous_approvals.find(a=>a.id===original.approval_instance.id).request_snapshot.delivery_zone,'Local');
+      assert.equal(view.previous_approvals.find(a=>a.id===original.approval_instance.id).status,'APPROVED');
       assert.equal(view.changes.find(c=>c.entity_type==='request_correction').after_value.reason,correction.reason);
       assert.deepEqual((await db.query('SELECT * FROM delivery_approval_instance_steps WHERE approval_instance_id=$1 ORDER BY step_order,id',[original.approval_instance.id])).rows,original.steps);
       await call('LOGISTICS','POST',`/requests/${request.id}/approvals/${original.steps[0].id}`,{decision:'APPROVED'},404);
@@ -498,7 +502,7 @@ test('PostgreSQL + HTTP critical workflows in an isolated schema', {timeout: 120
       view=await get(request);
       assert.equal(view.approval_instance.workflow_name_snapshot,'Sales correction role test');
       assert.equal(view.request.requested_date,'2032-11-02');
-      assert.equal(view.previous_approvals.length,2);
+      assert.equal(view.previous_approvals.length,4); // Two corrections and two independent Logistics priority reviews.
       await approve(request);
       const another=await create('SALES',{...patch,requested_date:'2032-11-03'});
       const pending=await get(another);

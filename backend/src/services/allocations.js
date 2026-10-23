@@ -81,7 +81,8 @@ async function previewInTransaction(db,actor,schedule) {
   const receipt=(await db.query(`INSERT INTO driver_notification_previews(schedule_id,pod_link_id,recipient_phone,created_by)
     VALUES($1,$2,$3,$4) RETURNING *`,[schedule.id,link.id,recipient,actor.id])).rows[0];
   // No external network call. The raw secret is returned once, never in audit/DB/logs.
-  return {...receipt,url:link.url,expires_at:link.expires_at,message:`DeliverFlow delivery #${schedule.delivery_request_id}\nScheduled: ${new Date(schedule.scheduled_start).toLocaleString('en-MY',{timeZone:'Asia/Kuala_Lumpur'})} MYT\nView delivery and submit POD: ${link.url}`};
+  const order=(await db.query('SELECT so_number,po_number FROM delivery_requests WHERE id=$1',[schedule.delivery_request_id])).rows[0];
+  return {...receipt,url:link.url,expires_at:link.expires_at,message:`DeliverFlow delivery DF-${String(schedule.delivery_request_id).padStart(4,'0')}\nSO: ${order.so_number ?? 'Not recorded (legacy)'} | PO: ${order.po_number ?? 'Not provided'}\nScheduled: ${new Date(schedule.scheduled_start).toLocaleString('en-MY',{timeZone:'Asia/Kuala_Lumpur'})} MYT\nView delivery and submit POD: ${link.url}`};
 }
 export async function regeneratePreview(pool,actor,scheduleId) {
   staff(actor);
@@ -119,6 +120,7 @@ export async function confirmAllocation(pool,actor,requestId,body) {
     await db.query('SELECT pg_advisory_xact_lock($1)',[SCHEDULING_LOCK]);
     const request=(await db.query("SELECT *,to_char(requested_date,'YYYY-MM-DD') AS requested_date FROM delivery_requests WHERE id=$1 FOR UPDATE",[requestId])).rows[0];
     check(request,404,'Request not found');check(request.status==='APPROVED',409,'Complete all required approvals before confirming a booking');
+    check(!request.priority_review_required,409,'Logistics must review priority and urgency before confirming');
     const draft=(await db.query('SELECT * FROM logistics_allocations WHERE id=$1 AND delivery_request_id=$2 FOR UPDATE',[allocationId,requestId])).rows[0];
     check(draft?.status==='DRAFT' && draft.version===version,409,'Draft changed or already confirmed. Refresh before confirming');
     const instance=(await db.query('SELECT * FROM delivery_approval_instances WHERE delivery_request_id=$1 AND superseded_at IS NULL',[requestId])).rows[0];

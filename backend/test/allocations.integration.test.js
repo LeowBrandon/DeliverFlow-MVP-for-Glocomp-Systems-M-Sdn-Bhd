@@ -29,10 +29,11 @@ test('allocation handoff: approvals, reservations, external drivers and UAT noti
       const r=await fetch(root+'/api'+path,{method,headers:{...(role?{Authorization:`Bearer ${tokens[role]}`} : {}),'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)}),data=await r.json();
       assert.equal(r.status,expected,`${method} ${path}: ${data.error ?? r.status}`);return data;
     }
-    async function create(patch={}) {return (await call('SALES','POST','/requests',{customer_name:'Synthetic allocation UAT',delivery_address:'Test destination',delivery_type:'PROJECT',requested_date:'2026-11-10',shipment_weight_kg:10,...patch},201)).request;}
+    async function create(patch={}) {return (await call('SALES','POST','/requests',{so_number:'UAT-SO-001',customer_name:'Synthetic allocation UAT',delivery_address:'Test destination',delivery_type:'PROJECT',requested_date:'2026-11-10',shipment_weight_kg:10,...patch},201)).request;}
     const get=async r=>call('LOGISTICS','GET',`/requests/${r.id}`);
     async function approve(r) {
-      const view=await get(r);
+      let view=await get(r);
+      if(view.request.priority_review_required){await call('LOGISTICS','PUT',`/requests/${r.id}/priority`,{priority:view.request.priority,urgency:view.request.urgency,approval_instance_id:view.approval_instance.id,reason:'Synthetic review'});view=await get(r)}
       await call('LOGISTICS','PUT',`/requests/${r.id}/packaging`,{packages:[{unit:'BX',quantity:1,gross_weight_kg:10}],expected_packages:[],approval_instance_id:view.approval_instance.id});
       for(let i=0;i<5;i++) {const v=await get(r),step=v.steps.find(s=>s.status==='READY');if(!step){assert.equal(v.request.status,'APPROVED');return;}await call(step.approver_role,'POST',`/requests/${r.id}/approvals/${step.id}`,{decision:'APPROVED'});}
       assert.fail('Approval did not finish');
@@ -52,7 +53,7 @@ test('allocation handoff: approvals, reservations, external drivers and UAT noti
       await call('SALES','GET',`/requests/${request.id}/allocation`,undefined,403);
     });
     await t.test('confirmation atomically reserves full interval and produces a real single-use link, explicitly simulated',async()=>{
-      await approve(request);booking=await confirm(request,draft);
+      await approve(request);draft=await save(request,draft.details,draft.version);booking=await confirm(request,draft);
       assert.equal(booking.notification.status,'UAT_SIMULATED');assert.equal(booking.notification.recipient_phone,'+60123456789');assert.match(booking.notification.url,/\/pod\/[a-f0-9]{64}$/);
       assert.equal(new Date(booking.schedule.scheduled_end).toISOString(),'2026-11-10T04:30:00.000Z');
       await confirm(request,draft,409);
@@ -103,7 +104,7 @@ test('allocation handoff: approvals, reservations, external drivers and UAT noti
       const results=await Promise.all([201,409].map(()=>fetch(root+`/api/requests/${normal.id}/allocation/confirm`,{method:'POST',headers:{Authorization:`Bearer ${tokens.LOGISTICS}`,'Content-Type':'application/json'},body:JSON.stringify({allocation_id:d.id,version:d.version})})));
       assert.deepEqual(results.map(r=>r.status).sort(),[201,409]);
       const corrected=await create();const old=await save(corrected),view=await get(corrected);
-      await call('SALES','POST',`/requests/${corrected.id}/correct`,{approval_instance_id:view.approval_instance.id,reason:'Corrected client address',request:{customer_name:'Corrected',delivery_address:'New test address',delivery_type:'PROJECT',requested_date:'2026-11-10',shipment_weight_kg:10}});
+      await call('SALES','POST',`/requests/${corrected.id}/correct`,{approval_instance_id:view.approval_instance.id,reason:'Corrected client address',request:{so_number:'UAT-SO-001',customer_name:'Corrected',delivery_address:'New test address',delivery_type:'PROJECT',requested_date:'2026-11-10',shipment_weight_kg:10}});
       await approve(corrected);await confirm(corrected,old,409);
     });
     await t.test('replacement revokes the previous link; undo cancels and revokes the replacement',async()=>{

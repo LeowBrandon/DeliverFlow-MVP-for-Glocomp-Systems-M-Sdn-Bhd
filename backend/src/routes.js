@@ -10,6 +10,7 @@ import { businessDetails,saveBusinessDetail } from './services/businessDetails.j
 import { managementReportRouter } from './managementReportRoutes.js';
 import { driverContactStore, saveDriverPhone } from './services/driverContacts.js';
 import {listUsers,createUser,changeUser,userHistory} from './services/users.js';
+import {reviewPriority} from './services/priorityReview.js';
 import {podApiRouter} from './podRoutes.js';
 import {listAssigned,assignedDetail} from './services/driver.js';
 import {createLink,revokeLink} from './services/podLinks.js';
@@ -26,6 +27,7 @@ export function apiRouter(pool, insightService) {
   router.delete('/schedules/:id/pod-link',allow('LOGISTICS','MANAGEMENT','ADMIN'),async(req,res)=>res.json(await revokeLink(pool,id(req.params.id))));
   router.get('/schedules/:id/media',allow('LOGISTICS','MANAGEMENT','ADMIN'),async(req,res)=>res.json(await listMedia(pool,id(req.params.id))));
   router.get('/pod-media/:id',allow('LOGISTICS','MANAGEMENT','ADMIN'),async(req,res)=>{const media=await readMedia(pool,id(req.params.id));res.set('Content-Disposition','inline').type(media.mime).send(media.bytes)});
+  router.get('/notifications',allow('SALES','PROCUREMENT','PRODUCT','LOGISTICS','MANAGEMENT','ADMIN'),async(req,res)=>{const after=req.query.after===undefined?'0':id(req.query.after);res.json((await pool.query('SELECT id,delivery_request_id,pod_submission_id,order_snapshot,created_at FROM completion_notifications WHERE recipient_id=$1 AND id>$2 ORDER BY id LIMIT 100',[req.user.id,after])).rows)});
   router.get('/me', (req, res) => res.json(req.user));
   router.get('/requests/:id/allocation',allow('LOGISTICS','MANAGEMENT','ADMIN'),async(req,res)=>res.json(await allocationDetail(pool,req.user,id(req.params.id))));
   router.put('/requests/:id/allocation',allow('LOGISTICS','MANAGEMENT','ADMIN'),async(req,res)=>res.json(await saveAllocation(pool,req.user,id(req.params.id),req.body)));
@@ -54,12 +56,14 @@ export function apiRouter(pool, insightService) {
     const after = req.query.after === undefined ? '0' : id(req.query.after);
     const limit = req.query.limit === undefined ? 50 : Number(req.query.limit);
     number(limit, 'limit', 1, 100, 0);
+    const search=req.query.q==null || req.query.q==='' ? '' : text(req.query.q,'Search',100);
     const own = ['SALES', 'PROCUREMENT', 'PRODUCT'].includes(req.user.role);
-    const rows = (await pool.query(`SELECT id,requested_by,customer_name,delivery_type,to_char(requested_date,'YYYY-MM-DD') AS requested_date,preferred_run,status,estimated_cost_rm,created_at
-      FROM delivery_requests WHERE id>$1 AND ($2::bigint IS NULL OR requested_by=$2) ORDER BY id LIMIT $3`, [after, own ? req.user.id : null, limit])).rows;
+    const rows = (await pool.query(`SELECT id,requested_by,so_number,po_number,customer_name,delivery_type,to_char(requested_date,'YYYY-MM-DD') AS requested_date,preferred_run,status,estimated_cost_rm,created_at
+      FROM delivery_requests WHERE id>$1 AND ($2::bigint IS NULL OR requested_by=$2) AND ($4='' OR strpos(lower(concat_ws(' ',customer_name,so_number,po_number,id::text,'DF-'||lpad(id::text,4,'0'))),lower($4))>0) ORDER BY id LIMIT $3`, [after, own ? req.user.id : null, limit,search])).rows;
     res.json({requests: rows, next_after: rows.length === limit ? rows.at(-1).id : null});
   });
   router.get('/requests/:id', allow('SALES', 'PROCUREMENT', 'PRODUCT', 'LOGISTICS', 'MANAGEMENT', 'ADMIN'), async (req, res) => res.json(await detail(pool, req.user, id(req.params.id))));
+  router.put('/requests/:id/priority',allow('LOGISTICS'),async(req,res)=>res.json(await reviewPriority(pool,req.user,id(req.params.id),req.body)));
   router.put('/requests/:id/packaging', allow('LOGISTICS'), async (req,res) => res.json(await savePackaging(pool,req.user,id(req.params.id),req.body)));
   router.post('/requests/:id/correct', allow('SALES','PROCUREMENT','PRODUCT','LOGISTICS','MANAGEMENT','ADMIN'), async(req,res)=>{
     const result=await correctRequest(pool,req.user,id(req.params.id),req.body);

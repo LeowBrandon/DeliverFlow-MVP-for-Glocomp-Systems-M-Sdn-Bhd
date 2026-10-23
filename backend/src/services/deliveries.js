@@ -33,6 +33,8 @@ export async function submit(pool, actor, body, requestId = null, reason = null,
     }
     // Request corrections must preserve Logistics' packaging, including legacy rows.
     input.packages = before?.packages ?? [];
+    input.priority=before?.priority ?? 'NORMAL';input.urgency=before?.urgency ?? 'NORMAL';
+    input.priority_review_required=true;input.priority_reviewed_by=null;input.priority_reviewed_at=null;
     const pricing = (await db.query('SELECT * FROM delivery_pricing WHERE delivery_type=$1', [input.delivery_type])).rows[0];
     check(pricing, 422, 'Management must configure pricing before submission');
     // PostgreSQL decimal arithmetic avoids binary floating-point currency errors.
@@ -57,18 +59,24 @@ export async function submit(pool, actor, body, requestId = null, reason = null,
       (await db.query(`INSERT INTO delivery_requests (${columns.join(',')},requested_by,estimated_cost_rm,pricing_snapshot,policy_snapshot)
       VALUES (${[...values, ...extra].map((_, i) => `$${i + 1}`).join(',')}) RETURNING *`, [...values, ...extra])).rows[0];
     if (previous) await db.query('UPDATE delivery_approval_instances SET superseded_at=NOW() WHERE id=$1',[previous.id]);
+    const instance = await createApprovalSnapshot(db,request,workflow,facts.requester_role);
+    if(requestId) await db.query(`INSERT INTO configuration_audit_records(actor_id,entity_type,entity_id,before_value,after_value) VALUES ($1,'request_correction',$2,$3,$4)`,
+      [actor.id,String(requestId),JSON.stringify({approval_instance_id:previous?.id,so_number:before.so_number,po_number:before.po_number}),JSON.stringify({reason,approval_instance_id:instance.id,so_number:request.so_number,po_number:request.po_number})]);
+    return {request, approval_instance: instance};
+  });
+}
+
+// A new snapshot never rewrites earlier steps or decisions.
+export async function createApprovalSnapshot(db,request,workflow,requesterRole) {
     const {pricing_snapshot,policy_snapshot,...publicSnapshot}=request;
     const instance = (await db.query(`INSERT INTO delivery_approval_instances(delivery_request_id,source_workflow_id,workflow_name_snapshot,conditions_snapshot,request_snapshot)
-      VALUES ($1,$2,$3,$4,$5) RETURNING *`, [request.id, workflow.workflow_id, workflow.workflow_name, JSON.stringify(workflow.conditions),JSON.stringify({...publicSnapshot,requester_role:facts.requester_role})])).rows[0];
+      VALUES ($1,$2,$3,$4,$5) RETURNING *`, [request.id, workflow.workflow_id, workflow.workflow_name, JSON.stringify(workflow.conditions),JSON.stringify({...publicSnapshot,requester_role:requesterRole})])).rows[0];
     const first = Math.min(...workflow.steps.filter(s => s.is_required).map(s => s.step_order));
     for (const step of workflow.steps) {
       await db.query(`INSERT INTO delivery_approval_instance_steps(approval_instance_id,step_order,approver_role,is_required,status)
         VALUES ($1,$2,$3,$4,$5)`, [instance.id, step.step_order, step.approver_role, step.is_required, !step.is_required ? 'SKIPPED' : step.step_order === first ? 'READY' : 'WAITING']);
     }
-    if(requestId) await db.query(`INSERT INTO configuration_audit_records(actor_id,entity_type,entity_id,before_value,after_value) VALUES ($1,'request_correction',$2,$3,$4)`,
-      [actor.id,String(requestId),JSON.stringify({approval_instance_id:previous?.id}),JSON.stringify({reason,approval_instance_id:instance.id})]);
-    return {request, approval_instance: instance};
-  });
+    return instance;
 }
 
 export async function correctRequest(pool, actor, requestId, body) {
@@ -108,13 +116,14 @@ export async function detail(pool, actor, requestId) {
   const instance = (await db.query('SELECT * FROM delivery_approval_instances WHERE delivery_request_id=$1 AND superseded_at IS NULL', [requestId])).rows[0] ?? null;
   const steps = instance ? (await db.query('SELECT * FROM delivery_approval_instance_steps WHERE approval_instance_id=$1 ORDER BY step_order,id', [instance.id])).rows : [];
   const history = (await db.query('SELECT * FROM delivery_approval_records WHERE delivery_request_id=$1 ORDER BY decided_at,id', [requestId])).rows;
+  const pods=(await db.query('SELECT p.id,p.schedule_id,p.outcome,p.submitted_at,p.recipient_name,p.order_snapshot FROM pod_submissions p JOIN delivery_schedules s ON s.id=p.schedule_id WHERE s.delivery_request_id=$1 ORDER BY p.id',[requestId])).rows;
   const schedules = (await db.query('SELECT * FROM delivery_schedules WHERE delivery_request_id=$1 ORDER BY id', [requestId])).rows;
   // Policy and pricing configuration are restricted; callers see the authoritative result.
   const {policy_snapshot, pricing_snapshot, ...publicRequest} = request;
   const previous_approvals = (await db.query('SELECT * FROM delivery_approval_instances WHERE delivery_request_id=$1 AND superseded_at IS NOT NULL ORDER BY id',[requestId])).rows;
   const changes = (await db.query(`SELECT actor_id,entity_type,before_value,after_value,created_at FROM configuration_audit_records
-    WHERE (entity_type IN ('request_correction','request_packaging') AND entity_id=$1) OR (entity_type='schedule' AND after_value->>'delivery_request_id'=$1) ORDER BY id`,[String(requestId)])).rows;
-  return {request: publicRequest, approval_instance: instance, steps, history, schedules, previous_approvals, changes};
+    WHERE (entity_type IN ('request_correction','request_packaging','request_priority') AND entity_id=$1) OR (entity_type='schedule' AND after_value->>'delivery_request_id'=$1) ORDER BY id`,[String(requestId)])).rows;
+  return {request: publicRequest, approval_instance: instance, steps, history, schedules, previous_approvals, changes,pods};
   });
 }
 
@@ -132,6 +141,7 @@ export async function decide(pool, actor, requestId, stepId, body) {
     check(step, 404, 'Approval step not found');
     check(step.approver_role === actor.role, 403, 'Only the snapshot approver role can decide this step');
     check(step.status === 'READY', 409, 'Step is not ready or was already decided');
+    if(body.decision==='APPROVED') check(!request.priority_review_required,422,'Logistics must review priority and urgency before approval');
     if (actor.role === 'LOGISTICS' && body.decision === 'APPROVED') check(request.packages?.length > 0, 422, 'Complete and save packaging details before Logistics approval');
     await db.query('UPDATE delivery_approval_instance_steps SET status=$2 WHERE id=$1', [step.id, body.decision]);
     await db.query(`INSERT INTO delivery_approval_records(delivery_request_id,approval_instance_step_id,decided_by,decision,remarks)
@@ -161,6 +171,7 @@ export async function scheduleInTransaction(db, actor, requestId, body) {
     const request = (await db.query("SELECT *,to_char(requested_date,'YYYY-MM-DD') AS requested_date FROM delivery_requests WHERE id=$1 FOR UPDATE", [requestId])).rows[0];
     check(request, 404, 'Request not found');
     check(request.status === 'APPROVED', 409, 'Only approved requests can be scheduled');
+    check(!request.priority_review_required,409,'Logistics must review priority and urgency before scheduling');
     const input = scheduleInput(body, request);
     // Every scheduler locks the resource rows before checking overlaps.
     const vehicle = (await db.query('SELECT * FROM vehicles WHERE id=$1 FOR UPDATE', [input.vehicle])).rows[0];

@@ -39,7 +39,7 @@ export async function renderPodPage(pool, secret, {nonce=randomBytes(18).toStrin
      <p class="note">Please contact the logistics team for a new link.</p>`, 'Link not available')};
 
   const d = (await pool.query(`SELECT s.id AS schedule_id, s.scheduled_start, s.scheduled_end,
-      coalesce(v.plate_number,s.provider_name) AS plate_number, r.customer_name, r.delivery_address, r.delivery_zone,
+      coalesce(v.plate_number,s.provider_name) AS plate_number, r.id AS request_id, r.so_number, r.po_number, r.customer_name, r.delivery_address, r.delivery_zone,
       r.customer_contact_name, r.customer_contact_phone, r.requirements,
       r.shipment_size, r.shipment_weight_kg
     FROM delivery_schedules s
@@ -54,6 +54,9 @@ export async function renderPodPage(pool, secret, {nonce=randomBytes(18).toStrin
     <div id="msg" class="msg" role="alert"></div>
     <h2>Delivery details</h2>
     <dl>
+      <dt>Request</dt><dd>DF-${escape(String(d.request_id).padStart(4,'0'))}</dd>
+      <dt>SO Number</dt><dd>${escape(d.so_number ?? 'Not recorded (legacy)')}</dd>
+      <dt>PO Number</dt><dd>${escape(d.po_number ?? 'Not provided')}</dd>
       <dt>Customer</dt><dd>${escape(d.customer_name)}</dd>
       <dt>Address</dt><dd>${escape(d.delivery_address)}</dd>
       ${d.delivery_zone ? `<dt>Zone</dt><dd>${escape(d.delivery_zone)}</dd>` : ''}

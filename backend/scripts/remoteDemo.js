@@ -1,3 +1,4 @@
+import {reviewPriority} from '../src/services/priorityReview.js';
 // Explicit opt-in demo. Runs static React + API in an isolated schema, never the public business schema.
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
@@ -48,14 +49,16 @@ try {
   await db.query("INSERT INTO vehicles(plate_number,vehicle_type,max_load_kg) VALUES('DEMO-VAN-001','VAN',1000),('DEMO-VAN-002','VAN',1000)");
   const actor=role=>({id:u[role],role});
   const tomorrow=new Date(Date.now()+8*3600000+86400000).toISOString().slice(0,10);
-  const requestBody={customer_name:'Demo customer — synthetic',delivery_address:'Demo destination',delivery_type:'NORMAL',destination_region:'Selangor',requested_date:tomorrow,preferred_run:'MORNING',shipment_weight_kg:50};
-  const booked=await submit(db,actor('SALES'),requestBody);
+  const requestBody={so_number:'UAT-SO-001',customer_name:'Demo customer — synthetic',delivery_address:'Demo destination',delivery_type:'NORMAL',destination_region:'Selangor',requested_date:tomorrow,preferred_run:'MORNING',shipment_weight_kg:50};
+  let booked=await submit(db,actor('SALES'),requestBody);
+  booked=await reviewPriority(db,actor('LOGISTICS'),String(booked.request.id),{priority:'NORMAL',urgency:'NORMAL',approval_instance_id:String(booked.approval_instance.id),reason:'Synthetic demo review'});
   await savePackaging(db,actor('LOGISTICS'),String(booked.request.id),{packages:[{unit:'BX',quantity:5,gross_weight_kg:10}],expected_packages:[],approval_instance_id:String(booked.approval_instance.id)});
   for(const step of (await db.query('SELECT * FROM delivery_approval_instance_steps WHERE approval_instance_id=$1 ORDER BY step_order,id',[booked.approval_instance.id])).rows.filter(s=>s.is_required)) await decide(db,actor(step.approver_role),booked.request.id,String(step.id),{decision:'APPROVED',remarks:'Synthetic demo setup'});
   const trip=await createTrip(db,actor('LOGISTICS'),{vehicle_id:'1',driver_id:u.DRIVER,delivery_zone:'Local',date:tomorrow,run:'MORNING',max_stops:5,scheduled_end:`${tomorrow}T12:00:00+08:00`});
   await assignTrip(db,actor('LOGISTICS'),booked.request.id,{trip_id:trip.id});
   await submit(db,actor('SALES'),{...requestBody,customer_name:'Demo pending Normal — synthetic'});
-  const project=await submit(db,actor('SALES'),{...requestBody,delivery_type:'PROJECT',preferred_run:null,customer_name:'Demo pending Management — synthetic'});
+  let project=await submit(db,actor('SALES'),{...requestBody,delivery_type:'PROJECT',preferred_run:null,customer_name:'Demo pending Management — synthetic'});
+  project=await reviewPriority(db,actor('LOGISTICS'),String(project.request.id),{priority:'NORMAL',urgency:'NORMAL',approval_instance_id:String(project.approval_instance.id),reason:'Synthetic demo review'});
   const ready=(await db.query("SELECT * FROM delivery_approval_instance_steps WHERE approval_instance_id=$1 AND status='READY'",[project.approval_instance.id])).rows[0];
   await savePackaging(db,actor('LOGISTICS'),String(project.request.id),{packages:[{unit:'BX',quantity:5,gross_weight_kg:10}],expected_packages:[],approval_instance_id:String(project.approval_instance.id)});
   if(ready?.approver_role==='LOGISTICS') await decide(db,actor('LOGISTICS'),project.request.id,String(ready.id),{decision:'APPROVED',remarks:'Synthetic demo setup'});
