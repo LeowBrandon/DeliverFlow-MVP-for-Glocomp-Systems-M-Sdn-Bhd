@@ -96,5 +96,5 @@ export function buildConditions(draft) {
 }
 export function filterRequests(rows, {search = '', status = '', type = '', date = ''}) {
   const term = search.trim().toLowerCase()
-  return rows.filter(r => (!term || `${r.id} DF-${String(r.id).padStart(4,'0')} ${r.customer_name} ${r.so_number ?? ''} ${r.po_number ?? ''}`.toLowerCase().includes(term)) && (!status || r.status === status) && (!type || r.delivery_type === type) && (!date || r.requested_date === date))
+  return rows.filter(r => (!term || `${r.id} DF-${String(r.id).padStart(4,'0')} ${r.customer_name} ${r.so_number ?? ''} ${r.po_number ?? ''} ${r.delivery_address ?? ''} ${r.delivery_zone ?? ''} ${(r.batches ?? []).map(b=>b.do_number).join(' ')}`.toLowerCase().includes(term)) && (!status || r.status === status) && (!type || r.delivery_type === type) && (!date || r.requested_date === date))
 }

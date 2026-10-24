@@ -5,6 +5,7 @@ import { selectApprovalWorkflow } from './approvalRuleEngine.js';
 import { SCHEDULING_LOCK, resourceConflict } from './trips.js';
 import { resolveBusinessDetails } from './businessDetails.js';
 import {notifyRequestAmendment} from './requestUpdates.js';
+import {batchList,batchProgress,batchContext,batchRequest,notifyBatchSchedule} from './batches.js';
 
 export async function transaction(pool, work) {
   const db = await pool.connect();
@@ -27,6 +28,7 @@ export async function submit(pool, actor, body, requestId = null, reason = null,
       before = (await db.query('SELECT * FROM delivery_requests WHERE id=$1 FOR UPDATE', [requestId])).rows[0];
       check(before && canRead(actor,before), 404, 'Request not found');
       check(before.status !== 'CANCELLED', 409, 'Cancelled requests cannot be corrected');
+      check(!(await db.query("SELECT 1 FROM delivery_batches WHERE delivery_request_id=$1 AND status='OPEN'",[requestId])).rowCount,409,'A batched request cannot change its shipment or approval requirements; preserve the delivery plan');
       check(!(await db.query("SELECT 1 FROM delivery_schedules WHERE delivery_request_id=$1 AND status<>'CANCELLED'",[requestId])).rowCount,409,'Undo the planned schedule before correcting this request');
       check(input.delivery_type === before.delivery_type,422,'Delivery type cannot be changed on a correction');
       previous = (await db.query('SELECT * FROM delivery_approval_instances WHERE delivery_request_id=$1 AND superseded_at IS NULL',[requestId])).rows[0];
@@ -122,12 +124,13 @@ export async function detail(pool, actor, requestId) {
   const history = (await db.query('SELECT * FROM delivery_approval_records WHERE delivery_request_id=$1 ORDER BY decided_at,id', [requestId])).rows;
   const pods=(await db.query('SELECT p.id,p.schedule_id,p.outcome,p.submitted_at,p.recipient_name,p.order_snapshot FROM pod_submissions p JOIN delivery_schedules s ON s.id=p.schedule_id WHERE s.delivery_request_id=$1 ORDER BY p.id',[requestId])).rows;
   const schedules = (await db.query('SELECT * FROM delivery_schedules WHERE delivery_request_id=$1 ORDER BY id', [requestId])).rows;
+  const batches=await batchList(db,requestId);
   // Policy and pricing configuration are restricted; callers see the authoritative result.
   const {policy_snapshot, pricing_snapshot, ...publicRequest} = request;
   const previous_approvals = (await db.query('SELECT * FROM delivery_approval_instances WHERE delivery_request_id=$1 AND superseded_at IS NOT NULL ORDER BY id',[requestId])).rows;
   const changes = (await db.query(`SELECT actor_id,entity_type,before_value,after_value,created_at FROM configuration_audit_records
     WHERE (entity_type IN ('request_correction','request_packaging','request_priority') AND entity_id=$1) OR (entity_type='schedule' AND after_value->>'delivery_request_id'=$1) ORDER BY id`,[String(requestId)])).rows;
-  return {request: publicRequest, approval_instance: instance, steps, history, schedules, previous_approvals, changes,pods};
+  return {request: publicRequest, approval_instance: instance, steps, history, schedules, previous_approvals, changes,pods,batches,fulfilment_status:batchProgress(batches,schedules)};
   });
 }
 
@@ -172,11 +175,15 @@ export async function schedule(pool, actor, requestId, body) {
 // Booking, allocation and link can share one transaction.
 export async function scheduleInTransaction(db, actor, requestId, body) {
     await db.query('SELECT pg_advisory_xact_lock($1)', [SCHEDULING_LOCK]);
-    const request = (await db.query("SELECT *,to_char(requested_date,'YYYY-MM-DD') AS requested_date FROM delivery_requests WHERE id=$1 FOR UPDATE", [requestId])).rows[0];
+    let request = (await db.query("SELECT *,to_char(requested_date,'YYYY-MM-DD') AS requested_date FROM delivery_requests WHERE id=$1 FOR UPDATE", [requestId])).rows[0];
     check(request, 404, 'Request not found');
     check(request.status === 'APPROVED', 409, 'Only approved requests can be scheduled');
     check(!request.priority_review_required,409,'Logistics or Management must review priority and urgency before scheduling');
-    const input = scheduleInput(body, request);
+    bodyObject(body,['vehicle_id','driver_id','scheduled_start','scheduled_end','batch_id']);
+    const batch=await batchContext(db,request,body.batch_id);
+    request=batchRequest(request,batch,body.scheduled_start);
+    const {batch_id,...scheduleBody}=body;
+    const input = scheduleInput(scheduleBody, request);
     // Every scheduler locks the resource rows before checking overlaps.
     const vehicle = (await db.query('SELECT * FROM vehicles WHERE id=$1 FOR UPDATE', [input.vehicle])).rows[0];
     check(vehicle?.is_active, 422, 'Vehicle is unavailable');
@@ -188,16 +195,17 @@ export async function scheduleInTransaction(db, actor, requestId, body) {
     }
     const conflict = (await db.query(`SELECT s.*,v.plate_number,u.full_name AS driver_name FROM delivery_schedules s
       LEFT JOIN vehicles v ON v.id=s.vehicle_id LEFT JOIN app_users u ON u.id=s.driver_id WHERE s.status<>'CANCELLED' AND
-      (s.delivery_request_id=$1 OR ((s.vehicle_id=$2 OR ($3::bigint IS NOT NULL AND s.driver_id=$3)) AND s.scheduled_start<$5 AND s.scheduled_end>$4)) ORDER BY s.id LIMIT 1`, [requestId, input.vehicle, input.driver, input.start, input.end])).rows[0];
+      ((s.delivery_request_id=$1 AND ($6::bigint IS NULL OR s.batch_id=$6)) OR ((s.vehicle_id=$2 OR ($3::bigint IS NOT NULL AND s.driver_id=$3)) AND s.scheduled_start<$5 AND s.scheduled_end>$4)) ORDER BY s.id LIMIT 1`, [requestId, input.vehicle, input.driver, input.start, input.end,batch?.id ?? null])).rows[0];
     if(conflict) {
-      if(String(conflict.delivery_request_id)===String(requestId)) throw new HttpError(409,'This request already has a schedule. Refresh to see or undo the planned booking');
+      if(String(conflict.delivery_request_id)===String(requestId) && (!batch || String(conflict.batch_id)===String(batch.id))) throw new HttpError(409,'This request or batch already has a schedule. Refresh to see or undo the planned booking');
       const resource = String(conflict.driver_id)===String(input.driver) ? `Driver ${conflict.driver_name}` : `Vehicle ${conflict.plate_number}`;
       const format = value => new Intl.DateTimeFormat('en-MY',{timeZone:'Asia/Kuala_Lumpur',dateStyle:'medium',timeStyle:'short'}).format(value);
       throw new HttpError(409,`${resource} is booked for DF-${String(conflict.delivery_request_id).padStart(4,'0')}, ${format(conflict.scheduled_start)} to ${format(conflict.scheduled_end)} (Malaysia time). Change the selection or undo that planned booking if it was a mistake`);
     }
     check(!await resourceConflict(db, input.vehicle, input.driver, input.start, input.end), 409, 'Vehicle or driver is reserved for a trip or schedule');
-    return (await db.query(`INSERT INTO delivery_schedules(delivery_request_id,vehicle_id,driver_id,scheduled_start,scheduled_end,scheduled_by)
-      VALUES ($1,$2,$3,$4,$5,$6) RETURNING *`, [requestId, input.vehicle, input.driver, input.start, input.end, actor.id])).rows[0];
+    const saved=(await db.query(`INSERT INTO delivery_schedules(delivery_request_id,vehicle_id,driver_id,scheduled_start,scheduled_end,scheduled_by,batch_id)
+      VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *`, [requestId, input.vehicle, input.driver, input.start, input.end, actor.id,batch?.id ?? null])).rows[0];
+    await notifyBatchSchedule(db,actor,saved);return saved;
 }
 
 export async function undoSchedule(pool, actor, scheduleId, body) {
@@ -209,6 +217,7 @@ export async function undoSchedule(pool, actor, scheduleId, body) {
     check(existing,404,'Schedule not found');
     check(existing.status==='PLANNED',409,'Only a planned booking can be undone; started or completed deliveries need the driver rescheduling process');
     const saved=(await db.query("UPDATE delivery_schedules SET status='CANCELLED' WHERE id=$1 RETURNING *",[scheduleId])).rows[0];
+    await notifyBatchSchedule(db,actor,saved,reason,existing);
     await db.query('UPDATE pod_links SET revoked_at=NOW() WHERE schedule_id=$1 AND used_at IS NULL AND revoked_at IS NULL',[scheduleId]);
     await db.query(`INSERT INTO configuration_audit_records(actor_id,entity_type,entity_id,before_value,after_value) VALUES ($1,'schedule',$2,$3,$4)`,
       [actor.id,String(scheduleId),JSON.stringify(existing),JSON.stringify({...saved,reason,action:'undo'})]);

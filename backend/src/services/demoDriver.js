@@ -3,6 +3,7 @@ import {randomBytes} from 'node:crypto';
 import {check} from '../errors.js';
 import {submit,savePackaging,decide,schedule} from './deliveries.js';
 import {createLink,resolveLink} from './podLinks.js';
+import {saveBatchPlan} from './batches.js';
 
 // Only the explicit isolated demo calls this fixture builder. No client-supplied
 // driver, request, schedule or actor IDs are accepted.
@@ -37,7 +38,8 @@ export async function demoDriverLink(db,users,expiresAt,cached,now=Date.now()) {
         await decide(db,await actor(step.approver_role),String(result.request.id),String(step.id),{decision:'APPROVED',remarks:'Synthetic driver demo setup'});
       }
       const vehicle=(await db.query("INSERT INTO vehicles(plate_number,vehicle_type,max_load_kg) VALUES($1,'VAN',1000) RETURNING id",[`DEMO-POD-${randomBytes(5).toString('hex')}`])).rows[0];
-      assigned=await schedule(db,logistics,String(result.request.id),{vehicle_id:vehicle.id,driver_id:driver.id,scheduled_start:start.toISOString(),scheduled_end:end.toISOString()});
+      const plan=await saveBatchPlan(db,logistics,String(result.request.id),{approval_instance_id:result.approval_instance.id,reason:'Synthetic driver demo delivery',batches:[{do_number:'UAT-DO-'+randomBytes(6).toString('hex'),weight_kg:10,requested_date:date,quantities:[1]}]});
+      assigned=await schedule(db,logistics,String(result.request.id),{batch_id:plan.batches[0].id,vehicle_id:vehicle.id,driver_id:driver.id,scheduled_start:start.toISOString(),scheduled_end:end.toISOString()});
     }
     const link=await createLink(db,logistics,String(assigned.id));
     await db.query('UPDATE pod_links SET expires_at=LEAST(expires_at,$2) WHERE id=$1',[link.id,expiresAt]);

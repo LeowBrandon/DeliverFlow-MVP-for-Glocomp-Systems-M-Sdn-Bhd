@@ -11,6 +11,7 @@ import { managementReportRouter } from './managementReportRoutes.js';
 import { driverContactStore, saveDriverPhone } from './services/driverContacts.js';
 import {listUsers,createUser,changeUser,userHistory} from './services/users.js';
 import {reviewPriority} from './services/priorityReview.js';
+import {saveBatchPlan,cancelUnusedBatchPlan,enrichRequests} from './services/batches.js';
 import {podApiRouter} from './podRoutes.js';
 import {listAssigned,assignedDetail} from './services/driver.js';
 import {createLink,revokeLink} from './services/podLinks.js';
@@ -33,6 +34,8 @@ export function apiRouter(pool, insightService) {
     res.set('Cache-Control','no-store').json((await pool.query('SELECT id,delivery_request_id,actor_id,actor_name,actor_role,amendment_type,reason,order_snapshot,changes,created_at FROM request_amendment_notifications WHERE recipient_id=$1 ORDER BY id DESC LIMIT 100',[req.user.id])).rows);
   });
   router.get('/me', (req, res) => res.json(req.user));
+  router.put('/requests/:id/batches',allow('LOGISTICS'),async(req,res)=>res.json(await saveBatchPlan(pool,req.user,id(req.params.id),req.body)));
+  router.delete('/requests/:id/batches',allow('LOGISTICS'),async(req,res)=>res.json(await cancelUnusedBatchPlan(pool,req.user,id(req.params.id),req.body)));
   router.get('/requests/:id/allocation',allow('LOGISTICS','MANAGEMENT','ADMIN'),async(req,res)=>res.json(await allocationDetail(pool,req.user,id(req.params.id))));
   router.put('/requests/:id/allocation',allow('LOGISTICS','MANAGEMENT','ADMIN'),async(req,res)=>res.json(await saveAllocation(pool,req.user,id(req.params.id),req.body)));
   router.post('/requests/:id/allocation/confirm',allow('LOGISTICS','MANAGEMENT','ADMIN'),async(req,res)=>res.status(201).json(await confirmAllocation(pool,req.user,id(req.params.id),req.body)));
@@ -62,9 +65,9 @@ export function apiRouter(pool, insightService) {
     number(limit, 'limit', 1, 100, 0);
     const search=req.query.q==null || req.query.q==='' ? '' : text(req.query.q,'Search',100);
     const own = ['SALES', 'PROCUREMENT', 'PRODUCT'].includes(req.user.role);
-    const rows = (await pool.query(`SELECT id,requested_by,so_number,po_number,customer_name,delivery_type,to_char(requested_date,'YYYY-MM-DD') AS requested_date,preferred_run,status,estimated_cost_rm,created_at
-      FROM delivery_requests WHERE id>$1 AND ($2::bigint IS NULL OR requested_by=$2) AND ($4='' OR strpos(lower(concat_ws(' ',customer_name,so_number,po_number,id::text,'DF-'||lpad(id::text,4,'0'))),lower($4))>0) ORDER BY id LIMIT $3`, [after, own ? req.user.id : null, limit,search])).rows;
-    res.json({requests: rows, next_after: rows.length === limit ? rows.at(-1).id : null});
+    const rows = (await pool.query(`SELECT id,requested_by,so_number,po_number,customer_name,delivery_address,delivery_zone,delivery_type,to_char(requested_date,'YYYY-MM-DD') AS requested_date,preferred_run,status,priority,urgency,estimated_cost_rm,created_at
+      FROM delivery_requests WHERE id>$1 AND ($2::bigint IS NULL OR requested_by=$2) AND ($4='' OR strpos(lower(concat_ws(' ',customer_name,delivery_address,delivery_zone,so_number,po_number,id::text,'DF-'||lpad(id::text,4,'0'))),lower($4))>0 OR EXISTS(SELECT 1 FROM delivery_batches b WHERE b.delivery_request_id=delivery_requests.id AND b.status='OPEN' AND strpos(lower(b.do_number),lower($4))>0)) ORDER BY id LIMIT $3`, [after, own ? req.user.id : null, limit,search])).rows;
+    res.json({requests: await enrichRequests(pool,rows), next_after: rows.length === limit ? rows.at(-1).id : null});
   });
   router.get('/requests/:id', allow('SALES', 'PROCUREMENT', 'PRODUCT', 'LOGISTICS', 'MANAGEMENT', 'ADMIN'), async (req, res) => res.json(await detail(pool, req.user, id(req.params.id))));
   router.put('/requests/:id/priority',allow('LOGISTICS','MANAGEMENT'),async(req,res)=>res.json(await reviewPriority(pool,req.user,id(req.params.id),req.body)));

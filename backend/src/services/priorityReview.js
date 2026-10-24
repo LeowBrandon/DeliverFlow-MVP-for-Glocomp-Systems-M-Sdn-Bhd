@@ -17,6 +17,7 @@ export async function reviewPriority(pool,actor,requestId,body) {
     await db.query('SELECT pg_advisory_xact_lock($1)',[SCHEDULING_LOCK]);
     const before=(await db.query("SELECT *,to_char(requested_date,'YYYY-MM-DD') AS requested_date FROM delivery_requests WHERE id=$1 FOR UPDATE",[requestId])).rows[0];
     check(before,404,'Request not found');
+    check(!(await db.query("SELECT 1 FROM delivery_batches WHERE delivery_request_id=$1 AND status='OPEN'",[requestId])).rowCount,409,'Priority is locked after a delivery batch plan is created');
     check(['PENDING','APPROVED'].includes(before.status),409,'Only pending or approved unscheduled requests can be reviewed');
     check(!(await db.query("SELECT 1 FROM delivery_schedules WHERE delivery_request_id=$1 AND status<>'CANCELLED'",[requestId])).rowCount,409,'Undo the planned booking first. Started or completed deliveries cannot be reprioritized');
     const previous=(await db.query('SELECT * FROM delivery_approval_instances WHERE delivery_request_id=$1 AND superseded_at IS NULL',[requestId])).rows[0];

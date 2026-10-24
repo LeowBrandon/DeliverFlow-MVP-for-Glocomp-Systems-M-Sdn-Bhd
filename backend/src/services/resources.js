@@ -55,13 +55,13 @@ export async function editResource(pool,actor,kind,resourceId,body) {
     } else {
       // Compare each trip's aggregate shipment load, retaining completed stops in its load budget.
       const overload=(await db.query(`SELECT t.id FROM delivery_trips t JOIN delivery_schedules s ON s.trip_id=t.id AND s.status<>'CANCELLED'
-        JOIN delivery_requests r ON r.id=s.delivery_request_id WHERE t.vehicle_id=$1 AND t.status='OPEN'
+        JOIN delivery_requests r ON r.id=s.delivery_request_id LEFT JOIN delivery_batches b ON b.id=s.batch_id WHERE t.vehicle_id=$1 AND t.status='OPEN'
         AND (t.scheduled_end>NOW() OR EXISTS(SELECT 1 FROM delivery_schedules active WHERE active.trip_id=t.id AND active.status='IN_PROGRESS'))
-        GROUP BY t.id HAVING sum(r.shipment_weight_kg)>$2::numeric LIMIT 1`,[resourceId,input.max_load_kg])).rows[0];
+        GROUP BY t.id HAVING sum(coalesce(b.weight_kg,r.shipment_weight_kg))>$2::numeric LIMIT 1`,[resourceId,input.max_load_kg])).rows[0];
       check(!overload,409,`Capacity is below the booked load on shared trip #${overload?.id}. Reassign its deliveries first`);
-      const invalid=(await db.query(`SELECT s.delivery_request_id FROM delivery_schedules s JOIN delivery_requests r ON r.id=s.delivery_request_id
+      const invalid=(await db.query(`SELECT s.delivery_request_id FROM delivery_schedules s JOIN delivery_requests r ON r.id=s.delivery_request_id LEFT JOIN delivery_batches b ON b.id=s.batch_id
         WHERE s.vehicle_id=$1 AND (s.status='IN_PROGRESS' OR (s.status='PLANNED' AND s.scheduled_end>NOW()))
-        AND ((s.trip_id IS NULL AND r.shipment_weight_kg>$2::numeric) OR (r.requested_vehicle_type IS NOT NULL AND r.requested_vehicle_type<>$3)) LIMIT 1`,[resourceId,input.max_load_kg,input.vehicle_type])).rows[0];
+        AND ((s.trip_id IS NULL AND coalesce(b.weight_kg,r.shipment_weight_kg)>$2::numeric) OR (r.requested_vehicle_type IS NOT NULL AND r.requested_vehicle_type<>$3)) LIMIT 1`,[resourceId,input.max_load_kg,input.vehicle_type])).rows[0];
       check(!invalid,409,`Vehicle capacity or type would invalidate DF-${String(invalid?.delivery_request_id).padStart(4,'0')}. Reassign it first`);
       saved=(await db.query('UPDATE vehicles SET plate_number=$2,vehicle_type=$3,max_load_kg=$4,capacity_confirmed=TRUE WHERE id=$1 RETURNING *',[resourceId,input.plate_number,input.vehicle_type,input.max_load_kg])).rows[0];
     }

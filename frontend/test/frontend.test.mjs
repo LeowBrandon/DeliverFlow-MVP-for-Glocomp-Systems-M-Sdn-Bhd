@@ -10,6 +10,16 @@ test('amendment values show meaningful package details and empty values',()=>{
   const result=amendmentValue([{unit:'BX',quantity:2,gross_weight_kg:5,length_cm:10,width_cm:20,height_cm:30}],'packages')
   assert.match(result,/Box × 2/);assert.match(result,/10 × 20 × 30 cm/);assert.match(result,/Gross: 5 kg \/ package/)
   assert.equal(amendmentValue('AFTERNOON','preferred_run'),'3:00 PM')
+  const batches=amendmentValue([{batch_number:1,do_number:'DO-6BOX',weight_kg:6,packages:[{quantity:6,unit:'BX'}]}],'delivery_batches')
+  assert.match(batches,/DO-6BOX/);assert.match(batches,/6 × BX/)
+})
+
+test('DO and location search preserve ownership filtering results and intersect existing filters',async()=>{
+  const {filterRequests}=await import('../src/model.js')
+  const row={id:'7',customer_name:'Example customer',delivery_address:'Jalan Example',delivery_zone:'KV',status:'APPROVED',delivery_type:'NORMAL',requested_date:'2026-11-22',batches:[{do_number:'DO-6BOX'},{do_number:'DO-4BOX'}]}
+  assert.deepEqual(filterRequests([row],{search:'do-4box'}),[row])
+  assert.deepEqual(filterRequests([row],{search:'jalan example'}),[row])
+  assert.equal(filterRequests([row],{search:'DO-4BOX',status:'PENDING'}).length,0)
 })
 
 test('priority review is available to Logistics and Management only',async()=>{

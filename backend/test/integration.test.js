@@ -26,7 +26,9 @@ test('PostgreSQL + HTTP critical workflows in an isolated schema', {timeout: 120
     execFileSync(process.execPath, ['scripts/migrate.js'], {env, stdio: 'pipe'});
     assert.equal(Number((await db.query('SELECT count(*) FROM schema_migrations')).rows[0].count), (await readdir(migrations)).filter(f => /^\d{3}_.+\.sql$/.test(f)).length);
     await db.query(await readFile(new URL('../../database/seeds/001_demo_approval_workflows.sql', import.meta.url), 'utf8'));
-    const users = {}, tokens = {};
+    // Legacy-flow regression fixtures: new-request requirements have their own batch suite.
+  await db.query('ALTER TABLE delivery_requests ALTER COLUMN requires_batch_plan SET DEFAULT FALSE');
+  const users = {}, tokens = {};
     for (const role of ['SALES', 'PROCUREMENT', 'PRODUCT', 'LOGISTICS', 'MANAGEMENT', 'ADMIN', 'DRIVER']) {
       users[role] = (await db.query('INSERT INTO app_users(full_name,email,role) VALUES ($1,$2,$3) RETURNING *', [role, `${role.toLowerCase()}@test.invalid`, role])).rows[0];
       tokens[role] = randomBytes(32).toString('hex');

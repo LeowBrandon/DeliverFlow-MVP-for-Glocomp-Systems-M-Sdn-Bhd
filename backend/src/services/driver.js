@@ -8,14 +8,14 @@ const DRIVER_FIELDS = `
   r.customer_contact_name, r.customer_contact_phone,
   r.delivery_type, to_char(r.requested_date,'YYYY-MM-DD') AS requested_date,
   r.preferred_run, r.priority, r.urgency,
-  r.shipment_size, r.shipment_weight_kg, r.requirements`;
+  r.shipment_size, coalesce(b.weight_kg,r.shipment_weight_kg) AS shipment_weight_kg, r.requirements,b.batch_number,b.do_number,b.packages`;
 
 // Only schedules assigned to this driver. The driver id comes from the token, never from the browser.
 export async function listAssigned(pool, actor) {
   const { rows } = await pool.query(`SELECT ${DRIVER_FIELDS}
     FROM delivery_schedules s
     JOIN delivery_requests r ON r.id = s.delivery_request_id
-    JOIN vehicles v ON v.id = s.vehicle_id
+    JOIN vehicles v ON v.id = s.vehicle_id LEFT JOIN delivery_batches b ON b.id=s.batch_id
     WHERE s.driver_id = $1 AND s.status <> 'CANCELLED'
     ORDER BY s.scheduled_start, s.id`, [actor.id]);
   return rows;
@@ -25,7 +25,7 @@ export async function assignedDetail(pool, actor, scheduleId) {
   const { rows } = await pool.query(`SELECT ${DRIVER_FIELDS}
     FROM delivery_schedules s
     JOIN delivery_requests r ON r.id = s.delivery_request_id
-    JOIN vehicles v ON v.id = s.vehicle_id
+    JOIN vehicles v ON v.id = s.vehicle_id LEFT JOIN delivery_batches b ON b.id=s.batch_id
     WHERE s.id = $1 AND s.driver_id = $2`, [scheduleId, actor.id]);
   // Another driver's schedule gives the same 404 as one that doesn't exist.
   check(rows.length === 1, 404, 'Delivery not found');

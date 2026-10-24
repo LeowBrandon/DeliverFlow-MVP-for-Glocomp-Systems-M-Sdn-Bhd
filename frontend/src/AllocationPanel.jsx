@@ -1,3 +1,4 @@
+import {SharedTripAssignment} from './Availability'
 import {useState} from 'react'
 import {useAction,useQuery} from './hooks'
 import {Feedback,Field,QueryState} from './components'
@@ -9,7 +10,7 @@ function Notification({preview}) {
 }
 const myt=value=>value ? new Date(+new Date(value)+8*3600000).toISOString().slice(0,16) : ''
 
-function AllocationForm({api,detail,draft,onSaved,onConfirmed}) {
+function AllocationForm({api,detail,draft,onSaved,onConfirmed,batchId}) {
   const request=detail.request,normal=request.delivery_type==='NORMAL',hour=normal ? request.preferred_run==='MORNING'?'10':'15' : '09'
   const [vehicleId,setVehicleId]=useState(draft?.details.vehicle_id ?? ''),[driverId,setDriverId]=useState(draft?.details.driver_id ?? ''),[providerCode,setProviderCode]=useState(draft?.details.provider_code ?? '')
   const [mode,setMode]=useState(draft?.details.transport_mode ?? 'INTERNAL'),[kind,setKind]=useState(draft?.details.external_kind ?? 'DRIVER')
@@ -21,7 +22,7 @@ function AllocationForm({api,detail,draft,onSaved,onConfirmed}) {
     const value=name=>f.get(name)||null
     const details={transport_mode:mode,external_kind:kind,vehicle_id:value('vehicle_id'),driver_id:value('driver_id'),provider_code:value('provider_code'),provider_confirmed:f.has('provider_confirmed'),outsourcing_reason:value('outsourcing_reason'),tracking_number:value('tracking_number'),external_driver_name:value('external_driver_name'),external_driver_phone:value('external_driver_phone'),equipment_notes:value('equipment_notes'),permit_status:value('permit_status'),buffer_minutes:Number(f.get('buffer_minutes')),scheduled_start:value('scheduled_start')?timestamp(value('scheduled_start')):null,work_end:value('work_end')?timestamp(value('work_end')):null,confirmed_arrival:value('confirmed_arrival')?timestamp(value('confirmed_arrival')):null}
     await action.run(async notify=>{
-      const saved=await api.request(`/requests/${request.id}/allocation`,{method:'PUT',body:{version:draft?.version ?? 0,approval_instance_id:detail.approval_instance.id,details}})
+      const saved=await api.request(`/requests/${request.id}/allocation`,{method:'PUT',body:{version:draft?.version ?? 0,approval_instance_id:detail.approval_instance.id,details,...(batchId?{batch_id:batchId}:{})}})
       // Keep the latest version after a failed confirmation, so retry is possible without a stale draft.
       onSaved(saved)
       if(confirm) {
@@ -42,7 +43,7 @@ function AllocationForm({api,detail,draft,onSaved,onConfirmed}) {
         <Field label="Reason for outsourcing" wide><textarea name="outsourcing_reason" maxLength={1000} defaultValue={d.outsourcing_reason ?? ''}/></Field>
         {kind==='DRIVER' ? <><Field label="External driver name"><input name="external_driver_name" maxLength={150} defaultValue={d.external_driver_name ?? ''}/></Field><Field label="External driver phone" hint="Country code required; no employee account needed."><input name="external_driver_phone" type="tel" maxLength={30} placeholder="+60123456789" defaultValue={d.external_driver_phone ?? ''}/></Field></> : <Field label="Tracking number (if available)"><input name="tracking_number" maxLength={200} defaultValue={d.tracking_number ?? ''}/></Field>}
       </>}
-      <Field label="Allocation start (MYT)"><input name="scheduled_start" type="datetime-local" defaultValue={myt(d.scheduled_start)||`${request.requested_date}T${hour}:00`} readOnly={normal}/></Field>
+      <Field label="Allocation start (MYT)"><input name="scheduled_start" type="datetime-local" defaultValue={myt(d.scheduled_start)||`${request.requested_date}T${hour}:00`} readOnly={normal&&!batchId}/></Field>
       <Field label="Work end (MYT)"><input name="work_end" type="datetime-local" defaultValue={myt(d.work_end)||`${request.requested_date}T${hour==='10'?'12':'17'}:00`}/></Field>
       <Field label="Confirmed delivery arrival (MYT)"><input name="confirmed_arrival" type="datetime-local" defaultValue={myt(d.confirmed_arrival)||`${request.requested_date}T${hour}:00`}/></Field>
       <Field label="Return / recovery buffer (minutes)" hint="Added once after work end; included in conflict checks."><input name="buffer_minutes" type="number" min="0" max="1440" step="1" defaultValue={d.buffer_minutes ?? 0}/></Field>
@@ -52,13 +53,14 @@ function AllocationForm({api,detail,draft,onSaved,onConfirmed}) {
   </form>
 }
 
-export default function AllocationPanel({api,detail,reload,preview,onPreview}) {
+export default function AllocationPanel({api,detail,reload,preview,onPreview,batchId}) {
   const query=useQuery(api,`/requests/${detail.request.id}/allocation`),action=useAction()
   const [saved,setSaved]=useState(null)
-  const active=detail.schedules.filter(s=>s.status!=='CANCELLED'),draft=saved ?? query.data?.allocations.find(a=>a.status==='DRAFT')
+  const active=detail.schedules.filter(s=>s.status!=='CANCELLED'),draft=saved ?? query.data?.allocations.find(a=>a.status==='DRAFT'&&String(a.batch_id ?? '')===String(batchId ?? ''))
   const currentPreview=preview && active.some(s=>String(s.id)===String(preview.schedule_id)) ? preview : null
   return <section className="panel form-panel"><div className="panel-heading"><div><h2>Allocate resources</h2><p>Internal fleet or outsourced transport · draft → approval → confirmation</p></div></div><Feedback {...action}/><QueryState query={query}>
-    {!active.length && ['PENDING','APPROVED'].includes(detail.request.status) && <AllocationForm api={api} detail={detail} draft={draft} onSaved={setSaved} onConfirmed={result=>{onPreview(result.notification);reload()}}/>}
+    {!active.length && ['PENDING','APPROVED'].includes(detail.request.status) && <AllocationForm api={api} batchId={batchId} detail={detail} draft={draft} onSaved={setSaved} onConfirmed={result=>{setSaved(null);query.reload();onPreview(result.notification);reload()}}/>}
+    {batchId&&!active.length&&detail.request.delivery_type==='NORMAL'&&<SharedTripAssignment api={api} request={detail.request} batchId={batchId} reload={reload} onConfirmed={result=>{setSaved(null);query.reload();onPreview(result.notification)}}/>}
     {currentPreview && <Notification preview={currentPreview}/>}
     {active.map(s=><div key={s.id} className="allocation-booked"><h3>{s.transport_mode==='OUTSOURCED'?`Outsourced · ${s.provider_name}`:`Internal · Schedule #${s.id}`}</h3><p>{s.external_driver_name || (s.driver_id?`Driver #${s.driver_id}`:'Driver not assigned')}{s.tracking_number && ` · Tracking: ${s.tracking_number}`}</p>
       {query.data?.allocations.filter(a=>String(a.schedule_id)===String(s.id)).map(a=><div key={a.id}><p>Arrival: {timeLabel(a.details.confirmed_arrival)} · Return buffer: {a.details.buffer_minutes} min · Permit: {a.details.permit_status}</p>{a.details.equipment_notes && <p>Equipment / handling: {a.details.equipment_notes}</p>}</div>)}

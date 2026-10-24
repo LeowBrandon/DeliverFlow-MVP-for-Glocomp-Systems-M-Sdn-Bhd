@@ -1,5 +1,6 @@
 export function amendmentValue(value,field) {
   if(value==null || value==='') return 'Not provided'
+  if(field==='delivery_batches') return value.length?value.map(b=>['Batch '+b.batch_number,'DO '+b.do_number,b.weight_kg?b.weight_kg+' kg':null,b.packages?.map(p=>`${p.quantity} × ${p.unit}`).join(', '),b.requested_date,b.scheduled_start?new Date(b.scheduled_start).toLocaleString('en-MY',{timeZone:'Asia/Kuala_Lumpur'}):null,b.status].filter(Boolean).join(' · ')).join('\n'):'No delivery batches'
   if(field==='packages') return value.length ? value.map(p=>[
     `${({BX:'Box',PL:'Pallet',CTN:'Carton'})[p.unit] ?? p.unit} × ${p.quantity}`,
     p.length_cm?`${p.length_cm} × ${p.width_cm} × ${p.height_cm} cm`:null,

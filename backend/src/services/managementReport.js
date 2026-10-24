@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { check } from '../errors.js';
 import { bodyObject, date } from '../validation.js';
+import {completedRequestSql} from './batches.js';
 
 export function reportPeriod(input) {
   bodyObject(input, ['from', 'to']);
@@ -15,7 +16,7 @@ export function reportPeriod(input) {
 export const REPORT_SQL = `WITH scoped AS (
   SELECT r.status, r.requested_date, r.estimated_cost_rm,
     r.status IN ('PENDING','APPROVED') AS eligible,
-    EXISTS (SELECT 1 FROM delivery_schedules s WHERE s.delivery_request_id=r.id AND s.status='COMPLETED') AS completed,
+    ${completedRequestSql('r')} AS completed,
     EXISTS (SELECT 1 FROM delivery_schedules s WHERE s.delivery_request_id=r.id AND s.status<>'CANCELLED') AS scheduled
   FROM delivery_requests r WHERE r.requested_date BETWEEN $1::date AND $2::date
 )
@@ -36,7 +37,7 @@ FROM scoped`;
 const definitions = [
   ['total_requests', 'All requests', 'requests', 'All requests whose requested delivery date falls in the selected period.'],
   ['eligible_requests', 'Eligible deliveries', 'requests', 'Requests currently PENDING or APPROVED. Excludes drafts, rejected and cancelled requests.'],
-  ['completed_requests', 'Recorded completions', 'requests', 'Eligible requests with at least one COMPLETED schedule. Depends on completion records supplied by the driver workflow.'],
+  ['completed_requests', 'Recorded completions', 'requests', 'Eligible requests with all planned batches completed; legacy requests use their recorded completion.'],
   ['outstanding_requests', 'Outstanding deliveries', 'requests', 'Eligible requests without a COMPLETED schedule. May include future deliveries.'],
   ['completion_rate', 'Recorded completion rate', '%', 'Recorded completions divided by eligible deliveries. Not an on-time delivery rate.'],
   ['pending_approval', 'Awaiting approval', 'requests', 'Requests with current PENDING status.'],

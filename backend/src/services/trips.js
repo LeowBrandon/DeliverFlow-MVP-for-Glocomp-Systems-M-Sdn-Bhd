@@ -1,6 +1,7 @@
 import { check } from '../errors.js';
 import { bodyObject, date, id, number, scheduleInput, text } from '../validation.js';
 import { transaction } from './deliveries.js';
+import {batchContext,batchRequest,notifyBatchSchedule} from './batches.js';
 
 // Shared by legacy scheduling and trip operations. Serializes capacity/resource decisions.
 export const SCHEDULING_LOCK = 7512403;
@@ -47,15 +48,17 @@ export async function assignTrip(pool, actor, requestId, body) {
 }
 
 export async function assignTripInTransaction(db, actor, requestId, body) {
-  bodyObject(body, ['trip_id']);
+  bodyObject(body, ['trip_id','batch_id']);
   const tripId = id(String(body.trip_id ?? ''));
     await db.query('SELECT pg_advisory_xact_lock($1)', [SCHEDULING_LOCK]);
     const trip = (await db.query('SELECT * FROM delivery_trips WHERE id=$1 FOR UPDATE', [tripId])).rows[0];
     check(trip && trip.status === 'OPEN' && +trip.scheduled_start > Date.now(), 409, 'Trip is not open for bookings');
-    const request = (await db.query("SELECT *,to_char(requested_date,'YYYY-MM-DD') AS requested_date FROM delivery_requests WHERE id=$1 FOR UPDATE", [requestId])).rows[0];
+    let request = (await db.query("SELECT *,to_char(requested_date,'YYYY-MM-DD') AS requested_date FROM delivery_requests WHERE id=$1 FOR UPDATE", [requestId])).rows[0];
     check(request, 404, 'Request not found');
     check(request.status === 'APPROVED', 409, 'Only approved requests can be scheduled');
     check(!request.priority_review_required,409,'Logistics or Management must review priority and urgency before scheduling');
+    const batch=await batchContext(db,request,body.batch_id);
+    request=batchRequest(request,batch,trip.scheduled_start);
     check(request.delivery_type === 'NORMAL', 422, 'Shared trips support Normal delivery; use flexible scheduling for Project / Event');
     check(zoneKey(request.delivery_zone) === zoneKey(trip.delivery_zone), 422, 'Request zone must match the trip zone');
     scheduleInput({vehicle_id: trip.vehicle_id, driver_id: trip.driver_id, scheduled_start: trip.scheduled_start.toISOString(), scheduled_end: trip.scheduled_end.toISOString()}, request);
@@ -63,18 +66,19 @@ export async function assignTripInTransaction(db, actor, requestId, body) {
     const driver = (await db.query('SELECT * FROM app_users WHERE id=$1 FOR UPDATE', [trip.driver_id])).rows[0];
     check(vehicle?.is_active && driver?.is_active && driver.role === 'DRIVER', 422, 'Trip vehicle or driver is unavailable');
     check(!request.requested_vehicle_type || request.requested_vehicle_type === vehicle.vehicle_type, 422, 'Vehicle type does not match request');
-    const usage = (await db.query(`SELECT count(*)::int AS stops,coalesce(sum(r.shipment_weight_kg),0) AS kg
-      FROM delivery_schedules s JOIN delivery_requests r ON r.id=s.delivery_request_id WHERE s.trip_id=$1 AND s.status<>'CANCELLED'`, [tripId])).rows[0];
+    const usage = (await db.query(`SELECT count(*)::int AS stops,coalesce(sum(coalesce(b.weight_kg,r.shipment_weight_kg)),0) AS kg
+      FROM delivery_schedules s JOIN delivery_requests r ON r.id=s.delivery_request_id LEFT JOIN delivery_batches b ON b.id=s.batch_id WHERE s.trip_id=$1 AND s.status<>'CANCELLED'`, [tripId])).rows[0];
     check(usage.stops < trip.max_stops, 409, 'Trip has no remaining delivery stops');
     // Compare hundredths of kg, avoiding floating point additions around capacity boundaries.
     check(vehicle.capacity_confirmed && vehicle.max_load_kg != null && Math.round(Number(usage.kg)*100) + Math.round(Number(request.shipment_weight_kg)*100) <= Math.round(Number(vehicle.max_load_kg)*100), 409, 'Trip has insufficient remaining load capacity');
     const existing = (await db.query(`SELECT 1 FROM delivery_schedules WHERE status<>'CANCELLED' AND
-      (delivery_request_id=$1 OR ((vehicle_id=$2 OR driver_id=$3) AND trip_id IS DISTINCT FROM $4::bigint AND scheduled_start<$6 AND scheduled_end>$5)) LIMIT 1`,
-    [requestId,trip.vehicle_id,trip.driver_id,tripId,trip.scheduled_start,trip.scheduled_end])).rowCount;
+      ((delivery_request_id=$1 AND ($7::bigint IS NULL OR batch_id=$7)) OR ((vehicle_id=$2 OR driver_id=$3) AND trip_id IS DISTINCT FROM $4::bigint AND scheduled_start<$6 AND scheduled_end>$5)) LIMIT 1`,
+    [requestId,trip.vehicle_id,trip.driver_id,tripId,trip.scheduled_start,trip.scheduled_end,batch?.id ?? null])).rowCount;
     check(!existing, 409, 'Request is already scheduled or resources conflict');
-    const saved = (await db.query(`INSERT INTO delivery_schedules(delivery_request_id,vehicle_id,driver_id,scheduled_start,scheduled_end,scheduled_by,trip_id)
-      VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *`, [requestId,trip.vehicle_id,trip.driver_id,trip.scheduled_start,trip.scheduled_end,actor.id,tripId])).rows[0];
+    const saved = (await db.query(`INSERT INTO delivery_schedules(delivery_request_id,vehicle_id,driver_id,scheduled_start,scheduled_end,scheduled_by,trip_id,batch_id)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`, [requestId,trip.vehicle_id,trip.driver_id,trip.scheduled_start,trip.scheduled_end,actor.id,tripId,batch?.id ?? null])).rows[0];
     await record(db, actor, tripId, 'request_assigned', {request_id: requestId, schedule_id: saved.id});
+    await notifyBatchSchedule(db,actor,saved,'Assigned delivery batch to a shared trip');
     return saved;
 }
 
@@ -106,11 +110,11 @@ export async function availability(pool, query, operational = false) {
   const settings=(await db.query('SELECT limited_load_percent,limited_stops FROM delivery_availability_settings WHERE id=TRUE')).rows[0];
   const rows = (await db.query(`SELECT t.id,t.delivery_zone,t.scheduled_start,t.scheduled_end,t.max_stops,
     v.vehicle_type,v.max_load_kg,v.capacity_confirmed,v.is_active AS vehicle_active,d.is_active AS driver_active,d.role AS driver_role,
-    count(s.id)::int AS used_stops,coalesce(sum(r.shipment_weight_kg),0) AS used_kg,
+    count(s.id)::int AS used_stops,coalesce(sum(coalesce(b.weight_kg,r.shipment_weight_kg)),0) AS used_kg,
     CASE WHEN $2 THEN v.plate_number END AS plate_number,CASE WHEN $2 THEN d.full_name END AS driver_name
     FROM delivery_trips t JOIN vehicles v ON v.id=t.vehicle_id JOIN app_users d ON d.id=t.driver_id
     LEFT JOIN delivery_schedules s ON s.trip_id=t.id AND s.status<>'CANCELLED'
-    LEFT JOIN delivery_requests r ON r.id=s.delivery_request_id
+    LEFT JOIN delivery_requests r ON r.id=s.delivery_request_id LEFT JOIN delivery_batches b ON b.id=s.batch_id
     WHERE t.status='OPEN' AND t.scheduled_start >= $1::timestamptz AND t.scheduled_start < $1::timestamptz+$3::int*INTERVAL '24 hours'
     GROUP BY t.id,v.id,d.id ORDER BY t.scheduled_start,t.id`, [start,operational,days])).rows;
   const exclusive = (await db.query(`SELECT s.id,r.delivery_zone,r.delivery_type,s.scheduled_start,s.scheduled_end,v.vehicle_type,

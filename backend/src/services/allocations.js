@@ -1,3 +1,4 @@
+import {batchContext,batchRequest,notifyBatchSchedule} from './batches.js';
 import {check} from '../errors.js';
 import {bodyObject,driverPhone,id,number,scheduleInput,text} from '../validation.js';
 import {transaction,scheduleInTransaction,canRead} from './deliveries.js';
@@ -55,20 +56,20 @@ export async function allocationDetail(db,actor,requestId) {
   return {allocations,notifications,notification_mode:'UAT_SIMULATED'};
 }
 export async function saveAllocation(pool,actor,requestId,body) {
-  staff(actor);bodyObject(body,['version','approval_instance_id','details']);
+  staff(actor);bodyObject(body,['version','approval_instance_id','details','batch_id']);
   const version=number(body.version,'Draft version',0,2147483646,0),instanceId=id(String(body.approval_instance_id ?? ''));
   const input=allocationInput(body.details);
   return transaction(pool,async db=>{
     await db.query('SELECT pg_advisory_xact_lock($1)',[SCHEDULING_LOCK]);
     const request=(await db.query('SELECT * FROM delivery_requests WHERE id=$1 FOR UPDATE',[requestId])).rows[0];
     check(request,404,'Request not found');check(['PENDING','APPROVED'].includes(request.status),409,'Only pending or approved requests can be planned');
-    check(!(await db.query("SELECT 1 FROM delivery_schedules WHERE delivery_request_id=$1 AND status<>'CANCELLED'",[requestId])).rowCount,409,'Undo the existing planned booking before reallocating');
+    const batch=await batchContext(db,request,body.batch_id);
     const instance=(await db.query('SELECT id FROM delivery_approval_instances WHERE delivery_request_id=$1 AND superseded_at IS NULL',[requestId])).rows[0];
     check(String(instance?.id)===instanceId,409,'Request changed. Refresh and review the current approval requirements');
-    const before=(await db.query("SELECT * FROM logistics_allocations WHERE delivery_request_id=$1 AND status='DRAFT' FOR UPDATE",[requestId])).rows[0];
+    const before=(await db.query("SELECT * FROM logistics_allocations WHERE delivery_request_id=$1 AND batch_id IS NOT DISTINCT FROM $2::bigint AND status='DRAFT' FOR UPDATE",[requestId,batch?.id ?? null])).rows[0];
     check((before?.version ?? 0)===version,409,'Draft changed. Refresh before saving');
     const saved=before ? (await db.query('UPDATE logistics_allocations SET details=$2,approval_instance_id=$3,version=version+1,updated_by=$4,updated_at=NOW() WHERE id=$1 RETURNING *',[before.id,JSON.stringify(input),instanceId,actor.id])).rows[0] :
-      (await db.query('INSERT INTO logistics_allocations(delivery_request_id,approval_instance_id,details,updated_by) VALUES($1,$2,$3,$4) RETURNING *',[requestId,instanceId,JSON.stringify(input),actor.id])).rows[0];
+      (await db.query('INSERT INTO logistics_allocations(delivery_request_id,approval_instance_id,details,updated_by,batch_id) VALUES($1,$2,$3,$4,$5) RETURNING *',[requestId,instanceId,JSON.stringify(input),actor.id,batch?.id ?? null])).rows[0];
     await audit(db,actor,'allocation',saved.id,before ?? null,{...saved,reason:'Saved allocation draft; no resources reserved'});
     return saved;
   });
@@ -81,8 +82,8 @@ async function previewInTransaction(db,actor,schedule) {
   const receipt=(await db.query(`INSERT INTO driver_notification_previews(schedule_id,pod_link_id,recipient_phone,created_by)
     VALUES($1,$2,$3,$4) RETURNING *`,[schedule.id,link.id,recipient,actor.id])).rows[0];
   // No external network call. The raw secret is returned once, never in audit/DB/logs.
-  const order=(await db.query('SELECT so_number,po_number FROM delivery_requests WHERE id=$1',[schedule.delivery_request_id])).rows[0];
-  return {...receipt,url:link.url,expires_at:link.expires_at,message:`DeliverFlow delivery DF-${String(schedule.delivery_request_id).padStart(4,'0')}\nSO: ${order.so_number ?? 'Not recorded (legacy)'} | PO: ${order.po_number ?? 'Not provided'}\nScheduled: ${new Date(schedule.scheduled_start).toLocaleString('en-MY',{timeZone:'Asia/Kuala_Lumpur'})} MYT\nView delivery and submit POD: ${link.url}`};
+  const order=(await db.query('SELECT r.so_number,r.po_number,b.do_number FROM delivery_requests r LEFT JOIN delivery_batches b ON b.id=$2 WHERE r.id=$1',[schedule.delivery_request_id,schedule.batch_id])).rows[0];
+  return {...receipt,url:link.url,expires_at:link.expires_at,message:`DeliverFlow delivery DF-${String(schedule.delivery_request_id).padStart(4,'0')}\nSO: ${order.so_number ?? 'Not recorded (legacy)'} | PO: ${order.po_number ?? 'Not provided'} | DO: ${order.do_number ?? 'Not recorded (legacy)'}\nScheduled: ${new Date(schedule.scheduled_start).toLocaleString('en-MY',{timeZone:'Asia/Kuala_Lumpur'})} MYT\nView delivery and submit POD: ${link.url}`};
 }
 export async function regeneratePreview(pool,actor,scheduleId) {
   staff(actor);
@@ -104,10 +105,10 @@ export async function confirmSharedAllocation(pool,actor,requestId,body) {
     const instance=(await db.query('SELECT * FROM delivery_approval_instances WHERE delivery_request_id=$1 AND superseded_at IS NULL',[requestId])).rows[0];
     check(instance?.status==='APPROVED',409,'Complete all required approvals before booking');
     check(!(await db.query("SELECT 1 FROM delivery_approval_instance_steps WHERE approval_instance_id=$1 AND is_required AND status<>'APPROVED'",[instance.id])).rowCount,409,'Required approvals are incomplete');
-    const draft=(await db.query("SELECT * FROM logistics_allocations WHERE delivery_request_id=$1 AND status='DRAFT' FOR UPDATE",[requestId])).rows[0];
+    const draft=(await db.query("SELECT * FROM logistics_allocations WHERE delivery_request_id=$1 AND batch_id IS NOT DISTINCT FROM $2::bigint AND status='DRAFT' FOR UPDATE",[requestId,schedule.batch_id])).rows[0];
     const details={transport_mode:'INTERNAL',trip_id:schedule.trip_id,vehicle_id:schedule.vehicle_id,driver_id:schedule.driver_id,scheduled_start:schedule.scheduled_start,work_end:schedule.scheduled_end,buffer_minutes:0,reason:'Assigned to an existing shared trip'};
     const allocation=draft ? (await db.query("UPDATE logistics_allocations SET approval_instance_id=$2,status='CONFIRMED',schedule_id=$3,details=$4,version=version+1,updated_by=$5,updated_at=NOW() WHERE id=$1 RETURNING *",[draft.id,instance.id,schedule.id,JSON.stringify(details),actor.id])).rows[0] :
-      (await db.query("INSERT INTO logistics_allocations(delivery_request_id,approval_instance_id,status,schedule_id,details,updated_by) VALUES($1,$2,'CONFIRMED',$3,$4,$5) RETURNING *",[requestId,instance.id,schedule.id,JSON.stringify(details),actor.id])).rows[0];
+      (await db.query("INSERT INTO logistics_allocations(delivery_request_id,approval_instance_id,status,schedule_id,details,updated_by,batch_id) VALUES($1,$2,'CONFIRMED',$3,$4,$5,$6) RETURNING *",[requestId,instance.id,schedule.id,JSON.stringify(details),actor.id,schedule.batch_id])).rows[0];
     const notification=await previewInTransaction(db,actor,schedule);
     await audit(db,actor,'allocation',allocation.id,draft ?? null,{...allocation,reason:'Shared-trip confirmation; UAT notification only'});
     return {allocation,schedule,notification,notification_mode:'UAT_SIMULATED'};
@@ -126,6 +127,7 @@ export async function confirmAllocation(pool,actor,requestId,body) {
     const instance=(await db.query('SELECT * FROM delivery_approval_instances WHERE delivery_request_id=$1 AND superseded_at IS NULL',[requestId])).rows[0];
     check(instance?.status==='APPROVED' && String(instance.id)===String(draft.approval_instance_id),409,'Request changed. Save a reviewed draft against the current approval');
     check(!(await db.query("SELECT 1 FROM delivery_approval_instance_steps WHERE approval_instance_id=$1 AND is_required AND status<>'APPROVED'",[instance.id])).rowCount,409,'Required approvals are incomplete');
+    const batch=await batchContext(db,request,draft.batch_id);
     const input=allocationInput(draft.details);
     check(input.scheduled_start && input.work_end && input.confirmed_arrival,422,'Enter allocation start, work end and confirmed arrival');
     check(input.permit_status!=='PENDING',422,'Resolve the pending permit before confirming');
@@ -136,19 +138,20 @@ export async function confirmAllocation(pool,actor,requestId,body) {
     if(input.transport_mode==='INTERNAL') {
       check(input.driver_id && input.vehicle_id,422,'Choose a driver and vehicle before confirming');
       await checkDriverPhoneAvailable(db,await readDriverPhone(db,input.driver_id),input.scheduled_start,end);
-      schedule=await scheduleInTransaction(db,actor,requestId,{vehicle_id:input.vehicle_id,driver_id:input.driver_id,scheduled_start:input.scheduled_start,scheduled_end:end});
+      schedule=await scheduleInTransaction(db,actor,requestId,{vehicle_id:input.vehicle_id,driver_id:input.driver_id,scheduled_start:input.scheduled_start,scheduled_end:end,batch_id:batch?.id});
     } else {
       check(input.provider_confirmed && input.outsourcing_reason,422,'Confirm provider availability and enter the outsourcing reason');
       provider=(await db.query("SELECT * FROM transport_services WHERE code=$1 AND code<>'OWN' AND is_active=TRUE FOR SHARE",[input.provider_code])).rows[0];
       check(provider,422,'Choose an active external transport provider');
-      scheduleInput({vehicle_id:'1',scheduled_start:input.scheduled_start,scheduled_end:end},request); // Time validation only; no fake vehicle is stored.
-      check(!(await db.query("SELECT 1 FROM delivery_schedules WHERE delivery_request_id=$1 AND status<>'CANCELLED'",[requestId])).rowCount,409,'Request already has a booking');
+      scheduleInput({vehicle_id:'1',scheduled_start:input.scheduled_start,scheduled_end:end},batchRequest(request,batch,input.scheduled_start)); // Time validation only; no fake vehicle is stored.
+      check(!(await db.query("SELECT 1 FROM delivery_schedules WHERE delivery_request_id=$1 AND ($2::bigint IS NULL OR batch_id=$2) AND status<>'CANCELLED'",[requestId,batch?.id ?? null])).rowCount,409,'Request already has a booking');
       if(input.external_kind==='DRIVER') {
         check(input.external_driver_name && input.external_driver_phone,422,'Enter the external driver name and phone');
         await checkDriverPhoneAvailable(db,input.external_driver_phone,input.scheduled_start,end);
       }
-      schedule=(await db.query(`INSERT INTO delivery_schedules(delivery_request_id,scheduled_start,scheduled_end,scheduled_by,transport_mode,provider_name,external_driver_name,external_driver_phone,tracking_number)
-        VALUES($1,$2,$3,$4,'OUTSOURCED',$5,$6,$7,$8) RETURNING *`,[requestId,input.scheduled_start,end,actor.id,provider.provider_name,input.external_driver_name,input.external_driver_phone,input.tracking_number])).rows[0];
+      schedule=(await db.query(`INSERT INTO delivery_schedules(delivery_request_id,scheduled_start,scheduled_end,scheduled_by,transport_mode,provider_name,external_driver_name,external_driver_phone,tracking_number,batch_id)
+        VALUES($1,$2,$3,$4,'OUTSOURCED',$5,$6,$7,$8,$9) RETURNING *`,[requestId,input.scheduled_start,end,actor.id,provider.provider_name,input.external_driver_name,input.external_driver_phone,input.tracking_number,batch?.id ?? null])).rows[0];
+      await notifyBatchSchedule(db,actor,schedule,'Outsourced transport confirmed for this delivery batch');
     }
     const saved=(await db.query("UPDATE logistics_allocations SET status='CONFIRMED',schedule_id=$2,details=$3,updated_by=$4,updated_at=NOW(),version=version+1 WHERE id=$1 RETURNING *",[draft.id,schedule.id,JSON.stringify({...input,provider_snapshot:provider ?? null}),actor.id])).rows[0];
     const notification=input.transport_mode==='OUTSOURCED' && input.external_kind==='COURIER' ? null : await previewInTransaction(db,actor,schedule);

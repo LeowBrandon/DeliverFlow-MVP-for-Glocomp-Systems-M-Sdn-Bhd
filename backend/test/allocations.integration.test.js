@@ -16,6 +16,8 @@ test('allocation handoff: approvals, reservations, external drivers and UAT noti
     const dir=new URL('../../database/migrations/',import.meta.url);
     for(const file of (await readdir(dir)).filter(n=>/^\d{3}_.+\.sql$/.test(n)).sort()) await db.query(await readFile(new URL(file,dir),'utf8'));
     await db.query(await readFile(new URL('../../database/seeds/001_demo_approval_workflows.sql',import.meta.url),'utf8'));
+  // Legacy-flow regression fixtures: new-request requirements have their own batch suite.
+  await db.query('ALTER TABLE delivery_requests ALTER COLUMN requires_batch_plan SET DEFAULT FALSE');
     const tokens={},users={};
     for(const role of ['SALES','LOGISTICS','MANAGEMENT','ADMIN','DRIVER']) {
       users[role]=(await db.query('INSERT INTO app_users(full_name,email,role) VALUES($1,$2,$3) RETURNING id',[`Allocation ${role}`,`allocate.${role}@test.invalid`,role])).rows[0].id;

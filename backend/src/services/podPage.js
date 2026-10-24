@@ -46,10 +46,11 @@ export async function renderPodPage(pool, secret, {nonce=randomBytes(18).toStrin
   const d = (await pool.query(`SELECT s.id AS schedule_id, s.scheduled_start, s.scheduled_end,
       coalesce(v.plate_number,s.provider_name) AS plate_number, r.id AS request_id, r.so_number, r.po_number, r.customer_name, r.delivery_address, r.delivery_zone,
       r.customer_contact_name, r.customer_contact_phone, r.requirements,
-      r.shipment_size, r.shipment_weight_kg
+      r.shipment_size,coalesce(b.weight_kg,r.shipment_weight_kg) AS shipment_weight_kg,b.batch_number,b.do_number,b.packages
     FROM delivery_schedules s
     JOIN delivery_requests r ON r.id=s.delivery_request_id
     LEFT JOIN vehicles v ON v.id=s.vehicle_id
+    LEFT JOIN delivery_batches b ON b.id=s.batch_id
     WHERE s.id=$1`, [link.schedule_id])).rows[0];
   const reasons = (await pool.query('SELECT id,label,requires_remarks FROM delivery_failure_reasons WHERE is_active=TRUE ORDER BY sort_order,id')).rows;
   const when = d.scheduled_start ? new Date(d.scheduled_start).toLocaleString('en-MY', {timeZone:'Asia/Kuala_Lumpur', dateStyle:'medium', timeStyle:'short'}) : '—';
@@ -62,6 +63,8 @@ export async function renderPodPage(pool, secret, {nonce=randomBytes(18).toStrin
       <dt>Request</dt><dd>DF-${escape(String(d.request_id).padStart(4,'0'))}</dd>
       <dt>SO Number</dt><dd>${escape(d.so_number ?? 'Not recorded (legacy)')}</dd>
       <dt>PO Number</dt><dd>${escape(d.po_number ?? 'Not provided')}</dd>
+      <dt>DO Number</dt><dd>${escape(d.do_number ?? 'Not recorded (legacy)')}</dd>
+      ${d.batch_number?`<dt>Delivery batch</dt><dd>${escape(d.batch_number)}</dd><dt>This batch packages</dt><dd>${escape(d.packages.map(p=>p.quantity+' × '+p.unit).join(', '))}</dd>`:''}
       <dt>Customer</dt><dd>${escape(d.customer_name)}</dd>
       <dt>Address</dt><dd>${escape(d.delivery_address)}</dd>
       ${d.delivery_zone ? `<dt>Zone</dt><dd>${escape(d.delivery_zone)}</dd>` : ''}
@@ -101,6 +104,7 @@ export async function renderPodPage(pool, secret, {nonce=randomBytes(18).toStrin
     <button id="fail" type="button" class="alt">Cannot complete this delivery</button>
     <p class="note" id="geo">Location: not captured.</p>
     <script nonce="${nonce}">
+      const batchDelivery=${JSON.stringify(Boolean(d.batch_number))};
       const PATH='/api/pod/'+${JSON.stringify(secret)};
       const demoReturn=${JSON.stringify(demo?'<p class="note"><a href="/demo">Back to demo roles</a> · Synthetic test delivery</p>':'')};
       if(demoReturn) document.querySelector('main').insertAdjacentHTML('beforeend',demoReturn);
@@ -168,7 +172,7 @@ export async function renderPodPage(pool, secret, {nonce=randomBytes(18).toStrin
           const r=await fetch(PATH+'/submit',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
           const data=await r.json();
           if(!r.ok) throw Error(data.error||'Submission failed');
-          document.querySelector('main').innerHTML='<div class="done"><div class="tick">'+(payload.outcome==='COMPLETED'?'✅':'📝')+'</div><h1>'+(payload.outcome==='COMPLETED'?'Delivery confirmed':'Problem recorded')+'</h1><p class="sub">'+(payload.outcome==='COMPLETED'?'Thank you. The delivery is marked complete.':'The logistics team will arrange a retry.')+'</p></div>'+demoReturn;
+          document.querySelector('main').innerHTML='<div class="done"><div class="tick">'+(payload.outcome==='COMPLETED'?'✅':'📝')+'</div><h1>'+(payload.outcome==='COMPLETED'?'Delivery confirmed':'Problem recorded')+'</h1><p class="sub">'+(payload.outcome==='COMPLETED'?(batchDelivery?'Thank you. This delivery batch is complete. Other batches may still be outstanding.':'Thank you. The delivery is marked complete.'):'The logistics team will arrange a retry.')+'</p></div>'+demoReturn;
         }catch(e){submitting=false;sync();notify(e.message,false);}
       };
       const gps=()=>({latitude:position?Number(position.latitude.toFixed(6)):null,longitude:position?Number(position.longitude.toFixed(6)):null,gps_accuracy_m:position?Number(position.accuracy.toFixed(2)):null});
