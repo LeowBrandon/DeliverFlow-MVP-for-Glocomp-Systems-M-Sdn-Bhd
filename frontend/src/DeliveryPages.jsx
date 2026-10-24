@@ -113,11 +113,11 @@ function LogisticsPackaging({api,user,detail,reload}) {
   async function save(e) {
     e.preventDefault()
     await action.run(async()=>{
-      await api.request(`/requests/${detail.request.id}/packaging`, {method:'PUT',body:{packages:packagingPayload(rows),expected_packages:detail.request.packages ?? [],approval_instance_id:detail.approval_instance.id}})
+      await api.request(`/requests/${detail.request.id}/packaging`, {method:'PUT',body:{packages:packagingPayload(rows),expected_packages:detail.request.packages ?? [],approval_instance_id:detail.approval_instance.id,reason:new FormData(e.currentTarget).get('reason')}})
       reload()
     })
   }
-  return <form onSubmit={save}><h3>Logistics packaging review</h3><p className="hint">Save packaging before approving. Packaging weights are recorded separately; they do not replace the requester’s estimate or change pricing and reserved capacity.</p><Feedback {...action}/><PackageEditor rows={rows} onChange={setRows}/>{rows.length>0 && <p>Total packaging gross weight: <strong>{packageGrossWeight(rows)} kg</strong></p>}<div className="form-footer"><span>Changes are recorded in request history.</span><button className="primary" disabled={action.busy}>{action.busy?'Saving…':'Save packaging'}</button></div></form>
+  return <form onSubmit={save}><h3>Logistics packaging review</h3><p className="hint">Save packaging before approving. Packaging weights are recorded separately; they do not replace the requester’s estimate or change pricing and reserved capacity.</p><Feedback {...action}/><PackageEditor rows={rows} onChange={setRows}/>{rows.length>0 && <p>Total packaging gross weight: <strong>{packageGrossWeight(rows)} kg</strong></p>}<Field label="Reason for packaging update *"><textarea name="reason" required maxLength={1000} defaultValue="Logistics packaging review" rows={2}/></Field><div className="form-footer"><span>The requester is notified when packaging changes.</span><button className="primary" disabled={action.busy}>{action.busy?'Saving…':'Save packaging'}</button></div></form>
 }
 
 function ScheduleForm({api, request, reload, onConfirmed}) {

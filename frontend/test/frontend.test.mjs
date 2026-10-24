@@ -2,6 +2,15 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {createApi} from '../src/api.js'
 import {reportPreset, reportValue} from '../src/managementReportModel.js'
+import {amendmentValue} from '../src/requestUpdates.js'
+
+test('amendment values show meaningful package details and empty values',()=>{
+  assert.equal(amendmentValue(null,'po_number'),'Not provided')
+  assert.equal(amendmentValue([],'packages'),'No packaging recorded')
+  const result=amendmentValue([{unit:'BX',quantity:2,gross_weight_kg:5,length_cm:10,width_cm:20,height_cm:30}],'packages')
+  assert.match(result,/Box × 2/);assert.match(result,/10 × 20 × 30 cm/);assert.match(result,/Gross: 5 kg \/ package/)
+  assert.equal(amendmentValue('AFTERNOON','preferred_run'),'3:00 PM')
+})
 
 test('priority review is available to Logistics and Management only',async()=>{
   const {canReviewPriority}=await import('../src/model.js')

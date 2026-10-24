@@ -5,6 +5,7 @@ import {SCHEDULING_LOCK} from './trips.js';
 import {enforcePolicies} from './rules.js';
 import {selectApprovalWorkflow} from './approvalRuleEngine.js';
 import {audit} from './configuration.js';
+import {notifyRequestAmendment} from './requestUpdates.js';
 
 export async function reviewPriority(pool,actor,requestId,body) {
   check(['LOGISTICS','MANAGEMENT'].includes(actor.role),403,'Only Logistics or Management can decide priority and urgency');
@@ -35,6 +36,7 @@ export async function reviewPriority(pool,actor,requestId,body) {
     await audit(db,actor,'request_priority',requestId,{priority:before.priority,urgency:before.urgency,approval_instance_id:previous.id,review_required:before.priority_review_required},
       {priority:request.priority,urgency:request.urgency,approval_instance_id:instance.id,review_required:false,reviewer_role:actor.role,reason});
     const {pricing_snapshot,policy_snapshot,...publicRequest}=request;
+    await notifyRequestAmendment(db,actor,before,request,'PRIORITY',reason);
     return {request:publicRequest,approval_instance:instance};
   });
 }

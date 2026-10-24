@@ -4,6 +4,7 @@ import { enforcePolicies } from './rules.js';
 import { selectApprovalWorkflow } from './approvalRuleEngine.js';
 import { SCHEDULING_LOCK, resourceConflict } from './trips.js';
 import { resolveBusinessDetails } from './businessDetails.js';
+import {notifyRequestAmendment} from './requestUpdates.js';
 
 export async function transaction(pool, work) {
   const db = await pool.connect();
@@ -62,6 +63,7 @@ export async function submit(pool, actor, body, requestId = null, reason = null,
     const instance = await createApprovalSnapshot(db,request,workflow,facts.requester_role);
     if(requestId) await db.query(`INSERT INTO configuration_audit_records(actor_id,entity_type,entity_id,before_value,after_value) VALUES ($1,'request_correction',$2,$3,$4)`,
       [actor.id,String(requestId),JSON.stringify({approval_instance_id:previous?.id,so_number:before.so_number,po_number:before.po_number}),JSON.stringify({reason,approval_instance_id:instance.id,so_number:request.so_number,po_number:request.po_number})]);
+    if(requestId) await notifyRequestAmendment(db,actor,before,request,'REQUEST',reason);
     return {request, approval_instance: instance};
   });
 }
@@ -90,7 +92,8 @@ export function canRead(actor, request) {
 
 export async function savePackaging(pool, actor, requestId, body) {
   check(actor.role === 'LOGISTICS', 403, 'Only Logistics can edit packaging');
-  bodyObject(body, ['packages', 'expected_packages', 'approval_instance_id']);
+  bodyObject(body, ['packages', 'expected_packages', 'approval_instance_id','reason']);
+  const reason=body.reason===undefined?'Logistics updated packaging':text(body.reason,'Packaging change reason',1000);
   check(Array.isArray(body.packages) && Array.isArray(body.expected_packages), 400, 'Packaging and previous packaging are required');
   const packages = packageInput(body.packages);
   const instanceId = id(String(body.approval_instance_id ?? ''));
@@ -104,7 +107,8 @@ export async function savePackaging(pool, actor, requestId, body) {
     check((await db.query('SELECT $1::jsonb=$2::jsonb AS unchanged', [JSON.stringify(request.packages ?? []), JSON.stringify(body.expected_packages)])).rows[0].unchanged, 409, 'Packaging changed since you opened it. Refresh before saving');
     await db.query('UPDATE delivery_requests SET packages=$2::jsonb,updated_at=NOW() WHERE id=$1', [requestId, JSON.stringify(packages)]);
     await db.query(`INSERT INTO configuration_audit_records(actor_id,entity_type,entity_id,before_value,after_value)
-      VALUES ($1,'request_packaging',$2,$3,$4)`, [actor.id, String(requestId), JSON.stringify({packages:request.packages ?? []}), JSON.stringify({packages,approval_instance_id:instanceId,reason:'Logistics updated packaging'})]);
+      VALUES ($1,'request_packaging',$2,$3,$4)`, [actor.id, String(requestId), JSON.stringify({packages:request.packages ?? []}), JSON.stringify({packages,approval_instance_id:instanceId,reason})]);
+    await notifyRequestAmendment(db,actor,request,{...request,packages},'PACKAGING',reason);
     return {packages};
   });
 }
