@@ -9,12 +9,15 @@ export function filterUsers(users,{search='',role='',status=''}) {
   const term=search.trim().toLowerCase()
   return users.filter(user=>(!term || [user.full_name,user.email,user.phone_number].some(value=>String(value ?? '').toLowerCase().includes(term))) && (!role || user.role===role) && (!status || user.is_active===(status==='ACTIVE')))
 }
-export const availabilityNames = {AVAILABLE:'Available',LIMITED:'Limited',FULL:'Full',UNAVAILABLE:'Unavailable',NOT_PLANNED:'Not planned yet'}
+export const availabilityNames = {AVAILABLE:'Capacity remains',LIMITED:'Limited capacity',FULL:'Full — planned trips',UNAVAILABLE:'Capacity not confirmed',NOT_PLANNED:'Schedule not confirmed'}
 export function availabilityStatus(status) {
   return Object.hasOwn(availabilityNames,status) ? status : 'UNAVAILABLE'
 }
+export function availabilityLabel(status) {
+  return {RESERVED:'Vehicle fully reserved',NO_FIT:'Load does not fit',DEPARTED:'Departure closed',CHECK_LOGISTICS:'Check with Logistics'}[status] ?? availabilityNames[availabilityStatus(status)]
+}
 export function availabilityReason(status) {
-  return {AVAILABLE:'Planned capacity is available. Logistics must confirm your request.',LIMITED:'Capacity remains, but load space or delivery stops are running low.',FULL:'The planned shared trips have no remaining capacity. Logistics may be able to add another trip.',NOT_PLANNED:'No matching schedule has been confirmed by Logistics.',RESERVED:'Vehicles are reserved, but space for another delivery has not been confirmed. Ask Logistics.',NO_FIT:'The entered shipment does not fit the remaining capacity on any matching trip.',DEPARTED:'This departure time has passed.',UNAVAILABLE:'A required vehicle or driver is unavailable.',CHECK_LOGISTICS:'Logistics must resolve a vehicle or driver availability issue.'}[status] ?? 'Ask Logistics to confirm availability.'
+  return {AVAILABLE:'Load and planned stop capacity remain. Route confirmation is required from Logistics; distance, travel time, unloading and customer time windows are not calculated here.',LIMITED:'Limited load or planned stop capacity remains. Route confirmation is required from Logistics before promising a delivery date.',FULL:'The matching planned shared trips have no remaining load or stop capacity. This does not mean the entire fleet is full; ask Logistics about another trip.',NOT_PLANNED:'No matching schedule has been confirmed. Capacity is unknown; check with Logistics.',RESERVED:'A whole vehicle is reserved for this interval. Capacity for an additional delivery or another vehicle must be confirmed by Logistics.',NO_FIT:'The entered shipment does not fit the remaining load on any matching trip. Ask Logistics about splitting delivery or another trip.',DEPARTED:'This departure time has passed.',UNAVAILABLE:'Vehicle capacity or a required vehicle/driver is not confirmed as usable. Check with Logistics.',CHECK_LOGISTICS:'Logistics must resolve a vehicle or driver availability issue.'}[status] ?? 'Capacity is not confirmed. Check with Logistics.'
 }
 export function availabilityBookingCount(run) {
   return (run.reservations?.length ?? 0)+(run.trips ?? []).reduce((n,t)=>n+Math.max(0,t.max_stops-t.remaining_stops),0)

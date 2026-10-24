@@ -66,7 +66,7 @@ test('management reports use inclusive Malaysia presets and preserve exact monet
   assert.equal(reportValue({value:null, unit:'%'}), 'Not available')
   assert.equal(reportValue({value:37.5, unit:'%'}), '37.5%')
 })
-import {buildConditions, conditionDraft, deliveryPayload, packagingPayload, filterRequests, filterUsers, userAccessSnapshot, isManager, isOperational, isRequester, canManageResources, malaysiaDate, timestamp, shiftDate, weekStart, availabilityStatus, availabilityBookingCount} from '../src/model.js'
+import {buildConditions, conditionDraft, deliveryPayload, packagingPayload, filterRequests, filterUsers, userAccessSnapshot, isManager, isOperational, isRequester, canManageResources, malaysiaDate, timestamp, shiftDate, weekStart, availabilityStatus, availabilityLabel, availabilityReason, availabilityBookingCount} from '../src/model.js'
 
 test('Admin directory search, role and status filters intersect and retain inactive history',()=>{
   const users=[{id:'1',full_name:'Alice',email:'alice@example.test',role:'SALES',is_active:true,phone_number:'+60123456789'},
@@ -88,6 +88,13 @@ test('Sales status summary distinguishes unknown capacity from Full and counts b
   assert.equal(availabilityStatus('LIMITED'),'LIMITED')
   assert.equal(availabilityStatus('FULL'),'FULL')
   assert.equal(availabilityStatus('DEPARTED'),'UNAVAILABLE')
+  assert.equal(availabilityLabel('AVAILABLE'),'Capacity remains')
+  assert.match(availabilityReason('AVAILABLE'),/Route confirmation is required/)
+  assert.match(availabilityReason('AVAILABLE'),/distance.*travel time/)
+  assert.equal(availabilityLabel('RESERVED'),'Vehicle fully reserved')
+  assert.equal(availabilityLabel('DEPARTED'),'Departure closed')
+  assert.equal(availabilityLabel('NOT_PLANNED'),'Schedule not confirmed')
+  assert.equal(availabilityLabel('unknown'),'Capacity not confirmed')
   assert.equal(availabilityBookingCount({trips:[{max_stops:4,remaining_stops:4}],reservations:[]}),0)
   assert.equal(availabilityBookingCount({trips:[{max_stops:4,remaining_stops:3}],reservations:[{id:'1'}]}),2)
 })

@@ -33,7 +33,7 @@ Use the existing Logistics and Management demo emails for those roles. Never sha
 | Approval queue | Pending requests; exact-role READY approval/rejection controls; mandatory rejection remarks |
 | Planning | Approved unscheduled requests and resource bookings; allocation through `/requests/:id/schedule`; full-vehicle interval, capacity and conflict checks remain server-enforced |
 | Resources | Logistics/Management/Admin can create and edit vehicles/drivers, including driver phone numbers, and deactivate/reactivate resources with booking checks and audit |
-| Delivery availability | Weekly shared-trip capacity and exclusive bookings; Available/Limited/Full/Unavailable/Not planned yet; request prefill; operational trip planning and assignment; Management/Admin Limited thresholds |
+| Delivery Schedule | Weekly remaining load and planned stops; explicit Logistics route confirmation required; closed/unknown/reserved/full cases distinguished; zone required for request prefill; operational trip planning and Limited thresholds |
 | Rules & workflow | Workflow create/edit, enable/disable, priority, conditions, approval levels, roles and required flags |
 | Business policies | Policy create/edit, enable/disable, conditions, REJECT / REQUIRE actions and validation messages |
 | Delivery pricing | Base/per-kg pricing for both delivery types; server-calculated costs only |

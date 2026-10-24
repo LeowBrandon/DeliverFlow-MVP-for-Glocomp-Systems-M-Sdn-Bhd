@@ -4,7 +4,7 @@ Implemented locally on 18 October 2026. This is a tested MVP, not client UAT sig
 
 ## Daily operation
 
-1. Logistics opens **Delivery availability**, selects a date, and expands **Plan a shared trip**.
+1. Logistics opens **Delivery Schedule**, selects a date, and expands **Plan a shared trip**.
 2. Set the 10:00 AM or 3:00 PM departure, zone, vehicle, driver, maximum delivery stops, and return/end time. The entire interval reserves both resources, including an empty planned trip.
 3. Sales opens the same page (read-only) to see a Monday-to-Sunday weekly schedule with both departures each day. Previous/next week and This week controls navigate the calendar. Zone, shipment weight and vehicle-type filters apply across the week. Select a day for per-trip capacity, then **Request this departure** to prefill the Normal request's date, run, zone, weight and vehicle type. The page refreshes every 30 seconds and can be refreshed manually.
 4. Sales discusses a provisional date with the customer and submits a Normal request with the same zone and departure. Submission and approval alone do not reserve space.
@@ -12,36 +12,43 @@ Implemented locally on 18 October 2026. This is a tested MVP, not client UAT sig
 
 Each request represents **one delivery stop**. Multiple requests at the same address still count separately. There is no assumed maximum stops value: Logistics must enter one. Vehicle maximum load comes from the existing vehicle record. Capacity is checked per vehicle, not by adding spare capacity across trips. Zones match case-insensitively with surrounding whitespace removed; aliases and route compatibility are not inferred.
 
-## Status meanings
+## Status meanings — updated 24 October 2026
 
-Updated on 19 October 2026: the Sales calendar now uses these five display labels:
+The page and navigation are **Delivery Schedule**. Figures describe
+remaining load and unallocated planned stops, not acceptance of another delivery.
+There is no automatic distance, travel-time, unloading or customer-time-window
+calculation, and no stored route-approval state. Logistics must review the route.
+A zone match alone does not prove the locations are close enough.
 
-- **Available:** white on Glocomp teal `#007C93`; confirmed usable capacity.
-- **Limited:** dark grey on pale blue `#A4DBE6`; capacity remains but reaches a configured low-capacity threshold. Requests remain allowed.
-- **Full:** Glocomp red `#C8102E` text and border on white; matching planned shared trips have exhausted load or stops. Logistics may still add another trip.
-- **Unavailable:** white on dark grey `#404040`; departure passed, resources unavailable, shipment does not fit, or whole-vehicle reservations exist without confirmed shared capacity. Details explain the reason. One booked vehicle never implies that the whole fleet is Full.
-- **Not planned yet:** dark grey on light grey `#E8E8E8`, with a dashed border; no matching confirmed schedule exists. This does not guarantee that vehicles are free.
+- **Capacity remains**: load and stop capacity remain. Always shows **Route check required**.
+- **Limited capacity**: load or stop capacity reaches the configured Limited threshold. Always shows **Route check required**.
+- **Full — planned trips**: matching planned shared trips have exhausted load or stops; this does not mean the whole fleet is full.
+- **Schedule not confirmed**: no matching trip is planned. Capacity is unknown; check Logistics.
+- **Capacity not confirmed / Check with Logistics**: unusable or unconfirmed resources. Unconfirmed load is shown as **Not confirmed**, not 0 kg.
+- **Vehicle fully reserved**: an exclusive booking exists, without confirmed shared capacity. Other vehicle availability remains a Logistics decision.
+- **Load does not fit**: the entered shipment does not fit a matching trip's remaining load.
+- **Departure closed**: the departure time has passed.
 
-Default Limited thresholds: **20% or less remaining vehicle load**, or **one or fewer remaining stops**. These are initial operational settings, not client UAT sign-off. Management/Admin can edit them under **Availability settings** without code changes; zero disables that criterion. Changes are validated and audited server-side. If any matching trip is Available, the departure is Available; otherwise a usable Limited trip makes it Limited. Exhausted capacity and shipment-fit checks take precedence at trip level.
+Trip details are expanded for Sales and show **Remaining load** separately from
+**Unallocated planned stops**, marked **planning limit only**. Three unallocated
+stops do not promise three more accepted deliveries. Route availability is
+explicitly subject to Logistics confirmation. Existing Glocomp colours remain.
 
-The API retains detailed internal codes (`RESERVED`, `NO_FIT`, `DEPARTED`, resource failures and `CHECK_LOGISTICS`), displayed as Unavailable with a reason. Calendar booking counts sum assigned request stops and whole-vehicle reservations; an empty planned trip is not a booking. Sales sees trip details collapsed by default; operational roles see them expanded.
+Sales selects the customer's zone before **Request review for this departure**
+becomes enabled. Submission still creates a request; it does not reserve a
+vehicle, guarantee a route or confirm delivery. Blank zone permits overview of
+all zones but prevents this request-prefill action.
 
-The following describes the earlier detailed labels and the underlying cases; the five labels above supersede their display names:
+Underlying API codes and backend booking/capacity validation are unchanged.
+AVAILABLE and LIMITED remain compatibility codes for load/stop arithmetic;
+the UI never calls them route-approved. No migration or new route-confirmation
+API has been added. A future persisted route-approval workflow needs separate
+business rules; this change only makes the current manual process explicit.
 
-- **Available:** a matching, future planned trip has a valid vehicle and driver, a free stop, and enough remaining kilograms for the entered load (or positive remaining load if none entered).
-- **Full — planned trips:** all matching planned trips have exhausted stops or load. This does not claim that the whole fleet is unavailable; Logistics may be able to add another trip.
-- **Shipment does not fit:** capacity remains, but no matching trip can carry the entered shipment weight.
-- **Check with Logistics:** no matching trip has been planned, or a trip resource is unavailable. Do not interpret missing planning as either empty capacity or full capacity.
-- **Departure closed:** the departure time has passed.
-- **Vehicle booked:** whole-vehicle schedules overlap this departure, but no
-  matching shared trip is open. This is not a claim that every vehicle is full.
-  The weekly grid counts shared trips and whole-vehicle bookings separately.
-  Departure details show reservation times and type; only operational roles see
-  the request reference, plate and driver. Multi-day reservations are included
-  on each departure they overlap, including those starting before the displayed
-  week. Cancelled schedules are excluded. Approval alone does not reserve capacity.
-
-Project/Event requests continue to use exclusive flexible scheduling. An exclusive schedule cannot overlap a shared trip's vehicle or driver, and vice versa. Occupied trips cannot be cancelled via the empty-trip cancellation action. Driver/POD cancellation and rescheduling must be coordinated with the teammate's feature; no driver endpoints were changed. A cancelled schedule releases its stop and load; a completed schedule continues counting against its original trip.
+Project/Event requests retain flexible scheduling. Each assigned batch uses one
+planned stop. A cancelled attempt releases its shared-trip stop and load;
+a completed attempt remains counted against its original trip. Vehicle/driver
+return intervals and conflicts are still checked by the backend.
 
 ## API and authorization
 
@@ -66,6 +73,14 @@ From `backend`, run `npm.cmd run db:backup`, then `npm.cmd run migrate`. Restart
 Integration tests now compare the ledger to discovered migration files, rather than hard-coding five migrations. Before merging the driver's migration, review for conflicts with `delivery_trips` or `delivery_schedules.trip_id` and rerun the tests.
 
 ## Verification
+
+24 October 2026 wording update: 20 frontend tests, lint and a separate production
+build passed. Synthetic browser UAT verified the renamed navigation/page, positive
+load with Route check required, Limited based on a single planned stop, blank-zone
+request button disabled, selected-zone button enabled, and preserved zone/date/run
+prefill. Sales sees capacity details without staff driver/vehicle identities.
+Screenshot: ignored `tmp/remaining-capacity-uat.png`. No migration, backend capacity
+algorithm change, actual route calculation or public demo deployment was made.
 
 Five-status update (19 October): frontend build and lint passed, 11 frontend tests passed, and 27 isolated integration scenarios passed (28 Node results including the parent suite). Tests cover settings authorization, validation and audit; both thresholds and configuration changes; shipment-fit precedence; booking Limited capacity to Full; and past departures. Browser verification using synthetic accounts showed all five statuses, booking counts and collapsed Sales details. Requesting a Limited departure correctly prefilled its date, morning run and zone. No real delivery records were modified for these checks.
 

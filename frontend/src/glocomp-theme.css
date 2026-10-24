@@ -7,6 +7,10 @@
 .week-slot { display:flex;flex-direction:column;align-items:flex-start;gap:10px;width:100%;min-height:100px;text-align:left;background:transparent;border-radius:6px;padding:6px; }
 .week-slot:hover { background:#e0f0f4; }
 .week-slot .availability-status { white-space:normal; }
+.availability-status { display: inline-block; max-width: 100%; vertical-align: top; }
+.route-review-note { display: block; margin-top: 4px; font-size: 11px; color: inherit; }
+.availability-status .route-review-note { color: inherit; }
+.week-slot .route-review-note { color: inherit; }
 .week-slot small { color:#626262;font-size:12px; }
 .request-departure { margin-bottom:18px; }
 .availability-status.reserved{color:#404040;background:#e8e8e8}
