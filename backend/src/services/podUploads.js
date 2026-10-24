@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { check } from '../errors.js';
 import { resolveLink } from './podLinks.js';
-import { buildKey, putObject } from './podStorage.js';
+import { buildKey, putObject, removeObject } from './podStorage.js';
 import {transaction} from './deliveries.js';
 import {SCHEDULING_LOCK} from './trips.js';
 
@@ -21,6 +21,25 @@ export function detectMedia(bytes) {
   if (starts(bytes, PNG)) return {kind: 'PHOTO', mime: 'image/png', extension: 'png'};
   if (isMp4Family(bytes)) return {kind: 'VIDEO', mime: 'video/mp4', extension: 'mp4'};
   return null;
+}
+
+// Serialize removal with uploads and final submission so closed POD evidence
+// cannot be deleted after an earlier check observed a pending upload.
+export async function deleteUpload(pool, secret, mediaId) {
+  const removed=await transaction(pool,async db=>{
+    await db.query('SELECT pg_advisory_xact_lock($1)',[SCHEDULING_LOCK]);
+    const link=await resolveLink(db,secret);
+    check(link,404,'Link is invalid, expired or already used');
+    const row=(await db.query('SELECT * FROM pod_photos WHERE id=$1 AND schedule_id=$2 FOR UPDATE',[mediaId,link.schedule_id])).rows[0];
+    check(row,404,'Upload not found');
+    check(row.pod_submission_id===null,409,'Submitted delivery evidence cannot be removed');
+    await db.query('DELETE FROM pod_photos WHERE id=$1 AND pod_submission_id IS NULL',[row.id]);
+    return row;
+  });
+  // Delete bytes only after the database commit. A cleanup failure leaves an
+  // inaccessible orphan, never a committed evidence row pointing at missing bytes.
+  await removeObject(removed.storage_ref).catch(()=>console.warn('POD pending file cleanup failed'));
+  return {deleted:true,id:Number(removed.id)};
 }
 
 export async function saveUpload(pool, secret, bytes, expectedKind) {

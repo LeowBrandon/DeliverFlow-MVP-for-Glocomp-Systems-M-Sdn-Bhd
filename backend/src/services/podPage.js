@@ -9,6 +9,8 @@ const shell = (nonce, body, title) => `<!doctype html>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#007c93">
 <title>${escape(title)} — DeliverFlow</title>
+<link rel="manifest" href="/pod/app.webmanifest">
+<link rel="apple-touch-icon" href="/pod/icon-192.png">
 <style nonce="${nonce}">
   *{box-sizing:border-box}
   body{font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#f6f6f6;color:#404040;margin:0;padding:16px}
@@ -27,7 +29,10 @@ const shell = (nonce, body, title) => `<!doctype html>
   .msg{border-radius:8px;padding:12px;margin:16px 0;font-size:14px;display:none}
   .ok{background:#e6f4ea;color:#1c6b32} .err{background:#fdeaea;color:#a3111f}
   ul.media{list-style:none;padding:0;margin:8px 0 0}
-  ul.media li{font-size:14px;color:#404040;padding:8px 0;border-bottom:1px solid #eee}
+  ul.media li{font-size:14px;color:#404040;padding:8px 0;border-bottom:1px solid #eee;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+  ul.media img{width:64px;height:64px;object-fit:cover;border-radius:6px}
+  .filename{flex:1;overflow-wrap:anywhere;min-width:100px}
+  button.rm{width:auto;margin:0;padding:10px 12px;background:#fff;color:#c8102e;border:1px solid #e0b4bb}
   .done{text-align:center;padding:24px 0} .tick{font-size:44px;line-height:1}
 </style></head>
 <body><main>${body}</main></body></html>`;
@@ -71,11 +76,14 @@ export async function renderPodPage(pool, secret, {nonce=randomBytes(18).toStrin
     <label>Attach photo or video
       <input id="file" type="file" accept="image/jpeg,image/png,video/mp4" multiple>
     </label>
-    <label>Or take a photo now
-      <input id="camera" type="file" accept="image/*" capture="environment">
+    <label>Take a photo (JPEG or PNG)
+      <input id="camera" type="file" accept="image/jpeg,image/png" capture="environment">
+    </label>
+    <label>Record a video (MP4)
+      <input id="videos" type="file" accept="video/mp4" capture="environment">
     </label>
     <ul class="media" id="media"></ul>
-    <p class="note">Up to 5 photos (10 MB each) and 2 videos (50 MB each).</p>
+    <p class="note">Up to 5 photos (10 MB each) and 2 videos (50 MB each). Remove an incorrect file before submitting. Internet connection required.</p>
     <h2>Confirm</h2>
     <label>Received by
       <input id="recipient" type="text" maxlength="150" placeholder="Name of person who received it">
@@ -98,37 +106,70 @@ export async function renderPodPage(pool, secret, {nonce=randomBytes(18).toStrin
       if(demoReturn) document.querySelector('main').insertAdjacentHTML('beforeend',demoReturn);
       const msg=document.getElementById('msg'),media=document.getElementById('media');
       const notify=(text,ok)=>{msg.className='msg '+(ok?'ok':'err');msg.textContent=text;msg.style.display='block';msg.scrollIntoView({block:'nearest'})};
-      const say=(name,size)=>{const li=document.createElement('li');li.textContent=name+' — '+(size/1024/1024).toFixed(1)+' MB uploaded';li.style.color='#1c6b32';media.appendChild(li)};
-      let position=null,pendingUploads=0;
+      const items=[];
+      let position=null,pendingUploads=0,submitting=false;
+      const sync=()=>{
+        const busy=pendingUploads>0||submitting;
+        for(const id of ['complete','fail','file','camera','videos']) document.getElementById(id).disabled=busy;
+        for(const button of media.querySelectorAll('button')) button.disabled=busy;
+      };
+      const render=()=>{
+        media.replaceChildren();
+        for(const item of items){
+          const li=document.createElement('li');
+          if(item.preview){const img=document.createElement('img');img.src=item.preview;img.alt='Uploaded photo preview';li.appendChild(img);}
+          const label=document.createElement('span');label.className='filename';label.textContent=item.name+' — '+(item.size/1024/1024).toFixed(1)+' MB uploaded';li.appendChild(label);
+          const button=document.createElement('button');button.type='button';button.className='rm';button.textContent='Remove';
+          button.onclick=async()=>{
+            if(submitting||pendingUploads) return;
+            pendingUploads++;sync();
+            try{
+              const r=await fetch(PATH+'/photos/'+item.id,{method:'DELETE'}),data=await r.json();
+              if(!r.ok) throw Error(data.error||'Could not remove file');
+              if(item.preview) URL.revokeObjectURL(item.preview);
+              items.splice(items.indexOf(item),1);render();notify('File removed.',true);
+            }catch(e){notify(e.message,false);}finally{pendingUploads--;sync();}
+          };
+          li.appendChild(button);media.appendChild(li);
+        }
+      };
       if(navigator.geolocation){navigator.geolocation.getCurrentPosition(
         p=>{position=p.coords;document.getElementById('geo').textContent='Location captured (accuracy '+Math.round(p.coords.accuracy)+' m).'},
         ()=>{document.getElementById('geo').textContent='Location not available — you can still submit.';},{timeout:8000});}
       async function upload(input){
+        if(submitting||pendingUploads) return;
+        const selected=Array.from(input.files);
         pendingUploads++;
-        document.getElementById('complete').disabled=true;document.getElementById('fail').disabled=true;
-        for(const f of input.files){
+        sync();
+        for(const f of selected){
+          notify('Uploading '+f.name+'… Please wait.',true);
           try{
             const r=await fetch(PATH+(f.type.startsWith('video')?'/videos':'/photos'),{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:f});
             const data=await r.json();
             if(!r.ok) throw Error(data.error||'Upload failed');
-            say(f.name,data.byte_size);
+            items.push({id:data.id,name:f.name,size:data.byte_size,preview:data.media_kind==='PHOTO'?URL.createObjectURL(f):null});
+            render();sync();notify('Uploaded. Check your attachment before submitting.',true);
           }catch(e){notify(e.message,false);}
         }
         input.value='';
         pendingUploads--;
-        document.getElementById('complete').disabled=pendingUploads>0;document.getElementById('fail').disabled=pendingUploads>0;
+        sync();
       }
       document.getElementById('file').onchange=e=>upload(e.target);
       document.getElementById('camera').onchange=e=>upload(e.target);
+      document.getElementById('videos').onchange=e=>upload(e.target);
+      window.addEventListener('pagehide',()=>{for(const item of items) if(item.preview) URL.revokeObjectURL(item.preview);});
+      if('serviceWorker' in navigator) navigator.serviceWorker.register('/pod/sw.js',{scope:'/pod/'}).catch(()=>{});
       const send=async(payload,button)=>{
-        if(pendingUploads) return notify('Wait for the uploads to finish.',false);
-        button.disabled=true;notify('Sending…',true);
+        if(pendingUploads||submitting) return notify('Wait for file operations to finish.',false);
+        if(!window.confirm(payload.outcome==='COMPLETED'?'Confirm delivery completed? Check the order and attachments. This closes the delivery link.':'Record a failed delivery? This closes the delivery link.')) return;
+        submitting=true;sync();notify('Sending…',true);
         try{
           const r=await fetch(PATH+'/submit',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
           const data=await r.json();
           if(!r.ok) throw Error(data.error||'Submission failed');
           document.querySelector('main').innerHTML='<div class="done"><div class="tick">'+(payload.outcome==='COMPLETED'?'✅':'📝')+'</div><h1>'+(payload.outcome==='COMPLETED'?'Delivery confirmed':'Problem recorded')+'</h1><p class="sub">'+(payload.outcome==='COMPLETED'?'Thank you. The delivery is marked complete.':'The logistics team will arrange a retry.')+'</p></div>'+demoReturn;
-        }catch(e){notify(e.message,false);button.disabled=false;}
+        }catch(e){submitting=false;sync();notify(e.message,false);}
       };
       const gps=()=>({latitude:position?Number(position.latitude.toFixed(6)):null,longitude:position?Number(position.longitude.toFixed(6)):null,gps_accuracy_m:position?Number(position.accuracy.toFixed(2)):null});
       document.getElementById('complete').onclick=e=>send({outcome:'COMPLETED',recipient_name:document.getElementById('recipient').value||null,...gps()},e.currentTarget);

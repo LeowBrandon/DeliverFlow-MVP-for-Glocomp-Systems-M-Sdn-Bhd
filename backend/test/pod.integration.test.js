@@ -8,6 +8,7 @@ import pool from '../src/config/db.js';
 import {createApp} from '../server.js';
 import {createDemoApp,demoRoles} from '../src/services/demoAccess.js';
 import {hashToken} from '../src/auth.js';
+import {Script} from 'node:vm';
 
 const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a/HsAAAAASUVORK5CYII=','base64');
 test('POD integration: actual page, demo entry, CSP, media, decisions and replay',{timeout:60000},async t=>{
@@ -69,6 +70,8 @@ test('POD integration: actual page, demo entry, CSP, media, decisions and replay
     const nonce=/script-src[^;]*'nonce-([^']+)'/.exec(csp)[1];
     assert.ok(html.includes(`<script nonce="${nonce}">`));assert.ok(html.includes(`<style nonce="${nonce}">`));assert.equal(csp.includes('unsafe-inline'),false);
     assert.ok(html.includes("const PATH='/api/pod/'"));assert.equal(r.headers.get('referrer-policy'),'no-referrer');
+    // Compile the actual rendered inline script, including interpolated data.
+    new Script(/<script nonce="[^"]+">([\s\S]*?)<\/script>/.exec(html)[1]);
    }
    await call(root,`/api/api/pod/${secret}`,{role:'LOGISTICS'},404);
    const invalid=await call(demoRoot,'/pod/not-a-secret',{},410),html=await invalid.text();
@@ -95,10 +98,37 @@ test('POD integration: actual page, demo entry, CSP, media, decisions and replay
    assert.equal(results.filter(r=>r.status===201).length,4);assert.equal(results.filter(r=>r.status===409).length,2);
    assert.equal((await db.query('SELECT count(*) FROM pod_photos WHERE schedule_id=$1',[delivery.schedule_id])).rows[0].count,'5');
   });
+  await t.test('PWA assets have valid paths, icons and a non-secret launch page',async()=>{
+   for(const base of [root,demoRoot]) {
+    const manifest=await (await call(base,'/pod/app.webmanifest')).json();
+    assert.equal(manifest.start_url,'/pod/');assert.equal(manifest.scope,'/pod/');
+    for(const icon of manifest.icons){
+     const r=await call(base,icon.src),bytes=Buffer.from(await r.arrayBuffer());
+     assert.match(r.headers.get('content-type'),/^image\/png/);assert.deepEqual(bytes.subarray(0,8),png.subarray(0,8));
+     const size=Number(icon.sizes.split('x')[0]);assert.equal(bytes.readUInt32BE(16),size);assert.equal(bytes.readUInt32BE(20),size);
+    }
+    const sw=await (await call(base,'/pod/sw.js')).text();
+    assert.ok(sw.includes("const ASSETS=['/pod/app.webmanifest'"));
+    assert.ok(sw.includes("key.startsWith('deliverflow-driver-public-')"));
+    assert.match(await (await call(base,'/pod/')).text(),/Open the delivery link sent by Logistics/);
+   }
+  });
+  await t.test('driver removes only pending own evidence and can attach a replacement',async()=>{
+   const before=(await db.query('SELECT id,storage_ref FROM pod_photos WHERE schedule_id=$1 ORDER BY id',[delivery.schedule_id])).rows;
+   const other=await driver(second);
+   await call(root,`/api/pod/${other}/photos/${before[0].id}`,{method:'DELETE'},404);
+   await call(demoRoot,`/api/pod/${secret}/photos/${before[0].id}`,{method:'DELETE'});
+   assert.equal((await db.query('SELECT count(*) FROM pod_photos WHERE id=$1',[before[0].id])).rows[0].count,'0');
+   await call(root,`/api/pod/${secret}/photos/${before[0].id}`,{method:'DELETE'},404);
+   await call(root,`/api/pod/${secret}/photos`,{bytes:png},201);
+  });
   await t.test('completion binds uploads, consumes the link and a repeated demo uses a fresh attempt',async()=>{
    await call(root,`/api/pod/${secret}/submit`,{body:{outcome:'COMPLETED',driver_id:999}},400);
    const done=await (await call(demoRoot,`/api/pod/${secret}/submit`,{body:{outcome:'COMPLETED',recipient_name:'Synthetic recipient',latitude:3.123456,longitude:101.123456,gps_accuracy_m:12.34}})).json();
    const files=(await db.query('SELECT pod_submission_id FROM pod_photos WHERE schedule_id=$1',[delivery.schedule_id])).rows;assert.ok(files.every(f=>f.pod_submission_id===done.submission_id));
+   const evidence=(await db.query('SELECT id FROM pod_photos WHERE schedule_id=$1 LIMIT 1',[delivery.schedule_id])).rows[0];
+   await call(root,`/api/pod/${secret}/photos/${evidence.id}`,{method:'DELETE'},404);
+   await call(root,`/api/pod-media/${evidence.id}`,{role:'LOGISTICS'});
    await call(root,`/api/pod/${secret}/submit`,{body:{outcome:'COMPLETED'}},404);await call(root,`/pod/${secret}`,{},410);
    const next=await driver();assert.notEqual(next,secret);assert.notEqual((await data(next)).schedule_id,delivery.schedule_id);
    assert.equal((await db.query('SELECT status FROM delivery_schedules WHERE id=$1',[delivery.schedule_id])).rows[0].status,'COMPLETED');
@@ -117,6 +147,18 @@ test('POD integration: actual page, demo entry, CSP, media, decisions and replay
    const [upload,closed]=await Promise.all([fetch(`${root}/api/pod/${secret}/photos`,{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:png}),fetch(`${root}/api/pod/${secret}/submit`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({outcome:'COMPLETED'})})]);
    assert.equal(closed.status,200);assert.ok([201,404].includes(upload.status));
    assert.equal((await db.query('SELECT count(*) FROM pod_photos WHERE schedule_id=$1 AND pod_submission_id IS NULL',[delivery.schedule_id])).rows[0].count,'0');
+  });
+  await t.test('removal racing final submission never deletes committed evidence',async()=>{
+   secret=await driver();delivery=await data(secret);
+   const photo=await (await call(root,`/api/pod/${secret}/photos`,{bytes:png},201)).json();
+   const [removed,closed]=await Promise.all([
+    fetch(`${root}/api/pod/${secret}/photos/${photo.id}`,{method:'DELETE'}),
+    fetch(`${root}/api/pod/${secret}/submit`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({outcome:'COMPLETED'})})]);
+   assert.equal(closed.status,200);assert.ok([200,404].includes(removed.status));
+   const remaining=(await db.query('SELECT pod_submission_id FROM pod_photos WHERE id=$1',[photo.id])).rows;
+   if(removed.status===200) assert.equal(remaining.length,0);
+   else {assert.equal(remaining.length,1);assert.ok(remaining[0].pod_submission_id);await call(root,`/api/pod-media/${photo.id}`,{role:'LOGISTICS'});}
+   await call(root,`/api/pod/${secret}/photos/${photo.id}`,{method:'DELETE'},404);
   });
   await t.test('revoked and disabled-driver links cannot load pages or receive uploads',async()=>{
    secret=await driver();delivery=await data(secret);

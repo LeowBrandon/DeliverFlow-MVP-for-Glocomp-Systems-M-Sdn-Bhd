@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile, rm } from 'node:fs/promises';
 import { dirname, resolve, sep } from 'node:path';
 
 // Swap POD_STORAGE to move to the approved private store later. Only this
@@ -28,6 +28,10 @@ export async function putObject(key, bytes) {
 
 export async function getObject(key) {
   return readFile(pathFor(key));
+}
+
+export async function removeObject(key) {
+  await rm(pathFor(key), {force:true});
 }
 
 export const storageMode = () => MODE;
