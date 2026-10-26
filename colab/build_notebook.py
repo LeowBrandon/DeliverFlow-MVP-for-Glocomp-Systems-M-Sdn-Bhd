@@ -1,0 +1,219 @@
+"""Build a Colab notebook from an exact, committed revision of the GitHub app."""
+from pathlib import Path
+import base64
+import hashlib
+import json
+import argparse
+import io
+import subprocess
+import zipfile
+
+BASE = Path(__file__).resolve().parents[1]
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument('--commit', default='HEAD')
+parser.add_argument('--output', type=Path, default=BASE / 'colab/DeliverFlow.ipynb')
+args = parser.parse_args()
+commit = subprocess.check_output(['git', 'rev-parse', args.commit + '^{commit}'], cwd=BASE, text=True).strip()
+original = subprocess.check_output(['git', 'archive', '--format=zip', '--prefix=deliverflow/', commit], cwd=BASE)
+files = {}
+with zipfile.ZipFile(io.BytesIO(original)) as source:
+    for item in source.infolist():
+        if item.is_dir() or item.filename.endswith('.ipynb'):
+            continue
+        relative = str(Path(item.filename).relative_to('deliverflow'))
+        files[relative] = source.read(item)
+manifest = {name: hashlib.sha256(value).hexdigest() for name, value in files.items()}
+snapshot = io.BytesIO()
+with zipfile.ZipFile(snapshot, 'w', zipfile.ZIP_DEFLATED) as output:
+    for name, value in sorted(files.items()):
+        info = zipfile.ZipInfo('deliverflow/' + name, date_time=(2026, 1, 1, 0, 0, 0))
+        info.compress_type = zipfile.ZIP_DEFLATED
+        output.writestr(info, value)
+archive = snapshot.getvalue()
+source_hash = hashlib.sha256(archive).hexdigest()
+source_loader = files['colab/source.py'].decode()
+cells = []
+def md(text):
+    cells.append(dict(cell_type='markdown',metadata={},source=text.splitlines(keepends=True)))
+def code(text):
+    cells.append(dict(cell_type='code',metadata={},execution_count=None,outputs=[],source=text.splitlines(keepends=True)))
+
+md('''# GitHub DeliverFlow app with integrated AI models
+
+This notebook runs the **GitHub DeliverFlow app, its backend, workspace database and integrated three-model feature inside Colab**. Your laptop only opens the app in a browser. It is an interactive app launcher: it does not run the previous benchmark or delete weights after a model is used.
+
+Select **Runtime → Change runtime type → T4 GPU**, then choose **Runtime → Run all**. Setup downloads the models and builds the app; allow several minutes. When the app link appears, open it, sign in with the Colab workspace token below, and choose **Management reports**. All three models are available in the existing model selector and comparison cards. Qwen3 8B is selected by default.
+
+The app uses a separate workspace with labelled sample records so reports are immediately available. Your earlier production/laptop database is not connected. The workspace database and model files remain on Colab's temporary disk while that runtime exists. Keep the runtime active while using the app; this is temporary personal hosting. Use the optional backup cell to save your database before deleting the runtime. No public tunnel or inference-service URL is exposed.
+
+If your earlier benchmark notebook is still using the GPU/model port, run its cleanup cell first or start a fresh Colab GPU runtime.
+''')
+code(('''from pathlib import Path
+import base64, hashlib, html, importlib.util, io, json, os, shutil, sys, time, zipfile
+
+SOURCE_COMMIT = 'COMMIT_PLACEHOLDER'
+ROOT = Path('/content/deliverflow-repository-' + SOURCE_COMMIT[:10])
+ROOT.mkdir(parents=True, exist_ok=True)
+APP_PORT = 8000
+RESTORE_DATABASE = False  # Optional: upload a previous workspace backup before starting.
+''').replace('COMMIT_PLACEHOLDER', commit))
+md('''## 1. Prepare the app
+
+This is the actual repository app with the AI feature integrated into Management reports. Setup tries to fetch the exact GitHub revision below. For a private repository without Colab GitHub credentials, it uses a verified bundle of that same commit, so a token or project upload is optional. There are no runtime source overlays or old uploaded-ZIP app replacements. The repository backend handles model selection, preparation, generation, auditing and feedback.
+''')
+code('''REPOSITORY = 'LOITECKSHEN/deliverflow'
+SNAPSHOT_BASE64 = ''' + repr(base64.b64encode(archive).decode()) + '''
+SNAPSHOT_SHA256 = ''' + repr(source_hash) + '''
+SOURCE_MANIFEST = json.loads(''' + repr(json.dumps(manifest)) + ''')
+SOURCE_LOADER = ''' + repr(source_loader) + '''
+import types
+source = types.ModuleType('deliverflow_repository_source')
+exec(compile(SOURCE_LOADER, '<verified repository source loader>', 'exec'), source.__dict__)
+PROJECT = source.restore_source(ROOT, REPOSITORY, SOURCE_COMMIT, SNAPSHOT_BASE64, SNAPSHOT_SHA256, SOURCE_MANIFEST)
+print('App entry point:', 'backend/scripts/colabServer.js')
+''')
+md('''## 2. Install the runtime and app
+
+The pinned official Ollama/Node archives keep the SHA-256 and TLS verification used in your successful Colab run. The app uses this repository's lockfiles and a persistent PostgreSQL-WASM workspace database. No separate database service or credentials are needed.
+''')
+code('''def load_helper(name):
+    spec = importlib.util.spec_from_file_location('deliverflow_app_' + name, PROJECT / 'colab' / (name + '.py'))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+runtime = load_helper('runtime')
+control = load_helper('control')
+if not shutil.which('nvidia-smi'):
+    raise RuntimeError('Select a T4 GPU runtime before continuing.')
+print('GPU:', runtime.gpu_snapshot())
+NODE, OLLAMA = runtime.install_runtime(ROOT)
+control.install_project(ROOT, NODE)
+''')
+md('''## 3. Restore a workspace database (optional)
+
+Leave `RESTORE_DATABASE = False` for your first launch. This step is only for a backup made by the final cell of this app notebook. Restoring preserves the current runtime's existing database by refusing to overwrite it. Access tokens are refreshed when the app starts.
+''')
+code('''if RESTORE_DATABASE:
+    if (ROOT / 'workspace/database').exists():
+        raise RuntimeError('A workspace database already exists; it will not be overwritten.')
+    from google.colab import files
+    uploaded = files.upload()
+    if len(uploaded) != 1:
+        raise RuntimeError('Select one DeliverFlow_Workspace_Backup.zip.')
+    with zipfile.ZipFile(io.BytesIO(next(iter(uploaded.values())))) as backup:
+        if sum(m.file_size for m in backup.infolist()) > 1024**3:
+            raise RuntimeError('Backup exceeds the 1 GiB restore limit for this notebook.')
+        for member in backup.infolist():
+            part = Path(member.filename)
+            if part.is_absolute() or '..' in part.parts or not part.parts or part.parts[0] not in ['database', 'pod-media']:
+                raise RuntimeError('Unexpected backup path')
+            if (member.external_attr >> 16) & 0o170000 == 0o120000:
+                raise RuntimeError('Symbolic links are not allowed in a backup')
+        backup.extractall(ROOT / 'workspace')
+    print('Workspace database restored.')
+else:
+    print("Using this runtime's workspace database, or creating a fresh workspace.")
+''')
+md('''## 4. Start inference and download all three models
+
+All three downloads stay on Colab disk. Only the selected model loads into GPU memory. Selecting a different model in DeliverFlow unloads the previous model and completes a representative warm-up before generating your answer. Switching models can therefore take a few minutes; the app shows the active loading status.
+''')
+code('''if 'OLLAMA_PROCESS' not in globals() or OLLAMA_PROCESS.poll() is not None:
+    OLLAMA_PROCESS = runtime.start_server(ROOT, OLLAMA)
+
+MODEL_TAGS = ['qwen3:4b', 'qwen3:8b', 'gemma4:12b']
+manifests = {tag: runtime.registry_manifest(tag) for tag in MODEL_TAGS}
+existing = {m['name']: m for m in runtime.api('/api/tags').get('models', [])}
+needed = sum(manifests[tag]['download_bytes'] for tag in MODEL_TAGS if tag not in existing)
+if shutil.disk_usage(ROOT).free < needed + 8 * 1024**3:
+    raise RuntimeError('Not enough free disk for the models plus an 8 GiB working margin.')
+for tag in MODEL_TAGS:
+    runtime.pull_model(tag)
+    local = next(m for m in runtime.api('/api/tags')['models'] if m['name'] == tag)
+    if runtime.sha256_hex(local['digest']) != runtime.sha256_hex(manifests[tag]['digest']):
+        raise RuntimeError('Downloaded model digest differs: ' + tag)
+    print(tag, 'downloaded and verified; kept for the app.')
+(ROOT / 'model-manifests.json').write_text(json.dumps(manifests, indent=2))
+print('All three model downloads are available to DeliverFlow.')
+''')
+md('''## 5. Start DeliverFlow and open the app
+
+The first launch creates sample delivery records and prepares Qwen3 8B. Startup uses actual inference, but does not run a benchmark. If a model cannot start or return a valid selection, the app displays its labelled standard summary; a failed response is never presented as an AI answer.
+
+The generated access tokens are private to this temporary workspace and expire after eight hours. Use **ADMIN** or **MANAGEMENT** for the model controls. Other role tokens are available if you want to use the corresponding app screens. Keep these notebook outputs private.
+''')
+code('''from google.colab import output
+APP_URL = output.eval_js(f'google.colab.kernel.proxyPort({APP_PORT})')
+if 'APP_PROCESS' not in globals() or APP_PROCESS.poll() is not None:
+    APP_PROCESS, APP_READY = control.start_app(ROOT, NODE, APP_PORT, public_url=APP_URL)
+    print(APP_READY['status']['message'])
+    print('GitHub app revision:', SOURCE_COMMIT[:12])
+else:
+    print('DeliverFlow is already running.')
+
+from IPython.display import display, HTML
+from google.colab import output
+access = json.loads((ROOT / 'workspace/access-private.json').read_text())['tokens']
+role_options = ''.join('<option value="' + html.escape(token, quote=True) + '">' + role + '</option>'
+    for role, token in access.items())
+first_token = next(iter(access.values()))
+display(HTML('<div style="padding:16px;border:1px solid #ddd;border-radius:8px">'
+    '<b>DeliverFlow workspace sign-in</b><p>Choose ADMIN or MANAGEMENT, reveal and copy the access token, '
+    'then paste it into the Access token field in DeliverFlow.</p>'
+    '<select onchange="this.nextElementSibling.value=this.value">' + role_options + '</select> '
+    '<input type="password" readonly style="width:560px;max-width:90%;padding:8px" value="' + html.escape(first_token, quote=True) + '"> '
+    '<button onclick="const p=this.previousElementSibling;p.type=p.type===&quot;password&quot;?&quot;text&quot;:&quot;password&quot;">Show / hide token</button>'
+    '<p>Tokens expire after 8 hours and are revoked when this app stops.</p></div>'))
+display(HTML('<p><a target="_blank" rel="noopener" href="' + html.escape(APP_URL, quote=True)
+    + '" style="font-size:20px;font-weight:bold">Open DeliverFlow</a></p>'))
+print('The app stays running after Run all finishes. Keep this Colab runtime connected.')
+''')
+md('''## Use the models inside DeliverFlow
+
+1. Open **DeliverFlow**, paste your workspace token, and select **Open workspace**.
+2. Open **Management reports** in the sidebar, then select **Load report**.
+3. Choose **Qwen3 8B**, **Qwen3 4B**, or **Gemma 4 12B** in **AI model** and select **Generate AI insights**.
+4. Use **Compare all three** to display the three separate model cards for one report snapshot. Switching loads each model in turn; keep the page open while it works.
+5. After generating with one model, wait at least ten seconds before repeating the same model or comparing all three; the existing per-model/user throttle remains active.
+
+These are fresh model calls from the app backend, not the saved Colab benchmark results. Qwen3 8B is the default from your previous results. The integrated backend uses a strict selection schema to prevent the earlier 4B input-copying response shape, while retaining the original output validator. This structured-response configuration still needs its first live run on your Colab session; local browser validation used controlled inference responses.
+
+If the new browser window is blocked, run the optional inline-view cell below. The app has its own sign-in; the Ollama port stays private. Colab may stop a free runtime; reconnecting a deleted runtime requires starting the app again. Restoring a downloaded workspace backup restores your records but does not restore old access tokens.
+''')
+code('''SHOW_INSIDE_NOTEBOOK = False  # Optional alternative to the Open DeliverFlow browser link.
+if SHOW_INSIDE_NOTEBOOK:
+    from google.colab import output
+    output.serve_kernel_port_as_iframe(APP_PORT, height=1000)
+''')
+md('''## Stop and optionally save your workspace
+
+Leave both switches False while using DeliverFlow. This cell is intentionally inactive during **Run all** so it does not stop your app immediately after launch.
+
+When finished, set `STOP_APP = True` and rerun this cell. Set `SAVE_DATABASE_BACKUP = True` as well to download your workspace database after a clean shutdown. The backup includes the database and uploaded POD media; it excludes model weights, app access-token files and runtime binaries. Keep the backup private because it contains your workspace records. To restart in the same runtime, rerun the model-start cell and app-start cell; the existing model files and database are retained.
+''')
+code('''STOP_APP = False
+SAVE_DATABASE_BACKUP = False
+if SAVE_DATABASE_BACKUP and not STOP_APP:
+    raise RuntimeError('Set STOP_APP=True to close the database cleanly before saving a backup.')
+if STOP_APP:
+    control.stop_process(globals().get('APP_PROCESS'))
+    control.stop_process(globals().get('OLLAMA_PROCESS'))
+    print("Stopped this notebook's app and model service. The files remain on this runtime.")
+    if SAVE_DATABASE_BACKUP:
+        from google.colab import files
+        files.download(control.backup_workspace(ROOT))
+else:
+    print('DeliverFlow remains running. Open the app link above.')
+''')
+
+for i, cell in enumerate(cells):
+    cell['id'] = f'deliverflow-app-{i:02}'
+    if cell['cell_type']=='code':
+        compile(''.join(cell['source']),cell['id'],'exec')
+doc=dict(nbformat=4,nbformat_minor=5,metadata={'colab':{'name':'DeliverFlow_GitHub_Colab.ipynb','provenance':[]},
+    'kernelspec':{'display_name':'Python 3','language':'python','name':'python3'},'language_info':{'name':'python'},'accelerator':'GPU'},cells=cells)
+path=args.output
+path.parent.mkdir(parents=True, exist_ok=True)
+path.write_text(json.dumps(doc,indent=1,ensure_ascii=False))
+print(path,path.stat().st_size,'bytes;',len(cells),'cells')

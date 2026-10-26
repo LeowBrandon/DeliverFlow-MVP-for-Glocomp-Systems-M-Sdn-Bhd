@@ -31,6 +31,18 @@ export function candidates(report) {
   return report.metrics.filter(m => actions[m.id] && m.value !== null && (!positiveOnly.has(m.id) || m.value > 0))
     .map(m => ({ ...m, action_id: actions[m.id][0], suggested_action: actions[m.id][1] }));
 }
+export function selectionSchema(report) {
+  return {type:'object',properties:{observations:{type:'array',minItems:1,maxItems:3,items:{anyOf:candidates(report).map(metric=>({
+    type:'object',properties:{metric_id:{type:'string',enum:[metric.id]},action_id:{type:'string',enum:[metric.action_id]}},
+    required:['metric_id','action_id'],additionalProperties:false,
+  }))}}},required:['observations'],additionalProperties:false};
+}
+export function insightMessages(report) {
+  return [
+    {role:'system',content:'You select management review topics from verified delivery report data. Choose and order 1 to 3 useful topics from the supplied candidates. Return only JSON: {"observations":[{"metric_id":"...","action_id":"..."}]}. Copy IDs exactly from the same candidate. Do not include prose, numbers, tools or extra keys. Do not infer causes or operational decisions. All suggestions require human review.'},
+    {role:'user',content:JSON.stringify({period:report.period,as_of_date:report.as_of_date,limitations:report.limitations,candidates:candidates(report)})},
+  ];
+}
 function renderObservation(metric) {
   const value = metric.unit === 'RM' ? `RM ${metric.value}` : `${metric.value}${metric.unit === '%' ? '%' : ''}`;
   return { metric_id: metric.id, fact: `${metric.label}: ${value}.`, action_id: metric.action_id, suggested_action: metric.suggested_action };
@@ -65,14 +77,17 @@ export function aiConfig(env = process.env) {
       !(base.protocol === 'https:' || (base.protocol === 'http:' && loopback))) throw new Error('Invalid endpoint');
     const model = env.AI_MODEL?.trim();
     if (!model || model.length > 200 || /[\r\n]/.test(model)) throw new Error('Invalid model');
+    const reasoningEffort = env.AI_REASONING_EFFORT?.trim();
+    if (reasoningEffort && !['none', 'minimal', 'low', 'medium', 'high'].includes(reasoningEffort)) throw new Error('Invalid reasoning option');
+    if (env.AI_RESPONSE_FORMAT && !['json_object','json_schema'].includes(env.AI_RESPONSE_FORMAT)) throw new Error('Invalid response format');
     const integer = (name, fallback, min, max) => {
       const n = env[name] === undefined ? fallback : Number(env[name]);
       if (!Number.isInteger(n) || n < min || n > max) throw new Error('Invalid limit');
       return n;
     };
     return { enabled: true, endpoint: base.href.replace(/\/$/, '') + '/chat/completions', model,
-      key: env.AI_API_KEY || '', timeout: integer('AI_TIMEOUT_MS', 15000, 100, 30000),
-      concurrency: integer('AI_MAX_CONCURRENCY', 1, 1, 4), cacheMs: integer('AI_CACHE_TTL_SECONDS', 300, 0, 900) * 1000 };
+      key: env.AI_API_KEY || '', structured: env.AI_RESPONSE_FORMAT === 'json_schema', timeout: integer('AI_TIMEOUT_MS', 15000, 100, 30000),
+      concurrency: integer('AI_MAX_CONCURRENCY', 1, 1, 4), cacheMs: integer('AI_CACHE_TTL_SECONDS', 300, 0, 900) * 1000, ...(reasoningEffort ? {reasoningEffort} : {}) };
   } catch { return { enabled: true, invalid: true }; }
 }
 
@@ -92,25 +107,29 @@ async function readBounded(response) {
   return JSON.parse(Buffer.concat(chunks).toString('utf8'));
 }
 
-export function createInsightService({ config = aiConfig(), fetchImpl = fetch, clock = Date.now } = {}) {
+export function createInsightService({ config = aiConfig(), fetchImpl = fetch, clock = Date.now, limiter = {active: 0} } = {}) {
   const cache = new Map(), inFlight = new Map(), rate = new Map();
-  let active = 0;
-  async function generate(report, actor) {
-    if (!config.enabled) return standardSummary(report);
-    if (config.invalid) return standardSummary(report, 'unconfigured');
-    if (!report.metrics.find(m => m.id === 'eligible_requests')?.value) return standardSummary(report, 'empty');
+  async function generate(report, actor, {refresh = false} = {}) {
+    const fallback = reason => ({...standardSummary(report, reason), attempted: false, cached: false});
+    if (!config.enabled) return fallback('disabled');
+    if (config.invalid) return fallback('unconfigured');
+    if (!report.metrics.find(m => m.id === 'eligible_requests')?.value) return fallback('empty');
     const key = `${actor.id}:${actor.role}:${report.snapshot_id}`;
     const hit = cache.get(key);
-    if (hit && hit.expires > clock()) return { ...hit.value, cached: true };
+    if (!refresh && hit && hit.expires > clock()) return { ...hit.value, cached: true, attempted: false };
     cache.delete(key);
-    if (inFlight.has(key)) return { ...await inFlight.get(key), cached: true };
+    if (inFlight.has(key)) {
+      if (refresh) return fallback('busy');
+      const shared = await inFlight.get(key);
+      return {...shared, cached: shared.source === 'ai', attempted: false};
+    }
     const last = rate.get(String(actor.id));
-    if (last !== undefined && clock() - last < 10000) return standardSummary(report, 'rate_limited');
-    if (active >= config.concurrency) return standardSummary(report, 'busy');
+    if (last !== undefined && clock() - last < 10000) return fallback('rate_limited');
+    if (limiter.active >= config.concurrency) return fallback('busy');
     rate.set(String(actor.id), clock());
     if (rate.size > 256) rate.delete(rate.keys().next().value);
     const job = (async () => {
-      active++;
+      limiter.active++;
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), config.timeout);
       try {
@@ -118,22 +137,21 @@ export function createInsightService({ config = aiConfig(), fetchImpl = fetch, c
           method: 'POST', redirect: 'error', signal: controller.signal,
           headers: { 'Content-Type': 'application/json', ...(config.key ? { Authorization: `Bearer ${config.key}` } : {}) },
           body: JSON.stringify({ model: config.model, temperature: 0, max_tokens: 512, stream: false,
-            response_format: { type: 'json_object' }, messages: [
-              { role: 'system', content: 'You select management review topics from verified delivery report data. Choose and order 1 to 3 useful topics from the supplied candidates. Return only JSON: {"observations":[{"metric_id":"...","action_id":"..."}]}. Copy IDs exactly from the same candidate. Do not include prose, numbers, tools or extra keys. Do not infer causes or operational decisions. All suggestions require human review.' },
-              { role: 'user', content: JSON.stringify({ period: report.period, as_of_date: report.as_of_date,
-                limitations: report.limitations, candidates: candidates(report) }) },
-            ] }),
+            ...(config.reasoningEffort ? {reasoning_effort: config.reasoningEffort} : {}),
+            response_format: config.structured ? {type:'json_schema',json_schema:{name:'deliverflow_selection',strict:true,schema:selectionSchema(report)}} : {type:'json_object'},
+            messages: insightMessages(report) }),
         });
         const data = await readBounded(response);
         if (data.choices?.length !== 1 || data.choices[0].finish_reason !== 'stop' || data.choices[0].message?.tool_calls) throw new Error('Incomplete response');
         const observations = validateSelection(data.choices[0].message.content, report);
         const result = { source: 'ai', advisory_only: true, reason: null, message: 'AI selected these review topics. Figures and wording come from verified report data. Review before acting.',
-          summary: observations.map(o => o.fact).join(' '), observations, model: config.model, prompt_version: PROMPT_VERSION, cached: false };
+          summary: observations.map(o => o.fact).join(' '), observations, model: config.model,
+          prompt_version: config.structured ? PROMPT_VERSION+'/schema-v1' : PROMPT_VERSION, cached: false, attempted: true };
         cache.set(key, { value: result, expires: clock() + config.cacheMs });
         if (cache.size > 128) cache.delete(cache.keys().next().value);
         return result;
-      } catch { return standardSummary(report, 'unavailable'); }
-      finally { clearTimeout(timer); active--; }
+      } catch { return {...fallback('unavailable'), attempted: true}; }
+      finally { clearTimeout(timer); limiter.active--; }
     })();
     inFlight.set(key, job);
     try { return await job; } finally { inFlight.delete(key); }
@@ -141,18 +159,19 @@ export function createInsightService({ config = aiConfig(), fetchImpl = fetch, c
   return { generate };
 }
 
-export async function auditedInsight(db, service, report, actor) {
+export async function auditedInsight(db, service, report, actor, modelId, options) {
   const started = Date.now(), runId = randomUUID();
-  const insight = await service.generate(report, actor);
+  const insight = await service.generate(report, actor, modelId, options);
   try {
     await db.query(`INSERT INTO ai_insight_runs
       (id,actor_id,period_from,period_to,snapshot_id,prompt_version,model,source,fallback_reason,cached,latency_ms,evidence_ids)
       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb)`,
-    [runId, actor.id, report.period.from, report.period.to, report.snapshot_id, PROMPT_VERSION, insight.model ?? null,
+    [runId, actor.id, report.period.from, report.period.to, report.snapshot_id, insight.prompt_version ?? PROMPT_VERSION, insight.model ?? null,
       insight.source, insight.reason, insight.cached ?? false, Date.now() - started, JSON.stringify(insight.observations.map(o => o.metric_id))]);
     return { ...insight, run_id: runId };
   } catch {
     console.error('AI audit write failed');
-    return standardSummary(report, 'audit_unavailable');
+    const {model_id, model_label, model, elapsed_ms, attempted, cached} = insight;
+    return {...standardSummary(report, 'audit_unavailable'), model_id, model_label, model, elapsed_ms, attempted, cached};
   }
 }

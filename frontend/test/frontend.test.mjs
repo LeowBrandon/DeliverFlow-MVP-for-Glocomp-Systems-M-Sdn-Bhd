@@ -1,8 +1,17 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {createApi} from '../src/api.js'
-import {reportPreset, reportValue} from '../src/managementReportModel.js'
+import {reportPreset, reportValue, comparisonDownload} from '../src/managementReportModel.js'
 import {amendmentValue} from '../src/requestUpdates.js'
+
+test('model comparison export keeps three model identities and excludes credentials',()=>{
+  const report={snapshot_id:'same-report',period:{from:'2026-10-01',to:'2026-10-31'}}
+  const results=[{model_id:'gemma-4-12b',source:'ai',attempted:true},{model_id:'qwen3-4b',source:'rules',reason:'unavailable',attempted:true},{model_id:'qwen3-8b',source:'ai',attempted:true}]
+  const exported=comparisonDownload({report,comparison:{id:'group',snapshot_id:report.snapshot_id,results},token:'never-export'})
+  assert.deepEqual(exported.comparison.results.map(r=>r.model_id),results.map(r=>r.model_id))
+  assert.equal(exported.comparison.results[1].source,'rules')
+  assert.ok(!JSON.stringify(exported).includes('never-export'))
+})
 
 test('amendment values show meaningful package details and empty values',()=>{
   assert.equal(amendmentValue(null,'po_number'),'Not provided')

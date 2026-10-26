@@ -42,3 +42,22 @@
   .report-review-heading button { width: 100%; }
   .management-reports table { min-width: 650px; }
 }
+
+.report-model-controls { display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
+.report-model-controls .field { flex: 1; min-width: 200px; }
+.report-model-source { font-size: 14px; }
+.report-comparison { margin: 32px 0; }
+.report-comparison-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.report-model-result { min-width: 0; height: 100%; overflow-wrap: anywhere; }
+.report-model-result h3 { margin-top: 0; }
+.report-model-result .report-observations { padding-left: 18px; }
+.report-model-outcome { font-size: 14px; color: var(--brand-strong); }
+.report-model-result .report-feedback { border-top: 1px solid var(--line, #ddd); padding-top: 16px; }
+.report-model-result button[aria-pressed=true] { outline: 2px solid var(--brand); }
+@media (max-width: 1100px) {
+  .report-comparison-grid { grid-template-columns: 1fr; }
+}
+@media (max-width: 760px) {
+  .report-model-controls { flex-direction: column; align-items: stretch; }
+  .report-model-controls .field { min-width: 0; width: 100%; }
+}

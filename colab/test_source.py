@@ -1,0 +1,73 @@
+import base64
+import hashlib
+import io
+import json
+import os
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+import urllib.error
+import zipfile
+
+import source
+import control
+
+
+class SourceTests(unittest.TestCase):
+    def fixture(self):
+        data={'backend/package.json':b'{"private":true}', 'frontend/src/App.jsx':b'export default function App(){}'}
+        stream=io.BytesIO()
+        with zipfile.ZipFile(stream,'w') as archive:
+            for name,payload in data.items():archive.writestr('deliverflow/'+name,payload)
+        raw=stream.getvalue()
+        return data,base64.b64encode(raw).decode(),hashlib.sha256(raw).hexdigest(),{k:hashlib.sha256(v).hexdigest() for k,v in data.items()}
+
+    def test_private_github_fallback_is_the_exact_reviewed_source_and_repeatable(self):
+        data,encoded,digest,manifest=self.fixture()
+        with tempfile.TemporaryDirectory() as folder,patch.object(source,'github_archive',side_effect=OSError('blocked')) as network:
+            project=source.restore_source(folder,'owner/repo','a'*40,encoded,digest,manifest)
+            self.assertEqual((project/'frontend/src/App.jsx').read_bytes(),data['frontend/src/App.jsx'])
+            source.restore_source(folder,'owner/repo','a'*40,encoded,digest,manifest)
+            self.assertEqual(network.call_count,1)
+            info=json.loads((Path(folder)/'source-version.json').read_text())
+            self.assertEqual(info['commit'],'a'*40)
+
+    def test_changed_user_source_is_preserved_and_bad_snapshot_is_rejected(self):
+        _,encoded,digest,manifest=self.fixture()
+        with tempfile.TemporaryDirectory() as folder,patch.object(source,'github_archive',side_effect=OSError()):
+            project=source.restore_source(folder,'owner/repo','b'*40,encoded,digest,manifest)
+            file=project/'frontend/src/App.jsx';file.write_text('// user change')
+            with self.assertRaises(RuntimeError):source.restore_source(folder,'owner/repo','b'*40,encoded,digest,manifest)
+            self.assertEqual(file.read_text(),'// user change')
+        with tempfile.TemporaryDirectory() as folder,patch.object(source,'github_archive',side_effect=OSError()):
+            with self.assertRaises(ValueError):source.restore_source(folder,'owner/repo','b'*40,encoded,'0'*64,manifest)
+
+    def test_redirect_strips_github_authorization(self):
+        class Opener:
+            def __init__(self):self.calls=[]
+            def open(self,request,timeout):
+                self.calls.append(request)
+                if len(self.calls)==1:raise urllib.error.HTTPError(request.full_url,302,'Found',{'Location':'https://codeload.github.com/owner/repo/zip/commit'},None)
+                return io.BytesIO(b'archive')
+        opener=Opener()
+        with patch.dict(os.environ,{'DELIVERFLOW_GITHUB_TOKEN':'private-test-value'}),patch('urllib.request.build_opener',return_value=opener):
+            self.assertEqual(source.github_archive('owner/repo','c'*40),b'archive')
+        self.assertEqual(opener.calls[0].get_header('Authorization'),'Bearer private-test-value')
+        self.assertIsNone(opener.calls[1].get_header('Authorization'))
+
+    def test_backup_includes_database_and_pod_media_without_private_access_file(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp)/'runtime';db=root/'workspace/database';db.mkdir(parents=True)
+            file=db/'PG_VERSION';file.write_bytes(b'17');os.utime(file,(0,0))
+            media=root/'workspace/pod-media';media.mkdir();(media/'example.jpg').write_bytes(b'example')
+            (root/'workspace/access-private.json').write_text('private test access')
+            name=control.backup_workspace(root)
+            with zipfile.ZipFile(name) as archive:
+                self.assertIsNone(archive.testzip())
+                self.assertEqual(archive.read('database/PG_VERSION'),b'17')
+                self.assertEqual(archive.read('pod-media/example.jpg'),b'example')
+                self.assertNotIn('access-private.json',str(archive.namelist()))
+
+
+if __name__=='__main__':unittest.main(verbosity=2)

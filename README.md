@@ -1,5 +1,9 @@
 # deliverflow
 DeliverFlow delivery planning and request management
+
+Run the GitHub portal with Gemma 4 12B, Qwen3 4B and Qwen3 8B on a Colab T4:
+[integrated AI and Colab guide](docs/ai-colab.md). The feature is part of the
+existing Management reports screen and backend. [Colab notebook](colab/DeliverFlow.ipynb).
 # DeliverFlow
 
 Delivery planning and request management for Glocomp.

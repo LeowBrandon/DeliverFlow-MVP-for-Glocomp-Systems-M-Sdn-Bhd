@@ -4,7 +4,8 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "node --test test/unit.test.js test/insights.test.js",
+    "test": "node --test test/unit.test.js test/insights.test.js test/models.test.js test/ollama.test.js",
+    "test:models:db": "node --test test/models.database.test.js test/modelJobs.database.test.js",
     "test:ai:db": "node --test test/insights.database.test.js",
     "test:integration": "node --test test/integration.test.js",
     "test:approval-demo": "node scripts/testApprovalRules.js",
@@ -13,6 +14,7 @@
     "db:backup": "node scripts/backup.js",
     "access": "node scripts/accessToken.js",
     "start": "node server.js",
+    "start:colab": "node scripts/colabServer.js",
     "dev": "node --watch server.js"
   },
   "keywords": [],
@@ -24,5 +26,8 @@
     "dotenv": "^18.0.7",
     "express": "^5.2.1",
     "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.5.10"
   }
 }

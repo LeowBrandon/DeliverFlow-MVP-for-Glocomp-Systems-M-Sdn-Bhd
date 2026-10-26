@@ -151,3 +151,7 @@ vite.config.ts.timestamp-*
 
 # Local demo screenshots contain reviewer account identifiers
 /docs/frontend-evidence/remote-demo-*.png
+
+# Local Colab/Python runtime files; weights and workspace data live outside source.
+/colab/__pycache__/
+/colab/.runtime/
