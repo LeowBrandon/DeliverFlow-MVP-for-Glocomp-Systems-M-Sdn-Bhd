@@ -92,3 +92,41 @@ live Glocomp records. Actual deletion and re-add were verified by HTTP tests.
 
 The subsequent region / transport management feature also requires migration
 024; see [business-details-management.md](business-details-management.md).
+
+## Focused review of migration 023 — 26 October 2026
+
+The published 023 SQL was left unchanged. Two focused migration tests pass:
+
+- Existing suggestions and request text are retained. Only explicit recorded
+  state / area pairs are backfilled; state renaming in 024 moves suggestions
+  without rewriting historical requests.
+- A real pre-023 schema and ledger are upgraded through `scripts/migrate.js`.
+  Legacy case / outer-space duplicate names intentionally make the new unique
+  index fail. The runner rolls back the entire upgrade: original rows and name
+  primary key survive, no new ID column or 023/024 ledger entry remains.
+  Correcting only that synthetic fixture permits retry. A second successful run
+  skips applied files, preserving both rows and ledger unchanged.
+
+Read-only preflight of the existing local business schema found zero normalized
+duplicate-name groups and zero incoming foreign keys to the old locality key.
+023 / 024 were not applied there by this review. These observations are specific
+to that database at review time; run equivalent checks on the actual deployment
+target before its backed-up upgrade:
+
+```sql
+SELECT lower(btrim(name)), count(*)
+FROM delivery_localities GROUP BY lower(btrim(name)) HAVING count(*) > 1;
+
+SELECT conrelid::regclass AS referencing_table, conname
+FROM pg_constraint
+WHERE contype='f' AND confrelid='delivery_localities'::regclass;
+```
+
+Resolve unexpected duplicate data / external dependencies explicitly before
+migrating. Do not delete rows automatically or edit an applied migration.
+
+Run the focused verification from backend:
+
+```powershell
+node --test test/localities.migration.test.js
+```
