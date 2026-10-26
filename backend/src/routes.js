@@ -6,7 +6,7 @@ import { saveConfiguration, savePricing, audit } from './services/configuration.
 import { availability, createTrip, assignTrip, cancelTrip } from './services/trips.js';
 import { check } from './errors.js';
 import { editResource, resourceList, resourceStatus } from './services/resources.js';
-import { businessDetails,saveBusinessDetail } from './services/businessDetails.js';
+import { businessDetails,saveBusinessDetail,saveLocality,deleteLocality } from './services/businessDetails.js';
 import { managementReportRouter } from './managementReportRoutes.js';
 import { driverContactStore, saveDriverPhone } from './services/driverContacts.js';
 import {listUsers,createUser,changeUser,userHistory} from './services/users.js';
@@ -133,6 +133,10 @@ export function apiRouter(pool, insightService) {
   });
   router.use('/config', allow('MANAGEMENT', 'ADMIN'));
   router.get('/config/business-details',async(req,res)=>res.json(await businessDetails(pool,true)));
+  router.post('/config/business-details/localities',async(req,res)=>res.status(201).json(await saveLocality(pool,req.user,null,req.body)));
+  router.put('/config/business-details/localities/:id',async(req,res)=>res.json(await saveLocality(pool,req.user,id(req.params.id),req.body)));
+  router.delete('/config/business-details/localities/:id',async(req,res)=>{bodyObject(req.body ?? {},[]);res.json(await deleteLocality(pool,req.user,id(req.params.id)))});
+  router.post('/config/business-details/:kind',async(req,res)=>res.status(201).json(await saveBusinessDetail(pool,req.user,req.params.kind,null,req.body)));
   router.put('/config/business-details/:kind/:key',async(req,res)=>res.json(await saveBusinessDetail(pool,req.user,req.params.kind,req.params.key,req.body)));
   router.get('/config/availability',async(req,res)=>res.json((await pool.query('SELECT * FROM delivery_availability_settings WHERE id=TRUE')).rows[0]));
   router.put('/config/availability',async(req,res)=>{

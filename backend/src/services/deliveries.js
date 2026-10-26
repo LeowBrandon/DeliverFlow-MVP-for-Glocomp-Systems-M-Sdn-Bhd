@@ -3,7 +3,7 @@ import { requestInput, scheduleInput, text, bodyObject, id, packageInput } from 
 import { enforcePolicies } from './rules.js';
 import { selectApprovalWorkflow } from './approvalRuleEngine.js';
 import { SCHEDULING_LOCK, resourceConflict } from './trips.js';
-import { resolveBusinessDetails } from './businessDetails.js';
+import { resolveBusinessDetails, rememberLocality } from './businessDetails.js';
 import {notifyRequestAmendment} from './requestUpdates.js';
 import {batchList,batchProgress,batchContext,batchRequest,notifyBatchSchedule} from './batches.js';
 
@@ -66,6 +66,7 @@ export async function submit(pool, actor, body, requestId = null, reason = null,
     if(requestId) await db.query(`INSERT INTO configuration_audit_records(actor_id,entity_type,entity_id,before_value,after_value) VALUES ($1,'request_correction',$2,$3,$4)`,
       [actor.id,String(requestId),JSON.stringify({approval_instance_id:previous?.id,so_number:before.so_number,po_number:before.po_number}),JSON.stringify({reason,approval_instance_id:instance.id,so_number:request.so_number,po_number:request.po_number})]);
     if(requestId) await notifyRequestAmendment(db,actor,before,request,'REQUEST',reason);
+    await rememberLocality(db,actor,request);
     return {request, approval_instance: instance};
   });
 }

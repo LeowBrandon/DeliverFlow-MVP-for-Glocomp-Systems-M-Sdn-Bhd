@@ -4,6 +4,15 @@ import {createApi} from '../src/api.js'
 import {reportPreset, reportValue} from '../src/managementReportModel.js'
 import {amendmentValue} from '../src/requestUpdates.js'
 
+test('area suggestions match only the selected state and never infer an unassigned mapping',async()=>{
+  const {localitySuggestions}=await import('../src/model.js')
+  const rows=[{id:1,name:'Skudai',destination_region:'Johor'},{id:2,name:'Skudai',destination_region:'Pahang'},{id:3,name:'Workbook area',destination_region:null}]
+  assert.deepEqual(localitySuggestions(rows,'Johor'),[rows[0]])
+  assert.deepEqual(localitySuggestions(rows,'Pahang'),[rows[1]])
+  assert.deepEqual(localitySuggestions(rows,''),[])
+  assert.deepEqual(localitySuggestions(undefined,'Johor'),[])
+})
+
 test('amendment values show meaningful package details and empty values',()=>{
   assert.equal(amendmentValue(null,'po_number'),'Not provided')
   assert.equal(amendmentValue([],'packages'),'No packaging recorded')

@@ -640,7 +640,9 @@ test('PostgreSQL + HTTP critical workflows in an isolated schema', {timeout: 120
       await call(null,'GET','/business-details',undefined,401);
       await call('DRIVER','GET','/business-details',undefined,403);
       const catalog=(await call('SALES','GET','/business-details',undefined,200)).data;
-      assert.equal(catalog.regions.length,18);assert.equal(catalog.services.length,12);assert.equal(catalog.localities.length,14);
+      assert.equal(catalog.regions.length,18);assert.equal(catalog.services.length,12);assert.equal(catalog.localities.length,0);
+      const config=(await call('MANAGEMENT','GET','/config/business-details',undefined,200)).data;
+      assert.equal(config.localities.filter(l=>l.destination_region===null).length,14);
       for(const [region,zone] of [['Selangor','Local'],['Johor','South'],['Penang','North'],['Pahang','East Coast'],['Sabah',"East M'sia"],['Labuan',"East M'sia"]]) {
         const request=await create('SALES',{destination_region:region,delivery_zone:'CLIENT_OVERRIDE'});
         assert.equal((await get(request)).request.delivery_zone,zone);
@@ -685,6 +687,144 @@ test('PostgreSQL + HTTP critical workflows in an isolated schema', {timeout: 120
       assert.equal((await db.query('SELECT capacity_confirmed FROM vehicles WHERE id=$1',[vehicle.id])).rows[0].capacity_confirmed,true);
     });
 
+    await t.test('successful submissions learn per-region areas with concurrent case-insensitive deduplication',async()=>{
+      const body={...input,destination_region:'Johor',delivery_locality:'  Skudai  '};
+      const [a,b]=await Promise.all([call('SALES','POST','/requests',body,201),call('PROCUREMENT','POST','/requests',{...body,delivery_locality:'skudai'},201)]);
+      const catalog=(await call('SALES','GET','/business-details',undefined,200)).data;
+      assert.equal(catalog.localities.filter(l=>l.destination_region==='Johor' && l.name.toLowerCase()==='skudai').length,1);
+      assert.equal(a.data.request.delivery_locality,'Skudai');assert.equal(b.data.request.delivery_locality,'skudai');
+      await call('PRODUCT','POST','/requests',{...body,delivery_type:'PROJECT',preferred_run:null,destination_region:'Pahang'},201);
+      assert.equal((await db.query("SELECT count(*) FROM delivery_localities WHERE lower(name)='skudai'")).rows[0].count,'2');
+      await call('SALES','POST','/requests',{...body,delivery_locality:'Must not learn',transport_service_code:'DOES_NOT_EXIST'},422);
+      assert.equal((await db.query("SELECT count(*) FROM delivery_localities WHERE name='Must not learn'")).rows[0].count,'0');
+      await call('SALES','POST','/requests',{...body,destination_region:null,delivery_zone:'Local',delivery_locality:'No region area'},201);
+      assert.equal((await db.query("SELECT count(*) FROM delivery_localities WHERE name='No region area'")).rows[0].count,'0');
+    });
+
+    await t.test('Management/Admin manage area suggestions without rewriting history; deleted areas can return',async()=>{
+      for(const role of ['SALES','PROCUREMENT','PRODUCT','LOGISTICS','DRIVER']) {
+        await call(role,'POST','/config/business-details/localities',{name:'Forbidden',destination_region:'Johor'},403);
+        await call(role,'PUT','/config/business-details/localities/1',{name:'Forbidden',destination_region:'Johor'},403);
+        await call(role,'DELETE','/config/business-details/localities/1',undefined,403);
+      }
+      await call(null,'POST','/config/business-details/localities',{name:'Forbidden',destination_region:'Johor'},401);
+      const saved=(await call('MANAGEMENT','POST','/config/business-details/localities',{name:'UAT new area',destination_region:'Johor'},201)).data;
+      await call('ADMIN','POST','/config/business-details/localities',{name:' uat NEW area ',destination_region:'Johor'},409);
+      await call('ADMIN','POST','/config/business-details/localities',{name:'Unknown',destination_region:'Not a region'},422);
+      await call('ADMIN','POST','/config/business-details/localities',{name:'  ',destination_region:'Johor'},400);
+      await call('ADMIN','PUT',`/config/business-details/localities/${saved.id}`,{name:'UAT new area',destination_region:'Johor',role:'ADMIN'},400);
+      const request=(await call('SALES','POST','/requests',{...input,destination_region:'Johor',delivery_locality:saved.name},201)).data;
+      await call('ADMIN','PUT',`/config/business-details/localities/${saved.id}`,{name:'UAT renamed area',destination_region:'Pahang'},200);
+      assert.equal((await get(request.request)).request.delivery_locality,saved.name);
+      const snap=(await db.query('SELECT request_snapshot FROM delivery_approval_instances WHERE id=$1',[request.approval_instance.id])).rows[0].request_snapshot;
+      assert.equal(snap.delivery_locality,saved.name);assert.equal(snap.destination_region,'Johor');
+      await call('MANAGEMENT','DELETE',`/config/business-details/localities/${saved.id}`,undefined,200);
+      assert.equal((await db.query('SELECT count(*) FROM delivery_localities WHERE id=$1',[saved.id])).rows[0].count,'0');
+      await call('ADMIN','DELETE',`/config/business-details/localities/${saved.id}`,undefined,404);
+      await call('SALES','POST','/requests',{...input,destination_region:'Pahang',delivery_locality:'UAT renamed area'},201);
+      assert.equal((await db.query("SELECT count(*) FROM delivery_localities WHERE name='UAT renamed area' AND destination_region='Pahang'")).rows[0].count,'1');
+      const logs=(await db.query("SELECT before_value,after_value FROM configuration_audit_records WHERE entity_type='business_localities' AND entity_id=$1 ORDER BY id",[String(saved.id)])).rows;
+      assert.equal(logs.length,3);assert.equal(logs[0].before_value,null);assert.equal(logs[2].after_value,null);
+    });
+
+    await t.test('area learning and request creation roll back together when audit fails',async()=>{
+      const before=(await db.query('SELECT count(*) FROM delivery_requests')).rows[0].count;
+      await db.query(`CREATE FUNCTION reject_area_audit() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
+        IF NEW.entity_type='business_localities' THEN RAISE EXCEPTION 'synthetic audit failure'; END IF; RETURN NEW; END $$;
+        CREATE TRIGGER reject_area_audit BEFORE INSERT ON configuration_audit_records FOR EACH ROW EXECUTE FUNCTION reject_area_audit()`);
+      try {
+        await call('SALES','POST','/requests',{...input,destination_region:'Johor',delivery_locality:'Rollback area'},500);
+        assert.equal((await db.query('SELECT count(*) FROM delivery_requests')).rows[0].count,before);
+        assert.equal((await db.query("SELECT count(*) FROM delivery_localities WHERE name='Rollback area'")).rows[0].count,'0');
+      } finally {await db.query('DROP TRIGGER reject_area_audit ON configuration_audit_records; DROP FUNCTION reject_area_audit()');}
+    });
+
+    await t.test('Management/Admin create, rename and disable regions while retaining recorded deliveries',async()=>{
+      const region={name:'UAT Region',delivery_zone:'South',is_active:true};
+      for(const role of ['SALES','PROCUREMENT','PRODUCT','LOGISTICS','DRIVER']) {
+        await call(role,'POST','/config/business-details/regions',region,403);
+        await call(role,'POST','/config/business-details/services',{provider_name:'No access',category:'Courier',is_active:true},403);
+      }
+      await call(null,'POST','/config/business-details/regions',region,401);
+      await call('ADMIN','POST','/config/business-details/regions',{...region,is_active:'true'},400);
+      await call('ADMIN','POST','/config/business-details/regions',{...region,requires_country:'true'},400);
+      await call('ADMIN','POST','/config/business-details/regions',{...region,name:' '},400);
+      await call('ADMIN','POST','/config/business-details/regions',{...region,role:'ADMIN'},400);
+      await call('MANAGEMENT','POST','/config/business-details/regions',region,201);
+      await call('ADMIN','POST','/config/business-details/regions',{...region,name:' uat REGION '},409);
+      const request=await create('SALES',{destination_region:region.name,delivery_locality:'UAT regional area',requested_date:'2033-01-04'});
+      await approve(request);
+      const vehicle=(await call('LOGISTICS','POST','/config/vehicles',{plate_number:'REGION-UAT',vehicle_type:'VAN',max_load_kg:100},201)).data;
+      const booking=(await call('LOGISTICS','POST',`/requests/${request.id}/schedule`,{vehicle_id:vehicle.id,scheduled_start:'2033-01-04T10:00:00+08:00',scheduled_end:'2033-01-04T12:00:00+08:00'},201)).data;
+      const oldDetail=await get(request);
+      await call('ADMIN','PUT','/config/business-details/regions/UAT%20Region',{name:'UAT Renamed Region',delivery_zone:'UAT New Zone',is_active:true},200);
+      const current=await get(request);
+      assert.deepEqual(current.request,oldDetail.request);assert.deepEqual(current.approval_instance,oldDetail.approval_instance);
+      assert.deepEqual(current.schedules.find(s=>s.id===booking.id),oldDetail.schedules.find(s=>s.id===booking.id));
+      const catalog=(await call('SALES','GET','/business-details',undefined,200)).data;
+      assert.ok(catalog.localities.some(l=>l.name==='UAT regional area' && l.destination_region==='UAT Renamed Region'));
+      const fresh=await create('SALES',{destination_region:'UAT Renamed Region'});assert.equal(fresh.delivery_zone,'UAT New Zone');
+      await call('ADMIN','PUT','/config/business-details/regions/UAT%20Renamed%20Region',{name:'JOHOR',delivery_zone:'South',is_active:true},409);
+      await call('MANAGEMENT','PUT','/config/business-details/regions/UAT%20Renamed%20Region',{delivery_zone:'UAT New Zone',is_active:false},200);
+      assert.ok(!(await call('SALES','GET','/business-details',undefined,200)).data.regions.some(r=>r.name==='UAT Renamed Region'));
+      await call('SALES','POST','/requests',{...input,destination_region:'UAT Renamed Region'},422);
+      await call('ADMIN','PUT','/config/business-details/regions/UAT%20Renamed%20Region',{delivery_zone:'UAT New Zone',is_active:true},200);
+      await call('ADMIN','DELETE','/config/business-details/regions/UAT%20Renamed%20Region',undefined,404);
+    });
+
+    await t.test('country requirement survives international region renaming and Zone spelling is reused',async()=>{
+      const region={name:'UAT Overseas',delivery_zone:'local',requires_country:true,is_active:true};
+      const added=(await call('MANAGEMENT','POST','/config/business-details/regions',region,201)).data;assert.equal(added.delivery_zone,'Local');
+      await call('SALES','POST','/requests',{...input,destination_region:region.name},422);
+      await call('ADMIN','PUT','/config/business-details/regions/UAT%20Overseas',{name:'UAT Global',delivery_zone:'Local',is_active:true},200);
+      await call('SALES','POST','/requests',{...input,destination_region:'UAT Global'},422);
+      const saved=(await call('SALES','POST','/requests',{...input,destination_region:'UAT Global',destination_country:'Singapore'},201)).data;
+      assert.equal(saved.request.destination_country,'Singapore');
+    });
+
+    await t.test('new transport options are validated, audited and snapshotted before editing or disabling',async()=>{
+      const body={category:'Local courier',provider_name:'UAT Carrier',company_name:'UAT Company',is_active:true};
+      const service=(await call('MANAGEMENT','POST','/config/business-details/services',body,201)).data;
+      assert.match(service.code,/^CUSTOM_[a-f0-9]+$/);
+      await call('ADMIN','POST','/config/business-details/services',{...body,provider_name:' uat CARRIER ',category:'local COURIER'},409);
+      await call('ADMIN','POST','/config/business-details/services',{...body,code:'OWN'},400);
+      await call('ADMIN','POST','/config/business-details/services',{...body,provider_name:' '},400);
+      const saved=(await call('SALES','POST','/requests',{...input,transport_service_code:service.code},201)).data;
+      await call('ADMIN','PUT',`/config/business-details/services/${service.code}`,{...body,provider_name:'UAT Renamed Carrier',company_name:'UAT Renamed Company',category:'UAT New Category'},200);
+      const current=await get(saved.request);
+      assert.deepEqual(current.request.transport_service_snapshot,saved.request.transport_service_snapshot);
+      assert.deepEqual(current.approval_instance.request_snapshot.transport_service_snapshot,saved.request.transport_service_snapshot);
+      const fresh=(await call('PRODUCT','POST','/requests',{...input,transport_service_code:service.code},201)).data;
+      assert.equal(fresh.request.transport_service_snapshot.provider_name,'UAT Renamed Carrier');
+      await call('MANAGEMENT','PUT',`/config/business-details/services/${service.code}`,{...body,is_active:false},200);
+      await call('SALES','POST','/requests',{...input,transport_service_code:service.code},422);
+      assert.ok(!(await call('SALES','GET','/business-details',undefined,200)).data.services.some(s=>s.code===service.code));
+      assert.ok((await call('ADMIN','GET','/config/business-details',undefined,200)).data.services.some(s=>s.code===service.code && !s.is_active));
+      await call('ADMIN','PUT',`/config/business-details/services/${service.code}`,body,200);
+      const logs=(await db.query("SELECT * FROM configuration_audit_records WHERE entity_type='business_services' AND entity_id=$1 ORDER BY id",[service.code])).rows;
+      assert.equal(logs.length,4);assert.equal(logs[0].before_value,null);assert.equal(logs[1].before_value.provider_name,'UAT Carrier');
+    });
+
+    await t.test('catalog writes serialize duplicates and audit failure rolls back region rename and area mappings',async()=>{
+      const body={name:'UAT Concurrent',delivery_zone:'Local',is_active:true};
+      const results=await Promise.all([call('MANAGEMENT','POST','/config/business-details/regions',body),call('ADMIN','POST','/config/business-details/regions',{...body,name:'uat concurrent'})]);
+      assert.deepEqual(results.map(r=>r.status).sort(),[201,409]);
+      const original=(await call('SALES','GET','/business-details',undefined,200)).data.regions.find(r=>r.name.toLowerCase()==='uat concurrent');
+      await call('MANAGEMENT','POST','/config/business-details/localities',{name:'Audit area',destination_region:original.name},201);
+      const before=(await db.query('SELECT * FROM delivery_localities WHERE destination_region=$1',[original.name])).rows;
+      await db.query(`CREATE FUNCTION reject_catalog_audit() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
+        IF NEW.entity_type IN ('business_regions','business_services') THEN RAISE EXCEPTION 'synthetic catalog audit failure'; END IF; RETURN NEW; END $$;
+        CREATE TRIGGER reject_catalog_audit BEFORE INSERT ON configuration_audit_records FOR EACH ROW EXECUTE FUNCTION reject_catalog_audit()`);
+      try {
+        await call('ADMIN','PUT',`/config/business-details/regions/${encodeURIComponent(original.name)}`,{...body,name:'UAT Rolled Back Rename'},500);
+        await call('ADMIN','POST','/config/business-details/regions',{...body,name:'UAT Failed Region'},500);
+        await call('ADMIN','POST','/config/business-details/services',{category:'UAT Category',provider_name:'UAT Failed Provider',is_active:true},500);
+        assert.deepEqual((await db.query('SELECT * FROM delivery_localities WHERE destination_region=$1',[original.name])).rows,before);
+        assert.equal((await db.query("SELECT count(*) FROM delivery_regions WHERE name IN ('UAT Rolled Back Rename','UAT Failed Region')")).rows[0].count,'0');
+        assert.equal((await db.query("SELECT count(*) FROM transport_services WHERE provider_name='UAT Failed Provider'")).rows[0].count,'0');
+      } finally {await db.query('DROP TRIGGER reject_catalog_audit ON configuration_audit_records; DROP FUNCTION reject_catalog_audit()');}
+    });
+
     await t.test('business-detail configuration requires Management/Admin and preserves historical snapshots',async()=>{
       for(const role of ['SALES','LOGISTICS','DRIVER']) {
         await call(role,'GET','/config/business-details',undefined,403);
@@ -704,7 +844,7 @@ test('PostgreSQL + HTTP critical workflows in an isolated schema', {timeout: 120
       assert.equal(adminCatalog.regions.some(r=>r.name==='Selangor'),true);
       await call('ADMIN','PUT','/config/business-details/services/OWN',{category:'Local transportation',provider_name:'Own',company_name:'Glocomp own transport',is_active:false},200);
       await call('SALES','POST','/requests',{...input,transport_service_code:'OWN'},422);
-      assert.equal(Number((await db.query("SELECT count(*) FROM configuration_audit_records WHERE entity_type IN ('business_regions','business_services')")).rows[0].count),3);
+      assert.equal(Number((await db.query("SELECT count(*) FROM configuration_audit_records WHERE (entity_type='business_regions' AND entity_id='Selangor') OR (entity_type='business_services' AND entity_id='OWN')")).rows[0].count),3);
     });
 
     await t.test('all driver contact paths use the live 012 table and leave the archive unchanged',async()=>{
