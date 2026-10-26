@@ -45,6 +45,28 @@ test('PostgreSQL + HTTP critical workflows in an isolated schema', {timeout: 120
       if (expected) assert.equal(response.status, expected, `${method} ${path}: ${JSON.stringify(json)}`);
       return {status: response.status, data: json};
     }
+        async function driverLogin(driverId) {
+      await db.query(`INSERT INTO driver_contacts(driver_id,phone_e164,updated_by) VALUES ($1,'+60123456789',$1)
+      ON CONFLICT(driver_id) DO UPDATE SET phone_e164=EXCLUDED.phone_e164`, [driverId]);
+      const link = (await call('LOGISTICS', 'POST', `/drivers/${driverId}/login-link`, undefined, 201)).data;
+      const secret = link.url.split('/').pop();
+      const response = await fetch(`${url.replace(/\/api$/, '')}/api/driver-login/${secret}`, {redirect: 'manual'});
+      const raw = response.headers.getSetCookie?.()[0] ?? response.headers.get('set-cookie');
+      assert.ok(raw, 'login link did not set a session cookie');
+      return raw.split(';')[0]; // "driver_session=<token>"
+    }
+    // A driver call carries the cookie plus the CSRF header driver POSTs need.
+    async function callDriver(cookie, method, path, body, expected) {
+      const response = await fetch(url + path, {method, headers: {
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'driver-app',
+        Cookie: cookie,
+      }, body: body === undefined ? undefined : JSON.stringify(body)});
+      const json = await response.json();
+      if (expected) assert.equal(response.status, expected, `${method} ${path}: ${JSON.stringify(json)}`);
+      return {status: response.status, data: json};
+    }
+
     const input = {customer_name: 'UAT', delivery_address: 'Kuala Lumpur', delivery_type: 'NORMAL', requested_date: '2026-11-01', preferred_run: 'MORNING', shipment_weight_kg: 10};
     const create = async (role = 'SALES', patch = {}) => (await call(role, 'POST', '/requests', {...input, ...patch}, 201)).data.request;
     const get = async (request, role = 'LOGISTICS') => (await call(role, 'GET', `/requests/${request.id}`, undefined, 200)).data;
@@ -321,27 +343,28 @@ test('PostgreSQL + HTTP critical workflows in an isolated schema', {timeout: 120
       const scheduled = (await call('LOGISTICS', 'POST', `/requests/${request.id}/schedule`,
         {vehicle_id: v.id, driver_id: users.DRIVER.id, scheduled_start: '2026-12-01T10:00:00+08:00', scheduled_end: '2026-12-01T12:00:00+08:00'}, 201)).data;
 
-      // The list must contain exactly the schedules assigned to this driver, and no others.
-      const aList = (await call('DRIVER', 'GET', '/driver/deliveries', undefined, 200)).data;
+            const cookieA = await driverLogin(users.DRIVER.id);
+      // 2026-12-01 is in the future, so it lands in Upcoming, not Today.
+      const aList = (await callDriver(cookieA, 'GET', '/driver/deliveries?tab=upcoming', undefined, 200)).data;
       const assignedCount = (await db.query("SELECT count(*) FROM delivery_schedules WHERE driver_id=$1 AND status<>'CANCELLED'", [users.DRIVER.id])).rows[0].count;
       assert.equal(aList.length, Number(assignedCount));
       const mine = aList.find(row => row.schedule_id === scheduled.id);
       assert.ok(mine, 'assigned delivery missing from list');
       assert.equal(mine.customer_name, 'UAT');
       assert.equal(mine.delivery_address, 'Kuala Lumpur');
-      // Costs and internal configuration must never reach a driver.
       for (const forbidden of ['estimated_cost_rm', 'pricing_snapshot', 'policy_snapshot']) assert.ok(!(forbidden in mine), `${forbidden} leaked to driver`);
 
-      const aDetail = (await call('DRIVER', 'GET', `/driver/deliveries/${scheduled.id}`, undefined, 200)).data;
+      const aDetail = (await callDriver(cookieA, 'GET', `/driver/deliveries/${scheduled.id}`, undefined, 200)).data;
       assert.equal(aDetail.schedule_id, scheduled.id);
 
       // Driver B has no assignments, and cannot open driver A's delivery.
-      assert.equal((await callB('GET', '/driver/deliveries', 200)).data.length, 0);
-      await callB('GET', `/driver/deliveries/${scheduled.id}`, 404);
-      // Other roles cannot use the driver endpoints at all.
-      for (const role of ['LOGISTICS', 'MANAGEMENT', 'ADMIN', 'SALES']) await call(role, 'GET', '/driver/deliveries', undefined, 403);
+      const cookieB = await driverLogin(driverB.id);
+      assert.equal((await callDriver(cookieB, 'GET', '/driver/deliveries', undefined, 200)).data.length, 0);
+      await callDriver(cookieB, 'GET', `/driver/deliveries/${scheduled.id}`, undefined, 404);
+      // The session check runs before any role is known, so a token yields 401, not 403.
+      for (const role of ['LOGISTICS', 'MANAGEMENT', 'ADMIN', 'SALES']) await call(role, 'GET', '/driver/deliveries', undefined, 401);
       await call(null, 'GET', '/driver/deliveries', undefined, 401);
-    });
+      });
 
     await t.test('U19 both normal departures work and wrong dates/runs are rejected', async () => {
       const vehicle = (await call('MANAGEMENT', 'POST', '/config/vehicles', {plate_number: 'UAT-RUNS', vehicle_type: 'VAN', max_load_kg: 100}, 201)).data;

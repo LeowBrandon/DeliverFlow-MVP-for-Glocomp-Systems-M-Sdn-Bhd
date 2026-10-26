@@ -1,4 +1,4 @@
-
+import { requireSameOrigin } from './src/middleware/driverSession.js';
 import express from 'express';
 import pool from './src/config/db.js';
 import { apiRouter } from './src/routes.js';

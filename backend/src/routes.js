@@ -17,6 +17,8 @@ import { listMedia, readMedia } from './services/podMedia.js';
 import { renderPodPage } from './services/podPage.js';
 import { readFile } from 'node:fs/promises';
 import { saveUpload, deleteUpload, PHOTO_LIMIT_BYTES, VIDEO_LIMIT_BYTES } from './services/podUploads.js';
+import { createLoginLink, redeemLoginLink, logout, revokeAllSessions } from './services/driverLogin.js';
+import { setSessionCookie, clearSessionCookie, readSessionCookie, requireSameOrigin, driverSession } from './middleware/driverSession.js';
 
 export function apiRouter(pool, insightService) {
   const router = Router();
@@ -37,7 +39,32 @@ export function apiRouter(pool, insightService) {
     res.type('application/javascript').set('Service-Worker-Allowed', '/api/pod').send(await readFile('public/pod-sw.js', 'utf8'));
   });
   router.delete('/pod/:secret/photos/:id', async (req, res) => res.json(await deleteUpload(pool, req.params.secret, id(req.params.id))));
+    // --- Driver account login (the cookie is the credential; no bearer token) ---
+  router.get('/driver-login/:secret', async (req, res) => {
+    const s = await redeemLoginLink(pool, req.params.secret);
+    setSessionCookie(res, s.token, s.expires_in_hours * 3600);
+    res.redirect(302, '/api/driver-app/');
+  });
+  router.post('/driver/logout', requireSameOrigin, async (req, res) => {
+    await logout(pool, readSessionCookie(req));
+    clearSessionCookie(res);
+    res.json({logged_out: true});
+  });
+  router.get('/driver/me', driverSession(pool), (req, res) =>
+    res.json({driver_id: req.driver.driver_id, full_name: req.driver.full_name}));
+    router.get('/driver/deliveries', driverSession(pool), async (req, res) => {
+    const tab = ['today', 'upcoming', 'history'].includes(req.query.tab) ? req.query.tab : 'today';
+    res.json(await listAssigned(pool, {id: req.driver.driver_id}, tab));
+  });
+  router.get('/driver/deliveries/:id', driverSession(pool), async (req, res) =>
+    res.json(await assignedDetail(pool, {id: req.driver.driver_id}, id(req.params.id))));
+
+  // --- end driver account login ---
   router.use(authenticate(pool));
+    router.post('/drivers/:id/login-link', allow('LOGISTICS', 'MANAGEMENT', 'ADMIN'),
+    async (req, res) => res.status(201).json(await createLoginLink(pool, req.user, id(req.params.id))));
+  router.post('/drivers/:id/revoke-sessions', allow('LOGISTICS', 'MANAGEMENT', 'ADMIN'),
+    async (req, res) => res.json(await revokeAllSessions(pool, req.user, id(req.params.id))));
     router.get('/schedules/:id/media', allow('LOGISTICS', 'MANAGEMENT', 'ADMIN'), async (req, res) => res.json(await listMedia(pool, id(req.params.id))));
   router.get('/pod-media/:id', allow('LOGISTICS', 'MANAGEMENT', 'ADMIN'), async (req, res) => {
     const media = await readMedia(pool, id(req.params.id));
