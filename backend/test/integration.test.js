@@ -46,8 +46,8 @@ test('PostgreSQL + HTTP critical workflows in an isolated schema', {timeout: 120
       return {status: response.status, data: json};
     }
         async function driverLogin(driverId) {
-      await db.query(`INSERT INTO driver_contacts(driver_id,phone_e164,updated_by) VALUES ($1,'+60123456789',$1)
-      ON CONFLICT(driver_id) DO UPDATE SET phone_e164=EXCLUDED.phone_e164`, [driverId]);
+                 await db.query(`INSERT INTO driver_contacts(driver_id,phone_e164,updated_by) VALUES ($1,'+60123456789',$1)
+        ON CONFLICT(driver_id) DO UPDATE SET phone_e164=EXCLUDED.phone_e164`, [driverId]);
       const link = (await call('LOGISTICS', 'POST', `/drivers/${driverId}/login-link`, undefined, 201)).data;
       const secret = link.url.split('/').pop();
       const response = await fetch(`${url.replace(/\/api$/, '')}/api/driver-login/${secret}`, {redirect: 'manual'});
