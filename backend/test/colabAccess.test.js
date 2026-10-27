@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtemp,readFile,rm,stat} from 'node:fs/promises';
-import {tmpdir} from 'node:os';
+import {tmpdir,networkInterfaces} from 'node:os';
 import {join} from 'node:path';
 import {spawn} from 'node:child_process';
 import {PGlite} from '@electric-sql/pglite';
@@ -28,6 +28,22 @@ test('expired workspace tokens can be rotated locally without restarting; expiry
     assert.equal((await stat(join(state,'access-private.json'))).mode&0o777,0o600);
     assert.equal(await status(first.tokens.MANAGEMENT),200);
     assert.equal(await status(first.tokens.SALES),403);
+    const marker=JSON.parse(await readFile(join(state,'app-ready.json'),'utf8'));
+    assert.equal(marker.listen_host,'0.0.0.0');
+    assert.equal(marker.browser_check_version,1);
+    const external=Object.values(networkInterfaces()).flat().find(a=>a.family==='IPv4'&&!a.internal);
+    if(external){
+      const ingress=`http://${external.address}:${app.port}`;
+      assert.equal((await fetch(ingress+'/')).status,200);
+      assert.equal((await fetch(ingress+'/api/reports/management/models')).status,401);
+      assert.equal((await fetch(ingress+'/api/reports/management/models',{headers:{Authorization:'Bearer '+first.tokens.ADMIN}})).status,200);
+    }
+    assert.equal((await fetch(base+'/colab/browser-check?nonce=invalid')).status,400);
+    const handshake=await fetch(base+'/colab/browser-check?nonce='+'a'.repeat(32));
+    assert.equal(handshake.status,200);
+    assert.equal(handshake.headers.get('cache-control'),'no-store');
+    const probe=await handshake.text();assert.ok(probe.includes('deliverflow-browser-ready'));
+    assert.ok(!probe.includes(first.tokens.ADMIN));
     await app.db.query('UPDATE api_access_tokens SET expires_at=NOW()-INTERVAL \'1 second\' WHERE token_hash=$1',[hashToken(first.tokens.MANAGEMENT)]);
     assert.equal(await status(first.tokens.MANAGEMENT),401);
     const second=await app.renewAccess();

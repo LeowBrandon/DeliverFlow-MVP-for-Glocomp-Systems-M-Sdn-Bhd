@@ -45,7 +45,7 @@ This notebook runs the **GitHub DeliverFlow app, its backend, workspace database
 
 Select **Runtime → Change runtime type → T4 GPU**, then choose **Runtime → Run all**. Setup downloads the models and builds the app; allow several minutes. When the app link appears, open it, sign in with the Colab workspace token below, and choose **Management reports**. All three models are available in the existing model selector and comparison cards. Qwen3 8B is selected by default.
 
-The app uses a separate workspace with labelled sample records so reports are immediately available. Your earlier production/laptop database is not connected. The workspace database and model files remain on Colab's temporary disk while that runtime exists. Keep the runtime active while using the app; this is temporary personal hosting. Use the optional backup cell to save your database before deleting the runtime. No public tunnel or inference-service URL is exposed.
+The app uses a separate workspace with labelled sample records so reports are immediately available. Your earlier production/laptop database is not connected. The workspace database and model files remain on Colab's temporary disk while that runtime exists. Keep the runtime active while using the app; this is temporary personal hosting. Use the optional backup cell to save your database before deleting the runtime. The Colab proxy is the default app route. If that browser route is blocked, an optional button can enable a temporary public app link through Cloudflare; it explains the data/access implications before you click. The inference service stays private.
 
 If your earlier benchmark notebook is still using the GPU/model port, run its cleanup cell first or start a fresh Colab GPU runtime.
 ''')
@@ -88,6 +88,8 @@ code('''def load_helper(name):
 
 runtime = load_helper('runtime')
 control = load_helper('control')
+browser = load_helper('browser')
+access_controls = load_helper('access')
 if not shutil.which('nvidia-smi'):
     raise RuntimeError('Select a T4 GPU runtime before continuing.')
 print('GPU:', runtime.gpu_snapshot())
@@ -148,7 +150,7 @@ The first launch creates sample delivery records and prepares Qwen3 8B. Startup 
 The generated access tokens are private to this temporary workspace and expire after `TOKEN_HOURS` (seven days by default). The sign-in box shows the exact expiry in Malaysia time. Use **ADMIN** or **MANAGEMENT** for the model controls. Other role tokens are available if you want to use the corresponding app screens. Keep these notebook outputs private.
 ''')
 code('''from google.colab import output
-APP_URL = output.eval_js(f'google.colab.kernel.proxyPort({APP_PORT})')
+APP_URL = output.eval_js(f'google.colab.kernel.proxyPort({APP_PORT}, {{cache:false}})')
 if 'APP_PROCESS' not in globals() or APP_PROCESS.poll() is not None:
     APP_PROCESS, APP_READY = control.start_app(ROOT, NODE, APP_PORT, public_url=APP_URL, token_hours=TOKEN_HOURS, project=PROJECT)
     print(APP_READY['status']['message'])
@@ -160,7 +162,14 @@ health = control.app_health(APP_PORT)
 if not health['ready']:
     raise RuntimeError(health['message'])
 # Resolve the current runtime's URL after checking the local application.
-APP_URL = output.eval_js(f'google.colab.kernel.proxyPort({APP_PORT})')
+APP_URL = output.eval_js(f'google.colab.kernel.proxyPort({APP_PORT}, {{cache:false}})')
+browser_result = browser.verify_current_link(globals())
+APP_BROWSER_VERIFIED = browser_result.get('ok') is True
+if APP_BROWSER_VERIFIED:
+    APP_URL = browser_result['url']
+    print('Browser-to-DeliverFlow connection verified.')
+else:
+    print('DeliverFlow runs locally, but the browser could not reach it through Colab: ' + browser_result['reason'])
 
 from IPython.display import display, HTML
 from datetime import datetime
@@ -184,10 +193,15 @@ def show_workspace_access():
         '<button onclick="const p=this.previousElementSibling;p.type=p.type===&quot;password&quot;?&quot;text&quot;:&quot;password&quot;">Show / hide token</button>'
         '<p>Expires: ' + html.escape(expires.strftime('%d %b %Y, %I:%M %p MYT')) + ' (' + str(access_info['expires_hours']) + ' hours). '
         'Stopping/restarting the app revokes these tokens. A token does not keep Colab alive.</p></div>'))
-    display(HTML('<p><a target="_blank" rel="noopener" href="' + html.escape(APP_URL, quote=True)
-        + '" style="font-size:20px;font-weight:bold">Open DeliverFlow</a></p>'))
+    if globals().get('APP_BROWSER_VERIFIED', False):
+        display(HTML('<p><a target="_blank" rel="noopener" href="' + html.escape(APP_URL, quote=True)
+            + '" style="font-size:20px;font-weight:bold">Open verified DeliverFlow link</a></p>'))
+    else:
+        print('The Colab browser route is not verified. See Reopen DeliverFlow / diagnose a 404 below; repeating token renewal will not repair a blocked browser route.')
 
 show_workspace_access()
+if not APP_BROWSER_VERIFIED:
+    access_controls.offer_temporary_link(globals())
 print('The app stays running after Run all finishes. Keep this Colab runtime connected.')
 ''')
 md('''## Renew workspace tokens without restarting (optional)
@@ -241,6 +255,7 @@ SAVE_DATABASE_BACKUP = False
 if SAVE_DATABASE_BACKUP and not STOP_APP:
     raise RuntimeError('Set STOP_APP=True to close the database cleanly before saving a backup.')
 if STOP_APP:
+    control.stop_process(globals().get('TUNNEL_PROCESS'))
     control.stop_process(globals().get('APP_PROCESS'))
     control.stop_process(globals().get('OLLAMA_PROCESS'))
     print("Stopped this notebook's app and model service. The files remain on this runtime.")
@@ -265,11 +280,11 @@ print(path,path.stat().st_size,'bytes;',len(cells),'cells')
 if args.recovery_output:
     source_cell = next(''.join(c['source']) for c in cells if c['cell_type']=='code' and 'SNAPSHOT_BASE64 = ' in ''.join(c['source']))
     launch_cell = next(''.join(c['source']) for c in cells if c['cell_type']=='code' and 'def show_workspace_access():' in ''.join(c['source']))
-    display_cell = launch_cell[launch_cell.index('from IPython.display import display, HTML'):launch_cell.index("print('The app stays running")]
-    recovery = '''"""Run inside the original DeliverFlow Colab notebook to replace expired access.
+    display_cell = launch_cell[launch_cell.index('from IPython.display import display, HTML'):launch_cell.index('if not APP_BROWSER_VERIFIED:\n    access_controls.offer_temporary_link(globals())')]
+    recovery = '''"""Run inside the original DeliverFlow Colab notebook to repair browser access.
 
 This restores an exact repository revision, keeps the workspace/model files and
-rotates credentials. No model downloads or source overlays are performed.
+repairs web access and rotates credentials. No model downloads or source overlays are performed.
 """
 from pathlib import Path
 import html, importlib.util, json
@@ -282,14 +297,15 @@ if not (ROOT / 'workspace/database').exists():
     raise RuntimeError('The existing workspace database is unavailable. Nothing was changed.')
 from google.colab import output
 APP_PORT = globals().get('APP_PORT', 8000)
-APP_URL = output.eval_js(f'google.colab.kernel.proxyPort({APP_PORT})')
+APP_URL = output.eval_js(f'google.colab.kernel.proxyPort({APP_PORT}, {{cache:false}})')
 ready_file = ROOT / 'workspace/app-ready.json'
 access_file = ROOT / 'workspace/access-private.json'
 ready = json.loads(ready_file.read_text()) if ready_file.exists() else {}
 access_info = json.loads(access_file.read_text()) if access_file.exists() else {}
 if (APP_PROCESS is not None and APP_PROCESS.poll() is None and ready.get('can_renew_access')
         and access_info.get('expires_hours') == TOKEN_HOURS and hasattr(control, 'renew_access')
-        and hasattr(control, 'app_health')):
+        and hasattr(control, 'app_health') and ready.get('listen_host') == '0.0.0.0'
+        and ready.get('browser_check_version') == 1):
     control.renew_access(ROOT, APP_PROCESS)
 else:
     SOURCE_COMMIT = ''' + repr(commit) + '''
@@ -310,9 +326,28 @@ else:
 health = control.app_health(APP_PORT)
 if not health['ready']:
     raise RuntimeError(health['message'])
-APP_URL = output.eval_js(f'google.colab.kernel.proxyPort({APP_PORT})')
+APP_URL = output.eval_js(f'google.colab.kernel.proxyPort({APP_PORT}, {{cache:false}})')
+if 'PROJECT' not in globals():
+    raise RuntimeError('The app source path is missing. Run this repair in the original notebook.')
+spec = importlib.util.spec_from_file_location('deliverflow_browser_check', PROJECT / 'colab/browser.py')
+browser = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(browser)
+browser_result = browser.verify_current_link(globals())
+APP_BROWSER_VERIFIED = browser_result.get('ok') is True
+if APP_BROWSER_VERIFIED:
+    APP_URL = browser_result['url']
+    print('Browser-to-DeliverFlow connection verified.')
+else:
+    print('The app is running, but Colab browser access failed: ' + browser_result['reason'])
 '''
     recovery += '\n' + display_cell
+    recovery += '''
+if not APP_BROWSER_VERIFIED:
+    spec = importlib.util.spec_from_file_location('deliverflow_access_controls', PROJECT / 'colab/access.py')
+    access_controls = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(access_controls)
+    access_controls.offer_temporary_link(globals())
+'''
     recovery += "\nprint('Fresh seven-day tokens issued. Sign out in DeliverFlow and sign in with a new token. All earlier workspace role tokens are revoked. Colab runtime limits still apply.')\n"
     compile(recovery, 'DeliverFlow_Upgrade_Access.py', 'exec')
     args.recovery_output.parent.mkdir(parents=True, exist_ok=True)

@@ -75,8 +75,9 @@ async function initialise(pg,project) {
 }
 
 export async function startApplication({state,project=fileURLToPath(new URL('../../',import.meta.url)),port=8000,
-  modelBase='http://127.0.0.1:11434',fetchImpl=fetch,prepareDefault=true,tokenHours=168}={}) {
+  modelBase='http://127.0.0.1:11434',fetchImpl=fetch,prepareDefault=true,tokenHours=168,listenHost='0.0.0.0'}={}) {
   if(!state)throw new Error('A private workspace state directory is required');
+  if(!['127.0.0.1','0.0.0.0'].includes(listenHost))throw new Error('Colab bind host must be 127.0.0.1 or 0.0.0.0');
   tokenHours=colabTokenHours(tokenHours);
   state=resolve(state);await mkdir(state,{recursive:true,mode:0o700});
   const pg=new PGlite(join(state,'database'));await pg.waitReady;
@@ -117,6 +118,13 @@ export async function startApplication({state,project=fileURLToPath(new URL('../
     const service=createConfiguredInsightService({env:{...process.env,AI_ENABLED:'true',AI_RUNTIME:'ollama',AI_BASE_URL:modelBase+'/v1',AI_DEFAULT_MODEL:'qwen3-8b',AI_REASONING_EFFORT:'none',AI_RESPONSE_FORMAT:'json_schema',AI_TIMEOUT_MS:'30000',AI_MAX_CONCURRENCY:'1'},fetchImpl});
     const app=express();app.disable('x-powered-by');
     app.get('/colab/ready',(req,res)=>res.json({ready:true,workspace:'Colab',default_model:'qwen3-8b'}));
+    // Public readiness handshake only; never return user, report or token data.
+    app.get('/colab/browser-check',(req,res)=>{
+      const nonce=req.query.nonce;
+      if(typeof nonce!=='string'||!/^[a-f0-9]{32}$/.test(nonce))return res.status(400).type('text').send('Invalid browser check');
+      res.set('Cache-Control','no-store').type('html').send('<!doctype html><html><body><script>parent.postMessage('
+        +JSON.stringify({type:'deliverflow-browser-ready',nonce})+',"*");</script></body></html>');
+    });
     app.use(express.static(join(project,'frontend/dist'),{dotfiles:'deny'}));
     app.use(createApp(db,service));
     app.use((error,req,res,next)=>{
@@ -124,13 +132,15 @@ export async function startApplication({state,project=fileURLToPath(new URL('../
       const status=Number.isInteger(error.status)?error.status:500;
       res.status(status).json({error:status<500?error.message:'DeliverFlow could not complete the request.'});
     });
-    server=app.listen(port,'127.0.0.1');await new Promise((r,j)=>{server.once('listening',r);server.once('error',j)});
+    // Colab's ingress must reach the app through its runtime network interface.
+    // Ollama remains on loopback; only the authenticated web app uses this bind.
+    server=app.listen(port,listenHost);await new Promise((r,j)=>{server.once('listening',r);server.once('error',j)});
     const today=new Date(Date.now()+8*3600000).toISOString().slice(0,10);
     if(prepareDefault&&service.prepareDefault){
       const report=await managementReport(db,{from:today.slice(0,8)+'01',to:today});
       try{await service.prepareDefault(report);}catch(error){console.error('Default model preparation:',error.message);}
     }
-    await writeFile(join(state,'app-ready.json'),JSON.stringify({port:server.address().port,status:service.status(),started_at:new Date().toISOString(),can_renew_access:true}));
+    await writeFile(join(state,'app-ready.json'),JSON.stringify({port:server.address().port,status:service.status(),started_at:new Date().toISOString(),can_renew_access:true,listen_host:listenHost,browser_check_version:1}));
     async function stop(){
       if(stopped)return;stopped=true;
       if(server){server.closeAllConnections();await new Promise(r=>server.close(r));}
@@ -144,7 +154,8 @@ export async function startApplication({state,project=fileURLToPath(new URL('../
 
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href) {
   const instance=await startApplication({state:process.env.DELIVERFLOW_APP_STATE,port:Number(process.env.DELIVERFLOW_PORT??8000),
-    modelBase:process.env.OLLAMA_API_URL??'http://127.0.0.1:11434',tokenHours:process.env.DELIVERFLOW_COLAB_TOKEN_HOURS??168});
+    modelBase:process.env.OLLAMA_API_URL??'http://127.0.0.1:11434',tokenHours:process.env.DELIVERFLOW_COLAB_TOKEN_HOURS??168,
+    listenHost:process.env.DELIVERFLOW_COLAB_LISTEN_HOST??'0.0.0.0'});
   console.log('DeliverFlow is ready. Open it using the Colab app link.');
   // Trusted notebook operator only: no HTTP route can renew expired credentials.
   process.on('SIGUSR1',()=>void instance.renewAccess().catch(error=>console.error('Access renewal failed:',error.message)));

@@ -19,11 +19,25 @@ The app remains running after the notebook finishes. Access lasts while the Cola
 
 The Colab proxy address belongs to a running runtime and its Google-account session; an app token does not reserve that address. A saved browser URL alone cannot restart the runtime or application. A 404 before the sign-in screen does not establish that the app token expired.
 
-Reconnect the original notebook and run **Reopen DeliverFlow / diagnose a 404** with `REOPEN_APP=True`. This checks both `http://127.0.0.1:8000/colab/ready` and the actual homepage, obtains the current proxy link, and offers Colab's embedded app view. Use the same Google account as the notebook. This verifies the local application; it does not prove the browser-side proxy is reachable.
+The uploaded 27 October notebook showed that all model downloads completed, the app process remained running, and both local checks passed while browser access still failed. Local readiness alone therefore cannot verify the Colab proxy. The Colab launcher now binds the web app on `0.0.0.0` so ingress can reach the runtime interface; the ordinary backend listener and loopback Ollama binding are unchanged.
 
-For an older notebook, paste/run `colab/reopen.py` in a new code cell. It does not restart any process, rotate access or change workspace files. If the local app is unreachable, rerun **Start DeliverFlow and open the app**. If the model service also stopped, rerun its model-start cell first. If the backend responds but the webpage is missing, rerun the app install/build cell and then start the app. If the runtime and its files were deleted, use **Run all** and restore a saved workspace backup; unsaved files from a deleted runtime cannot be recovered through its old URL.
+The updated launcher checks the backend and built webpage, obtains an uncached Colab URL, and loads a nonce-matched browser handshake through that URL. Only a successful browser handshake produces **Open verified DeliverFlow link**. This check validates browser reachability separately from local app health; it does not establish GPU performance or business usefulness.
 
-The updated launcher checks the backend **and** the built frontend before reporting startup success. If the local app is healthy but a new tab still returns 404, use the embedded view in the connected notebook and check the browser's Google sign-in/cookie settings. A persistent company URL still requires approved stable hosting.
+For an existing running notebook, upload/run the supplied `DeliverFlow_Repair_Colab_Link.py` in one new code cell. It restores the exact updated repository revision separately, rebuilds that app, restarts only the web application and keeps the existing database/POD files and downloaded models. It issues fresh seven-day tokens and runs the browser check. Do not use **Run all** merely to repair this link.
+
+```python
+from google.colab import files
+uploaded = files.upload()  # Select DeliverFlow_Repair_Colab_Link.py only.
+if set(uploaded) != {'DeliverFlow_Repair_Colab_Link.py'}:
+    raise RuntimeError('Select only DeliverFlow_Repair_Colab_Link.py')
+exec(compile(uploaded['DeliverFlow_Repair_Colab_Link.py'], 'DeliverFlow_Repair_Colab_Link.py', 'exec'), globals())
+```
+
+If Colab browser access still fails, the notebook offers **Enable temporary public app link**. This is off until the operator clicks the button. It uses the checksum-pinned official Cloudflare tunnel binary (`2026.10.4`) to forward only the authenticated DeliverFlow web app. Anyone with the temporary URL can reach sign-in; report and management APIs still require valid role-scoped tokens. Use only data approved for that route. Ollama's port `11434` is explicitly prohibited by the tunnel helper. No external inference provider is configured.
+
+The alternate URL is checked in the browser before use. The app is then restarted with the alternate URL as `PUBLIC_BASE_URL`, keeping newly generated POD links on the same app origin; copy the new token from the sign-in box. A temporary link is not permanent hosting and can be blocked by a corporate network too. Stop it with `control.stop_process(TUNNEL_PROCESS)`; the full updated notebook's cleanup cell also stops it. If a link cannot be issued, inspect `app-tunnel.log` in Colab.
+
+If the runtime and files were deleted, use the full notebook and restore a saved workspace backup. An old URL or token cannot recover unsaved data from a deleted runtime. A stable company URL still requires approved stable hosting.
 
 ### Expired token or longer review window
 

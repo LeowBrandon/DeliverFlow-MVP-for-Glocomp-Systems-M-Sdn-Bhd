@@ -57,7 +57,8 @@ def start_app(root, node, port=8000, public_url=None, token_hours=168, project=N
     marker.unlink(missing_ok=True)
     environment = dict(os.environ, PATH=str(Path(node).parent) + os.pathsep + os.environ['PATH'],
         DELIVERFLOW_APP_STATE=str(state), POD_STORAGE_ROOT=str(state / 'pod-media'), DELIVERFLOW_PORT=str(port),
-        DELIVERFLOW_COLAB_TOKEN_HOURS=str(token_hours), OLLAMA_API_URL='http://127.0.0.1:11434')
+        DELIVERFLOW_COLAB_TOKEN_HOURS=str(token_hours), DELIVERFLOW_COLAB_LISTEN_HOST='0.0.0.0',
+        OLLAMA_API_URL='http://127.0.0.1:11434')
     if public_url:
         environment['PUBLIC_BASE_URL'] = public_url
     log_path = root / 'app.log'

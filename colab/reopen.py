@@ -28,8 +28,22 @@ try:
 except (urllib.error.URLError, TimeoutError, OSError, ValueError) as error:
     raise RuntimeError('The DeliverFlow backend responds, but the webpage is unavailable. Rerun the install/build cell and then the app-start cell. Keep your existing workspace files.') from error
 
-APP_URL = output.eval_js(f'google.colab.kernel.proxyPort({port})')
-display(HTML('<p>DeliverFlow responds inside this runtime. '
-    '<a target="_blank" rel="noopener" href="' + html.escape(APP_URL, quote=True) + '">Open current DeliverFlow link</a></p>'))
-print('If the new tab still returns 404, try the embedded app below while signed into the same Google account as this notebook. This check does not verify the external Colab proxy.')
-output.serve_kernel_port_as_iframe(port, height=1000)
+import importlib.util
+from pathlib import Path
+def link_helper(name):
+    spec=importlib.util.spec_from_file_location('deliverflow_reopen_'+name,Path(PROJECT)/'colab'/f'{name}.py')
+    module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module);return module
+
+browser_result=link_helper('browser').verify_current_link(globals())
+APP_BROWSER_VERIFIED=browser_result.get('ok') is True
+if APP_BROWSER_VERIFIED:
+    APP_URL=browser_result['url']
+    display(HTML('<p>Browser connection verified. <a target="_blank" rel="noopener" href="'
+        +html.escape(APP_URL,quote=True)+'">Open DeliverFlow</a></p>'))
+    output.serve_kernel_port_as_iframe(port,height=1000)
+else:
+    print('Local app checks passed, but the browser route failed: '+browser_result['reason'])
+    if 'show_workspace_access' in globals():
+        link_helper('access').offer_temporary_link(globals())
+    else:
+        print('Run the current app-start or repair cell to enable the alternate app-link control.')
