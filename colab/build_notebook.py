@@ -156,6 +156,12 @@ if 'APP_PROCESS' not in globals() or APP_PROCESS.poll() is not None:
 else:
     print('DeliverFlow is already running.')
 
+health = control.app_health(APP_PORT)
+if not health['ready']:
+    raise RuntimeError(health['message'])
+# Resolve the current runtime's URL after checking the local application.
+APP_URL = output.eval_js(f'google.colab.kernel.proxyPort({APP_PORT})')
+
 from IPython.display import display, HTML
 from datetime import datetime
 from zoneinfo import ZoneInfo
@@ -215,6 +221,15 @@ if SHOW_INSIDE_NOTEBOOK:
     from google.colab import output
     output.serve_kernel_port_as_iframe(APP_PORT, height=1000)
 ''')
+md('''## Reopen DeliverFlow / diagnose a 404
+
+Run this cell if an earlier app link returns **404**. It checks the backend and webpage inside this runtime, obtains the current app link and opens an embedded app view. It does not restart the app, rotate tokens or change the database.
+
+A seven-day app token does not make the Colab address permanent. The runtime must still be connected and running. Use the same Google account as this notebook. If the runtime was deleted, start the app again and restore a saved workspace backup.
+''')
+code('REOPEN_APP = False  # Set True and run this cell if an earlier app link returns 404.\n'
+    + 'if REOPEN_APP:\n' + ''.join('    ' + line if line.strip() else line for line in files['colab/reopen.py'].decode().splitlines(keepends=True))
+    + "else:\n    print('Set REOPEN_APP=True to check and reopen DeliverFlow.')\n")
 md('''## Stop and optionally save your workspace
 
 Leave both switches False while using DeliverFlow. This cell is intentionally inactive during **Run all** so it does not stop your app immediately after launch.
@@ -273,7 +288,8 @@ access_file = ROOT / 'workspace/access-private.json'
 ready = json.loads(ready_file.read_text()) if ready_file.exists() else {}
 access_info = json.loads(access_file.read_text()) if access_file.exists() else {}
 if (APP_PROCESS is not None and APP_PROCESS.poll() is None and ready.get('can_renew_access')
-        and access_info.get('expires_hours') == TOKEN_HOURS and hasattr(control, 'renew_access')):
+        and access_info.get('expires_hours') == TOKEN_HOURS and hasattr(control, 'renew_access')
+        and hasattr(control, 'app_health')):
     control.renew_access(ROOT, APP_PROCESS)
 else:
     SOURCE_COMMIT = ''' + repr(commit) + '''
@@ -289,6 +305,12 @@ else:
     control = new_control
     APP_PROCESS, APP_READY = control.start_app(ROOT, NODE, APP_PORT, public_url=APP_URL,
         token_hours=TOKEN_HOURS, project=PROJECT)
+'''
+    recovery += '''
+health = control.app_health(APP_PORT)
+if not health['ready']:
+    raise RuntimeError(health['message'])
+APP_URL = output.eval_js(f'google.colab.kernel.proxyPort({APP_PORT})')
 '''
     recovery += '\n' + display_cell
     recovery += "\nprint('Fresh seven-day tokens issued. Sign out in DeliverFlow and sign in with a new token. All earlier workspace role tokens are revoked. Colab runtime limits still apply.')\n"

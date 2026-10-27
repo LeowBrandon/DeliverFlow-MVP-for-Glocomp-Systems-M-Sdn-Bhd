@@ -15,6 +15,16 @@ All source, dependencies, database files, POD media and weights run on Colab. Yo
 
 The app remains running after the notebook finishes. Access lasts while the Colab runtime is active; a free runtime is temporary hosting. Colab workspace tokens now expire after **seven days (168 hours)** by default and are revoked on clean stop/restart or renewal. The sign-in box shows their exact expiry in Malaysia time. Restarting the app in the same runtime retains its database and model files. This does not change the ordinary operator CLI's eight-hour default or keep a Colab runtime alive.
 
+### App address returns HTTP 404
+
+The Colab proxy address belongs to a running runtime and its Google-account session; an app token does not reserve that address. A saved browser URL alone cannot restart the runtime or application. A 404 before the sign-in screen does not establish that the app token expired.
+
+Reconnect the original notebook and run **Reopen DeliverFlow / diagnose a 404** with `REOPEN_APP=True`. This checks both `http://127.0.0.1:8000/colab/ready` and the actual homepage, obtains the current proxy link, and offers Colab's embedded app view. Use the same Google account as the notebook. This verifies the local application; it does not prove the browser-side proxy is reachable.
+
+For an older notebook, paste/run `colab/reopen.py` in a new code cell. It does not restart any process, rotate access or change workspace files. If the local app is unreachable, rerun **Start DeliverFlow and open the app**. If the model service also stopped, rerun its model-start cell first. If the backend responds but the webpage is missing, rerun the app install/build cell and then start the app. If the runtime and its files were deleted, use **Run all** and restore a saved workspace backup; unsaved files from a deleted runtime cannot be recovered through its old URL.
+
+The updated launcher checks the backend **and** the built frontend before reporting startup success. If the local app is healthy but a new tab still returns 404, use the embedded view in the connected notebook and check the browser's Google sign-in/cookie settings. A persistent company URL still requires approved stable hosting.
+
 ### Expired token or longer review window
 
 In the updated notebook, set `RENEW_ACCESS = True` in **Renew workspace tokens without restarting** and run that cell. Copy a fresh token from the new sign-in box, sign out in DeliverFlow and sign in again. All previous workspace role tokens are revoked; other reviewers must also sign in with their fresh tokens. Complete any current operation before renewal. No application restart or model download is required.

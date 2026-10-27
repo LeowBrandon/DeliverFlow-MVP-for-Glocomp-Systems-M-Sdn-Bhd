@@ -11,6 +11,29 @@ import urllib.request
 import zipfile
 
 
+def app_health(port=8000):
+    """Check both the local DeliverFlow backend and its built webpage."""
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    try:
+        with opener.open(f'http://127.0.0.1:{port}/colab/ready', timeout=5) as response:
+            ready = json.load(response)
+        if not isinstance(ready, dict) or ready.get('ready') is not True or ready.get('workspace') != 'Colab':
+            return {'ready': False, 'reason': 'wrong_service', 'message': 'This port is not serving the DeliverFlow Colab app.'}
+    except urllib.error.HTTPError as error:
+        return {'ready': False, 'reason': 'wrong_service', 'message': f'DeliverFlow readiness returned HTTP {error.code}.'}
+    except (urllib.error.URLError, TimeoutError, OSError, ValueError):
+        return {'ready': False, 'reason': 'unreachable', 'message': 'The local DeliverFlow app is not reachable. Rerun the app-start cell in this runtime.'}
+    try:
+        with opener.open(f'http://127.0.0.1:{port}/', timeout=5) as response:
+            content_type = response.headers.get_content_type()
+            page = response.read(512 * 1024).lower()
+        if content_type != 'text/html' or b'<html' not in page or b'id="root"' not in page:
+            raise ValueError('The frontend HTML is unavailable')
+    except (urllib.error.URLError, TimeoutError, OSError, ValueError):
+        return {'ready': False, 'reason': 'frontend_unavailable', 'message': 'The backend responds, but the webpage is unavailable. Rerun the install/build cell, then the app-start cell.'}
+    return {'ready': True, 'reason': 'healthy', 'message': 'DeliverFlow backend and webpage respond locally. Open the current Colab link or embedded view.'}
+
+
 def install_project(root, node, project=None):
     root = Path(root)
     project = Path(project) if project is not None else root / 'project'
@@ -46,9 +69,11 @@ def start_app(root, node, port=8000, public_url=None, token_hours=168, project=N
             if process.poll() is not None:
                 raise RuntimeError('DeliverFlow startup failed:\n' + log_path.read_text(errors='replace')[-5000:])
             if marker.exists():
-                with urllib.request.urlopen(f'http://127.0.0.1:{port}/colab/ready', timeout=3) as response:
-                    if json.load(response).get('ready'):
-                        return process, json.loads(marker.read_text())
+                health = app_health(port)
+                if health['ready']:
+                    return process, json.loads(marker.read_text())
+                if health['reason'] != 'unreachable':
+                    raise RuntimeError(health['message'])
             if attempt % 15 == 0:
                 print('Starting DeliverFlow and preparing Qwen3 8B…', flush=True)
             time.sleep(1)
