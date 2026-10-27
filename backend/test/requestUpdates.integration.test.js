@@ -24,7 +24,7 @@ test('request amendments notify only the original requester atomically, without 
   await db.query("INSERT INTO delivery_pricing(delivery_type,base_cost_rm,per_kg_rm,updated_by) VALUES('PROJECT',300,0,$1)",[users.MANAGEMENT]);
   server=createApp(db).listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));const root=`http://127.0.0.1:${server.address().port}`;
   async function call(role,method,path,body,expected=200){const r=await fetch(root+'/api'+path,{method,headers:{...(role?{Authorization:`Bearer ${tokens[role]}`} : {}),'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});const data=await r.json();assert.equal(r.status,expected,`${method} ${path}: ${data.error ?? r.status}`);return data;}
-  const input={so_number:'SO-NOTIFY',po_number:'PO-NOTIFY',customer_name:'Synthetic amendment',delivery_address:'Original address',delivery_type:'PROJECT',requested_date:'2026-11-22',shipment_weight_kg:10};
+  const input={so_number:'SO-NOTIFY',customer_contact_phone:'+60000000000',po_number:'PO-NOTIFY',customer_name:'Synthetic amendment',delivery_address:'Original address',delivery_type:'PROJECT',requested_date:'2026-11-22',shipment_weight_kg:10};
   const create=async(role='SALES')=>(await call(role,'POST','/requests',input,201)).request;
   const detail=r=>call('LOGISTICS','GET',`/requests/${r.id}`);
   const feed=role=>call(role,'GET','/request-updates');

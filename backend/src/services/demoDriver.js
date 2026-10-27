@@ -29,7 +29,7 @@ export async function demoDriverLink(db,users,expiresAt,cached,now=Date.now()) {
       const start=new Date(Math.max(now+3600000,latest?+new Date(latest)+900000:0));
       const end=new Date(+start+3600000);
       const date=new Date(+start+8*3600000).toISOString().slice(0,10);
-      let result=await submit(db,await actor('SALES'),{so_number:'UAT-SO-001',customer_name:'Demo POD attempt — synthetic',delivery_address:'Synthetic demo destination',delivery_type:'PROJECT',requested_date:date,shipment_weight_kg:10,delivery_zone:'Local'});
+      let result=await submit(db,await actor('SALES'),{so_number:'UAT-SO-001',customer_contact_phone:'+60000000000',customer_name:'Demo POD attempt — synthetic',delivery_address:'Synthetic demo destination',delivery_type:'PROJECT',requested_date:date,shipment_weight_kg:10,delivery_zone:'Local'});
       result=await reviewPriority(db,logistics,String(result.request.id),{priority:'NORMAL',urgency:'NORMAL',approval_instance_id:String(result.approval_instance.id),reason:'Synthetic driver demo review'});
       await savePackaging(db,logistics,String(result.request.id),{packages:[{unit:'BX',quantity:1,gross_weight_kg:10}],expected_packages:[],approval_instance_id:String(result.approval_instance.id)});
       for(let count=0;count<100;count++) {

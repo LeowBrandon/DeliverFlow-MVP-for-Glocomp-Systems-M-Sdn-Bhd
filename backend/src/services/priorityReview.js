@@ -19,7 +19,7 @@ export async function reviewPriority(pool,actor,requestId,body) {
     check(before,404,'Request not found');
     check(!(await db.query("SELECT 1 FROM delivery_batches WHERE delivery_request_id=$1 AND status='OPEN'",[requestId])).rowCount,409,'Priority is locked after a delivery batch plan is created');
     check(['PENDING','APPROVED'].includes(before.status),409,'Only pending or approved unscheduled requests can be reviewed');
-    check(!(await db.query("SELECT 1 FROM delivery_schedules WHERE delivery_request_id=$1 AND status<>'CANCELLED'",[requestId])).rowCount,409,'Undo the planned booking first. Started or completed deliveries cannot be reprioritized');
+    check(!(await db.query("SELECT 1 FROM delivery_schedules WHERE delivery_request_id=$1 AND status<>'CANCELLED'",[requestId])).rowCount,409,'Request Management approval to release the planned booking first. Started or completed deliveries cannot be reprioritized');
     const previous=(await db.query('SELECT * FROM delivery_approval_instances WHERE delivery_request_id=$1 AND superseded_at IS NULL',[requestId])).rows[0];
     check(previous && String(previous.id)===expected,409,'Request changed. Refresh before reviewing priority');
     const requesterRole=previous.request_snapshot.requester_role ?? (await db.query('SELECT role FROM app_users WHERE id=$1',[before.requested_by])).rows[0]?.role;

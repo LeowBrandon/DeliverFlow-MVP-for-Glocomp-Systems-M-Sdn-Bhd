@@ -49,7 +49,7 @@ try {
   await db.query("INSERT INTO vehicles(plate_number,vehicle_type,max_load_kg) VALUES('DEMO-VAN-001','VAN',1000),('DEMO-VAN-002','VAN',1000)");
   const actor=role=>({id:u[role],role});
   const tomorrow=new Date(Date.now()+8*3600000+86400000).toISOString().slice(0,10);
-  const requestBody={so_number:'UAT-SO-001',customer_name:'Demo customer — synthetic',delivery_address:'Demo destination',delivery_type:'NORMAL',destination_region:'Selangor',requested_date:tomorrow,preferred_run:'MORNING',shipment_weight_kg:50};
+  const requestBody={so_number:'UAT-SO-001',customer_contact_phone:'+60000000000',customer_name:'Demo customer — synthetic',delivery_address:'Demo destination',delivery_type:'NORMAL',destination_region:'Selangor',requested_date:tomorrow,preferred_run:'MORNING',shipment_weight_kg:50};
   let booked=await submit(db,actor('SALES'),requestBody);
   booked=await reviewPriority(db,actor('LOGISTICS'),String(booked.request.id),{priority:'NORMAL',urgency:'NORMAL',approval_instance_id:String(booked.approval_instance.id),reason:'Synthetic demo review'});
   await savePackaging(db,actor('LOGISTICS'),String(booked.request.id),{packages:[{unit:'BX',quantity:5,gross_weight_kg:10}],expected_packages:[],approval_instance_id:String(booked.approval_instance.id)});

@@ -31,7 +31,7 @@ test('allocation handoff: approvals, reservations, external drivers and UAT noti
       const r=await fetch(root+'/api'+path,{method,headers:{...(role?{Authorization:`Bearer ${tokens[role]}`} : {}),'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)}),data=await r.json();
       assert.equal(r.status,expected,`${method} ${path}: ${data.error ?? r.status}`);return data;
     }
-    async function create(patch={}) {return (await call('SALES','POST','/requests',{so_number:'UAT-SO-001',customer_name:'Synthetic allocation UAT',delivery_address:'Test destination',delivery_type:'PROJECT',requested_date:'2026-11-10',shipment_weight_kg:10,...patch},201)).request;}
+    async function create(patch={}) {return (await call('SALES','POST','/requests',{so_number:'UAT-SO-001',customer_contact_phone:'+60000000000',customer_name:'Synthetic allocation UAT',delivery_address:'Test destination',delivery_type:'PROJECT',requested_date:'2026-11-10',shipment_weight_kg:10,...patch},201)).request;}
     const get=async r=>call('LOGISTICS','GET',`/requests/${r.id}`);
     async function approve(r) {
       let view=await get(r);
@@ -115,7 +115,7 @@ test('allocation handoff: approvals, reservations, external drivers and UAT noti
       const results=await Promise.all([201,409].map(()=>fetch(root+`/api/requests/${normal.id}/allocation/confirm`,{method:'POST',headers:{Authorization:`Bearer ${tokens.LOGISTICS}`,'Content-Type':'application/json'},body:JSON.stringify({allocation_id:d.id,version:d.version})})));
       assert.deepEqual(results.map(r=>r.status).sort(),[201,409]);
       const corrected=await create();const old=await save(corrected),view=await get(corrected);
-      await call('SALES','POST',`/requests/${corrected.id}/correct`,{approval_instance_id:view.approval_instance.id,reason:'Corrected client address',request:{so_number:'UAT-SO-001',customer_name:'Corrected',delivery_address:'New test address',delivery_type:'PROJECT',requested_date:'2026-11-10',shipment_weight_kg:10}});
+      await call('SALES','POST',`/requests/${corrected.id}/correct`,{approval_instance_id:view.approval_instance.id,reason:'Corrected client address',request:{so_number:'UAT-SO-001',customer_contact_phone:'+60000000000',customer_name:'Corrected',delivery_address:'New test address',delivery_type:'PROJECT',requested_date:'2026-11-10',shipment_weight_kg:10}});
       await approve(corrected);await confirm(corrected,old,409);
     });
     await t.test('replacement revokes the previous link; undo cancels and revokes the replacement',async()=>{
@@ -123,7 +123,10 @@ test('allocation handoff: approvals, reservations, external drivers and UAT noti
       await call('LOGISTICS','POST',`/schedules/${booking.schedule.id}/notification-preview`,{},400);
       const replacement=await call('LOGISTICS','POST',`/schedules/${booking.schedule.id}/notification-preview`,{replace_link:true},201);
       assert.equal((await fetch(root+`/pod/${old}`)).status,410);
-      await call('LOGISTICS','POST',`/schedules/${booking.schedule.id}/undo`,{reason:'UAT correction'});
+      await call('LOGISTICS','POST',`/schedules/${booking.schedule.id}/undo`,{reason:'UAT correction'},409);
+      const change=await call('LOGISTICS','POST',`/schedules/${booking.schedule.id}/change-requests`,{reason:'UAT correction',proposed_plan:'Replace the mistaken allocation',expected_revision:booking.schedule.resource_revision},201);
+      assert.equal((await db.query('SELECT status FROM delivery_schedules WHERE id=$1',[booking.schedule.id])).rows[0].status,'PLANNED');
+      await call('MANAGEMENT','POST',`/schedule-changes/${change.id}/decision`,{decision:'APPROVED',remarks:'Approved UAT reallocation'});
       assert.equal((await fetch(root+`/pod/${replacement.url.split('/').at(-1)}`)).status,410);
       assert.ok((await db.query('SELECT revoked_at FROM pod_links WHERE id=$1',[replacement.pod_link_id])).rows[0].revoked_at);
     });

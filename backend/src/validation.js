@@ -38,6 +38,7 @@ export function requestInput(body) {
     so_number: text(body.so_number,'SO Number',100),
     po_number: body.po_number == null || body.po_number === '' ? null : text(body.po_number,'PO Number',100),
     customer_name: text(body.customer_name, 'customer_name', 200),
+    customer_contact_phone: text(body.customer_contact_phone, 'Contact phone', 30),
     delivery_address: text(body.delivery_address, 'delivery_address', 2000),
     delivery_type: body.delivery_type,
     requested_date: date(body.requested_date),
@@ -51,7 +52,7 @@ export function requestInput(body) {
   check(r.delivery_type !== 'NORMAL' || r.preferred_run !== null, 400, 'Normal delivery needs preferred_run');
   check(r.shipment_size === null || ['SMALL', 'MEDIUM', 'LARGE'].includes(r.shipment_size), 400, 'Invalid shipment_size');
   check(['LOW', 'NORMAL', 'HIGH'].includes(r.priority) && ['NORMAL', 'URGENT'].includes(r.urgency), 400, 'Invalid priority or urgency');
-  for (const [key, max] of Object.entries({requirements: 5000, delivery_zone: 100, requested_vehicle_type: 50, customer_contact_name: 150, customer_contact_phone: 30})) r[key] = text(body[key], key, max, false);
+  for (const [key, max] of Object.entries({requirements: 5000, delivery_zone: 100, requested_vehicle_type: 50, customer_contact_name: 150})) r[key] = text(body[key], key, max, false);
   for(const key of ['destination_region','destination_country','delivery_locality']) r[key]=text(body[key],key,100,false);
   r.transport_service_code=text(body.transport_service_code,'transport_service_code',60,false);
   return r;

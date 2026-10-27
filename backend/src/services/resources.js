@@ -80,7 +80,7 @@ export async function resourceStatus(pool,actor,kind,resourceId,body) {
     check(before.is_active!==body.is_active,409,'Resource already has this status. Refresh the list');
     if(!body.is_active) {
       const reserved=await resourceBooking(db,kind,resourceId);
-      check(!reserved,409,`Cannot deactivate: assigned to ${reserved}. Undo/reassign its planned bookings or cancel its empty trip first`);
+      check(!reserved,409,`Cannot deactivate: assigned to ${reserved}. Use permitted resource correction or obtain Management approval to release its planned bookings; cancel any empty trip separately`);
     }
     const table=kind==='driver'?'app_users':'vehicles';
     await db.query(`UPDATE ${table} SET is_active=$2 WHERE id=$1`,[resourceId,body.is_active]);

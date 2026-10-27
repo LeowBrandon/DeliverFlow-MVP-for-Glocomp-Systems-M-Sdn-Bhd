@@ -94,7 +94,7 @@ try {
     await call('SALES', 'GET', '/config/workflows', undefined, 403);
     return {unauthenticated: 401, unauthorized_configuration: 403};
   });
-  const input = {so_number:'UAT-SO-001',customer_name: 'UAT Conflict Probe', delivery_address: 'Kuala Lumpur - UAT test address', delivery_type: 'PROJECT',
+  const input = {so_number:'UAT-SO-001',customer_contact_phone:'+60000000000',customer_name: 'UAT Conflict Probe', delivery_address: 'Kuala Lumpur - UAT test address', delivery_type: 'PROJECT',
     requested_date: '2026-10-14', shipment_weight_kg: 10, requirements: 'UAT only - no actual delivery'};
   await check('Sales cannot supply an authoritative approval cost', async () => {
     await call('SALES', 'POST', '/requests', {...input, estimated_cost_rm: 0}, 400); return {http_status: 400};

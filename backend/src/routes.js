@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import {correctScheduleResources,requestScheduleRelease,scheduleChangeList,decideScheduleRelease} from './services/scheduleChanges.js';
 import { authenticate, allow } from './auth.js';
 import { bodyObject, id, text, number, driverPhone } from './validation.js';
 import { submit, detail, decide, schedule, transaction, CONFIG_LOCK, correctRequest, undoSchedule, savePackaging } from './services/deliveries.js';
@@ -77,6 +78,10 @@ export function apiRouter(pool, insightService) {
     const {pricing_snapshot,policy_snapshot,...request}=result.request;
     res.json({...result,request});
   });
+  router.put('/schedules/:id/resources',allow('LOGISTICS'),async(req,res)=>res.json(await correctScheduleResources(pool,req.user,id(req.params.id),req.body)));
+  router.post('/schedules/:id/change-requests',allow('LOGISTICS','MANAGEMENT','ADMIN'),async(req,res)=>res.status(201).json(await requestScheduleRelease(pool,req.user,id(req.params.id),req.body)));
+  router.get('/schedule-changes',allow('LOGISTICS','MANAGEMENT','ADMIN'),async(req,res)=>res.json(await scheduleChangeList(pool,req.user,req.query.request_id===undefined?null:id(req.query.request_id))));
+  router.post('/schedule-changes/:id/decision',allow('MANAGEMENT'),async(req,res)=>res.json(await decideScheduleRelease(pool,req.user,id(req.params.id),req.body)));
   router.post('/schedules/:id/undo', allow('LOGISTICS','MANAGEMENT','ADMIN'), async(req,res)=>res.json(await undoSchedule(pool,req.user,id(req.params.id),req.body)));
   router.post('/requests/:id/approvals/:stepId', allow('LOGISTICS', 'MANAGEMENT', 'ADMIN'), async (req, res) => {
     bodyObject(req.body, ['decision', 'remarks']);

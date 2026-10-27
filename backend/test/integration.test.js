@@ -43,7 +43,7 @@ test('PostgreSQL + HTTP critical workflows in an isolated schema', {timeout: 120
       if (expected) assert.equal(response.status, expected, `${method} ${path}: ${JSON.stringify(json)}`);
       return {status: response.status, data: json};
     }
-    const input = {so_number:'UAT-SO-001',customer_name: 'UAT', delivery_address: 'Kuala Lumpur', delivery_type: 'NORMAL', requested_date: '2026-11-01', preferred_run: 'MORNING', shipment_weight_kg: 10};
+    const input = {so_number:'UAT-SO-001',customer_contact_phone:'+60000000000',customer_name: 'UAT', delivery_address: 'Kuala Lumpur', delivery_type: 'NORMAL', requested_date: '2026-11-01', preferred_run: 'MORNING', shipment_weight_kg: 10};
     // Most scenarios start after Logistics has recorded packaging. Scenarios
     // for the new handoff below submit directly to exercise the empty state.
     const create = async (role = 'SALES', patch = {}) => {
@@ -65,6 +65,11 @@ test('PostgreSQL + HTTP critical workflows in an isolated schema', {timeout: 120
       }
       assert.fail('Approval did not terminate');
     };
+    async function releaseApproved(schedule,reason) {
+      const current=(await db.query('SELECT resource_revision FROM delivery_schedules WHERE id=$1',[schedule.id])).rows[0];
+      const change=(await call('LOGISTICS','POST',`/schedules/${schedule.id}/change-requests`,{reason,proposed_plan:'Synthetic approved replacement arrangement',expected_revision:current.resource_revision},201)).data;
+      await call('MANAGEMENT','POST',`/schedule-changes/${change.id}/decision`,{decision:'APPROVED',remarks:'Synthetic Management approval'},200);
+    }
     await t.test('authentication, expiration, revocation and server-side roles', async () => {
       await call(null, 'GET', '/requests', undefined, 401);
       await call('DRIVER', 'POST', '/requests', input, 403);
@@ -111,6 +116,38 @@ test('PostgreSQL + HTTP critical workflows in an isolated schema', {timeout: 120
       await call('SALES', 'POST', '/requests', input, 422);
       assert.equal((await db.query('SELECT count(*) FROM delivery_requests')).rows[0].count, '0');
       for (const type of ['NORMAL', 'PROJECT']) await call('MANAGEMENT', 'PUT', `/config/pricing/${type}`, {base_cost_rm: 300, per_kg_rm: 0}, 200);
+    });
+    await t.test('R015 requires contact phones for all requester teams and corrections without changing legacy records', async () => {
+      const snapshot=async()=>{
+        const result={};
+        for(const table of ['delivery_requests','delivery_approval_instances','delivery_approval_instance_steps','configuration_audit_records']) {
+          result[table]=(await db.query(`SELECT count(*) FROM ${table}`)).rows[0].count;
+        }
+        return result;
+      };
+      const before=await snapshot();
+      for(const role of ['SALES','PROCUREMENT','PRODUCT']) for(const delivery_type of ['NORMAL','PROJECT']) {
+        for(const customer_contact_phone of [undefined,null,'','   ']) {
+          const response=await call(role,'POST','/requests',{...input,delivery_type,customer_contact_phone},400);
+          assert.match(response.data.error,/Contact phone/);
+        }
+      }
+      assert.deepEqual(await snapshot(),before);
+      const saved=(await call('SALES','POST','/requests',{...input,customer_contact_phone:' 03-1234 5678 '},201)).data;
+      assert.equal(saved.request.customer_contact_phone,'03-1234 5678');
+      // Historical rows may be incomplete; reading them must not invent a number.
+      await db.query('UPDATE delivery_requests SET customer_contact_phone=NULL WHERE id=$1',[saved.request.id]);
+      const legacy=await get(saved.request,'SALES');
+      assert.equal(legacy.request.customer_contact_phone,null);
+      const correction={approval_instance_id:legacy.approval_instance.id,reason:'Confirm customer contact'};
+      for(const role of ['SALES','LOGISTICS']) {
+        for(const customer_contact_phone of [undefined,null,'','   ']) {
+          await call(role,'POST',`/requests/${saved.request.id}/correct`,{...correction,request:{...input,customer_contact_phone}},400);
+        }
+      }
+      assert.deepEqual(await get(saved.request,'SALES'),legacy);
+      const fixed=(await call('SALES','POST',`/requests/${saved.request.id}/correct`,{...correction,request:{...input,customer_contact_phone:' +65 6123 4567 '}},200)).data;
+      assert.equal(fixed.request.customer_contact_phone,'+65 6123 4567');
     });
     await t.test('Logistics owns packaging; estimate, approvals, concurrency and audit remain separate', async () => {
       const packages=[{unit:'BX',quantity:2,gross_weight_kg:20,net_weight_kg:18,length_cm:50,width_cm:40,height_cm:30}];
@@ -261,6 +298,8 @@ test('PostgreSQL + HTTP critical workflows in an isolated schema', {timeout: 120
       const saved = (await call('MANAGEMENT', 'POST', '/config/policies', config, 201)).data;
       await call('SALES','POST','/requests',{...input,urgency:'URGENT'},400);
       const request=await create();
+      // A pre-R015 record may lack a phone; policies must still guard its urgent review.
+      await db.query('UPDATE delivery_requests SET customer_contact_phone=NULL WHERE id=$1',[request.id]);
       const review=async(expected)=>{const v=await get(request);return call('LOGISTICS','PUT',`/requests/${request.id}/priority`,{priority:'NORMAL',urgency:'URGENT',approval_instance_id:v.approval_instance.id,reason:'Urgent policy test'},expected)};
       await review(422);
       const phone=await create('SALES',{customer_contact_phone:'0123456789'}),view=await get(phone);
@@ -495,7 +534,7 @@ test('PostgreSQL + HTTP critical workflows in an isolated schema', {timeout: 120
       await db.query("UPDATE delivery_schedules SET status='IN_PROGRESS' WHERE id=$1",[schedule.id]);
       await call('LOGISTICS','POST',`/schedules/${schedule.id}/undo`,{reason:'Misclick'},409);
       await db.query("UPDATE delivery_schedules SET status='PLANNED' WHERE id=$1",[schedule.id]);
-      await call('LOGISTICS','POST',`/schedules/${schedule.id}/undo`,{reason:'Wrong vehicle selection'},200);
+      await releaseApproved(schedule,'Wrong vehicle selection');
       await call('LOGISTICS','POST',`/schedules/${schedule.id}/undo`,{reason:'Again'},409);
       assert.equal((await get(request)).schedules[0].status,'CANCELLED');
       // A correction by Logistics must evaluate the original requester's role, not the editor's role.
@@ -529,7 +568,7 @@ test('PostgreSQL + HTTP critical workflows in an isolated schema', {timeout: 120
       assert.equal(span.days[0].runs[0].reservations[0].delivery_type,'PROJECT');
       assert.equal(span.days[0].runs[1].status,'RESERVED');
       assert.equal(span.days[1].runs[0].reservations.length,0);
-      await call('LOGISTICS','POST',`/schedules/${booking.id}/undo`,{reason:'Test release'},200);
+      await releaseApproved(booking,'Test release');
       assert.equal((await available('2034-03-01')).runs[0].status,'NOT_PLANNED');
     });
     await t.test('resource editing/status enforces roles, booked capacity, trip reservations, token revocation and audit',async()=>{
@@ -572,7 +611,7 @@ test('PostgreSQL + HTTP critical workflows in an isolated schema', {timeout: 120
       await call('ADMIN','PUT',`/config/vehicles/${vehicle.id}`,{...vehicleBody,max_load_kg:70},409);
       await call('ADMIN','PUT',`/config/vehicles/${vehicle.id}`,{...vehicleBody,max_load_kg:80},200);
       await call('ADMIN','PUT',`/config/vehicles/${vehicle.id}`,{...vehicleBody,vehicle_type:'TRUCK'},409);
-      for(const schedule of schedules) await call('LOGISTICS','POST',`/schedules/${schedule.id}/undo`,{reason:'Reassign delivery'},200);
+      for(const schedule of schedules) await releaseApproved(schedule,'Reassign delivery');
       await call('ADMIN','PATCH',`/config/vehicles/${vehicle.id}/status`,{is_active:false,reason:'Unavailable'},409);
       await call('LOGISTICS','POST',`/trips/${trip.id}/cancel`,{reason:'No longer needed'},200);
       await call('ADMIN','PATCH',`/config/vehicles/${vehicle.id}/status`,{is_active:false,reason:'Maintenance'},200);

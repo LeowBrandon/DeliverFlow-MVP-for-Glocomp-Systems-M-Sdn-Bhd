@@ -11,12 +11,12 @@ async function record(db, actor, tripId, action, value) {
     VALUES ($1,'delivery_trip',$2,$3)`, [actor.id, String(tripId), JSON.stringify({action, ...value})]);
 }
 
-export async function resourceConflict(db, vehicle, driver, start, end) {
-  return (await db.query(`SELECT 1 FROM delivery_schedules WHERE status<>'CANCELLED'
+export async function resourceConflict(db, vehicle, driver, start, end, excludeScheduleId = null) {
+  return (await db.query(`SELECT 1 FROM delivery_schedules WHERE status<>'CANCELLED' AND id IS DISTINCT FROM $5::bigint
     AND (vehicle_id=$1 OR driver_id=$2 OR external_driver_phone=(SELECT phone_e164 FROM driver_contacts WHERE driver_id=$2)) AND scheduled_start<$4 AND scheduled_end>$3
     UNION ALL SELECT 1 FROM delivery_trips WHERE status='OPEN'
     AND (vehicle_id=$1 OR driver_id=$2) AND scheduled_start<$4 AND scheduled_end>$3 LIMIT 1`,
-  [vehicle, driver, start, end])).rowCount > 0;
+  [vehicle, driver, start, end, excludeScheduleId])).rowCount > 0;
 }
 
 export async function createTrip(pool, actor, body) {

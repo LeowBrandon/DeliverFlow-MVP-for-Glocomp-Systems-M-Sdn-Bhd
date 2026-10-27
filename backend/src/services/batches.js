@@ -84,7 +84,7 @@ export async function cancelUnusedBatchPlan(pool,actor,requestId,body) {
  return transaction(pool,async db=>{
   await db.query('SELECT pg_advisory_xact_lock($1)',[SCHEDULING_LOCK]);
   const request=(await db.query('SELECT * FROM delivery_requests WHERE id=$1 FOR UPDATE',[requestId])).rows[0];check(request,404,'Request not found');
-  check(!(await db.query('SELECT 1 FROM delivery_schedules WHERE delivery_request_id=$1',[requestId])).rowCount,409,'Keep attempted batches and their history; retry or undo their individual bookings');
+  check(!(await db.query('SELECT 1 FROM delivery_schedules WHERE delivery_request_id=$1',[requestId])).rowCount,409,'Keep attempted batches and their history; retry failed deliveries or request Management approval to release planned bookings');
   const old=await batchList(db,requestId);check(old.length,409,'No unused plan');
   await db.query("UPDATE logistics_allocations SET status='CANCELLED' WHERE delivery_request_id=$1 AND status='DRAFT'",[requestId]);
   await db.query("UPDATE delivery_batches SET status='CANCELLED' WHERE delivery_request_id=$1 AND status='OPEN'",[requestId]);

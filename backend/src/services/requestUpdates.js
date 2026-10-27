@@ -9,7 +9,7 @@ const fields={
   requested_vehicle_type:'Vehicle requirement',requirements:'Instructions',
   destination_region:'Destination region',destination_country:'Destination country',delivery_locality:'Destination locality',
   transport_service_code:'Transport service',priority:'Priority',urgency:'Urgency',packages:'Packaging'
-  ,delivery_batches:'Delivery batches / DO / schedule'
+  ,delivery_batches:'Delivery batches / DO / schedule',delivery_arrangements:'Delivery arrangement update'
 };
 // pg DATE values are parsed at local midnight; preserve the calendar date.
 const normalize=value=>value instanceof Date?`${value.getFullYear()}-${String(value.getMonth()+1).padStart(2,'0')}-${String(value.getDate()).padStart(2,'0')}`:value??null;

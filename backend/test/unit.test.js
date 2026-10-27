@@ -13,7 +13,18 @@ test('migration integrity tolerates LF/CRLF checkout conversion but rejects SQL 
   assert.ok(!lf.compatible.has(migrationChecksums('SELECT 3;\nSELECT 2;\n').canonical));
 });
 
-const request = {so_number:'UAT-SO-001',customer_name: 'Demo', delivery_address: 'KL', delivery_type: 'NORMAL', requested_date: '2026-11-01', preferred_run: 'MORNING', shipment_weight_kg: 10};
+const request = {so_number:'UAT-SO-001',customer_contact_phone:'+60000000000',customer_name: 'Demo', delivery_address: 'KL', delivery_type: 'NORMAL', requested_date: '2026-11-01', preferred_run: 'MORNING', shipment_weight_kg: 10};
+test('R015 requires a contact phone for Normal and Project requests and trims valid contacts',()=>{
+  for(const delivery_type of ['NORMAL','PROJECT']) {
+    for(const customer_contact_phone of [undefined,null,'','   ',12345678,'1'.repeat(31)]) {
+      assert.throws(()=>requestInput({...request,delivery_type,customer_contact_phone}),/Contact phone/);
+    }
+    for(const phone of ['03-1234 5678','0123456789','+65 6123 4567']) {
+      assert.equal(requestInput({...request,delivery_type,customer_contact_phone:` ${phone} `}).customer_contact_phone,phone);
+    }
+  }
+});
+
 test('requester estimate is independent of Logistics packaging; package rows validate dimensions/units/net weight',()=>{
   const packages=[{unit:'BX',quantity:3,gross_weight_kg:10,net_weight_kg:8,length_cm:50,width_cm:40,height_cm:30},{unit:'PL',quantity:2,gross_weight_kg:0.1}];
   assert.equal(requestInput(request).shipment_weight_kg,10);
@@ -49,7 +60,7 @@ test('unsupported and malformed rules fail closed', () => {
 });
 test('REJECT and REQUIRE policies', () => {
   assert.throws(() => enforcePolicies([{conditions: {}, actions: {type: 'REJECT', message: 'Blocked'}}], request), /Blocked/);
-  assert.throws(() => enforcePolicies([{conditions: {}, actions: {type: 'REQUIRE', fields: ['customer_contact_phone'], message: 'Phone required'}}], request), /Phone required/);
+  assert.throws(() => enforcePolicies([{conditions: {}, actions: {type: 'REQUIRE', fields: ['customer_contact_phone'], message: 'Phone required'}}], {...request,customer_contact_phone:null}), /Phone required/);
   enforcePolicies([{conditions: {}, actions: {type: 'REQUIRE', fields: ['shipment_weight_kg'], message: 'Weight required'}}], request);
 });
 test('configuration requires real booleans, at least one required step, unique role/level', () => {
