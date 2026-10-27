@@ -1,3 +1,4 @@
+import {driverAppRouter} from './driverAppRoutes.js';
 import { Router } from 'express';
 import {correctScheduleResources,requestScheduleRelease,scheduleChangeList,decideScheduleRelease} from './services/scheduleChanges.js';
 import { authenticate, allow } from './auth.js';
@@ -22,6 +23,7 @@ import {allocationDetail,saveAllocation,confirmAllocation,confirmSharedAllocatio
 export function apiRouter(pool, insightService) {
   const router = Router();
   router.use('/pod',podApiRouter(pool));
+  router.use(driverAppRouter(pool));
   router.use(authenticate(pool));
   router.get('/driver/deliveries',allow('DRIVER'),async(req,res)=>res.json(await listAssigned(pool,req.user)));
   router.get('/driver/deliveries/:id',allow('DRIVER'),async(req,res)=>res.json(await assignedDetail(pool,req.user,id(req.params.id))));

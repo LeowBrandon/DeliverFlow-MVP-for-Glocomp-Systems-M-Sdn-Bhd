@@ -1,3 +1,5 @@
+import {readSessionCookie,clearSessionCookie} from '../middleware/driverSession.js';
+import {logout} from './driverLogin.js';
 // Only mounted by the explicit isolated-demo launcher. Never part of the normal API.
 import express from 'express';
 import { createHash,randomBytes,timingSafeEqual } from 'node:crypto';
@@ -5,7 +7,7 @@ import { join } from 'node:path';
 import { apiRouter } from '../routes.js';
 import { hashToken } from '../auth.js';
 import {podPageRouter} from '../podRoutes.js';
-import {demoDriverLink} from './demoDriver.js';
+import {demoDriverAppLink,demoDriverLink} from './demoDriver.js';
 
 export const demoRoles=['SALES','PROCUREMENT','PRODUCT','LOGISTICS','MANAGEMENT','ADMIN','DRIVER'];
 const digest=value=>createHash('sha256').update(String(value??'')).digest();
@@ -14,7 +16,7 @@ function page(content,nonce) {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>DeliverFlow demo access</title><style nonce="${nonce}">body{font:16px system-ui;background:#f6f6f6;color:#404040;margin:0;padding:32px}main{max-width:580px;margin:4vh auto;background:white;padding:32px;border-radius:12px}h1{color:#262626}label{display:block;margin:20px 0}input,button{font:inherit;box-sizing:border-box;padding:12px;width:100%;border-radius:6px;border:1px solid #aaa}button{background:#007c93;color:white;cursor:pointer;margin-top:12px}small{display:block;line-height:1.6}#error{color:#c8102e}a{color:#007c93}.roles{display:grid;grid-template-columns:1fr 1fr;gap:12px}</style></head><body><main><h1>DeliverFlow demo</h1><p>Separate test workspace. Changes here do not affect live business records.</p>${content}</main></body></html>`;
 }
 
-export function createDemoApp({db,recipients,expiresAt,distPath,now=Date.now}) {
+export function createDemoApp({db,recipients,expiresAt,distPath,now=Date.now,driverApp=false}) {
   if(!/search_path=df_demo_\d+_[a-f0-9]{8}(?:\s|$)/.test(db.options?.options??'')) throw new Error('An isolated df_demo schema is required');
   const allowed=new Map(recipients.map(r=>[r.email.toLowerCase(),{...r,keyHash:digest(r.key)}]));
   const sessions=new Map(),failures=new Map(),driverLinks=new Map();
@@ -40,7 +42,7 @@ export function createDemoApp({db,recipients,expiresAt,distPath,now=Date.now}) {
   }
   app.get('/demo', (req,res)=>{
     const session=current(req),nonce=res.locals.nonce;
-    const content=session ? `<p>Signed in as ${escape(session.email)}. Choose a role to test:</p><div class="roles">${demoRoles.map(role=>`<button type="button" data-role="${role}">${role}</button>`).join('')}</div><p id="error" role="alert"></p><small>DRIVER opens an assigned synthetic delivery for POD testing. Completed attempts remain in history.<br>Demo rates and capacities are synthetic. Access ends ${escape(expiresAt.toISOString())}.</small><button id="logout" type="button">End demo session</button><script nonce="${nonce}">const csrf=${JSON.stringify(session.csrf)};for(const button of document.querySelectorAll('[data-role]'))button.onclick=async()=>{button.disabled=true;try{const response=await fetch('/demo/role',{method:'POST',headers:{'Content-Type':'application/json','X-Demo-CSRF':csrf},body:JSON.stringify({role:button.dataset.role})});const data=await response.json();if(!response.ok)throw Error(data.error);location.assign(data.redirect||'/?demo=1')}catch(error){document.getElementById('error').textContent=error.message;button.disabled=false}};document.getElementById('logout').onclick=async()=>{await fetch('/demo/logout',{method:'POST',headers:{'X-Demo-CSRF':csrf}});location.assign('/demo')};</script>` :
+    const content=session ? `<p>Signed in as ${escape(session.email)}. Choose a role to test:</p><div class="roles">${demoRoles.map(role=>`<button type="button" data-role="${role}">${role}</button>`).join('')}</div><p id="error" role="alert"></p><small>${driverApp?'DRIVER opens the driver app with Today, Upcoming and History.':'DRIVER opens an assigned synthetic delivery for POD testing.'} Completed attempts remain in history.<br>Demo rates and capacities are synthetic. Access ends ${escape(expiresAt.toISOString())}.</small><button id="logout" type="button">End demo session</button><script nonce="${nonce}">const csrf=${JSON.stringify(session.csrf)};for(const button of document.querySelectorAll('[data-role]'))button.onclick=async()=>{button.disabled=true;try{const response=await fetch('/demo/role',{method:'POST',headers:{'Content-Type':'application/json','X-Demo-CSRF':csrf},body:JSON.stringify({role:button.dataset.role})});const data=await response.json();if(!response.ok)throw Error(data.error);location.assign(data.redirect||'/?demo=1')}catch(error){document.getElementById('error').textContent=error.message;button.disabled=false}};document.getElementById('logout').onclick=async()=>{await fetch('/demo/logout',{method:'POST',headers:{'X-Demo-CSRF':csrf}});location.assign('/demo')};</script>` :
       `<p>Use one of the shared demo usernames and its password.</p><form id="login"><label>Username (email)<input name="email" type="email" autocomplete="username" required></label><label>Demo password<input name="key" type="password" autocomplete="off" required></label><button>Open demo roles</button><p id="error" role="alert"></p></form><small>No email verification code is needed. Keep the demo password private.</small><script nonce="${nonce}">document.getElementById('login').onsubmit=async event=>{event.preventDefault();const form=event.currentTarget;const button=form.querySelector('button');button.disabled=true;try{const response=await fetch('/demo/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.fromEntries(new FormData(form)))});const data=await response.json();if(!response.ok)throw Error(data.error);location.assign('/demo')}catch(error){document.getElementById('error').textContent=error.message;button.disabled=false}};</script>`;
     res.type('html').send(page(content,nonce));
   });
@@ -80,7 +82,8 @@ export function createDemoApp({db,recipients,expiresAt,distPath,now=Date.now}) {
     if(req.demo.token) await db.query('UPDATE api_access_tokens SET revoked_at=NOW() WHERE token_hash=$1',[hashToken(req.demo.token)]);
     await db.query('INSERT INTO api_access_tokens(user_id,token_hash,expires_at) VALUES($1,$2,$3)',[user.id,hashToken(token),expires]);
     req.demo.token=token;req.demo.user=user;req.demo.tokens.push(hashToken(token));
-    const redirect=req.body.role==='DRIVER' ? await demoDriverLink(db,req.demo.users,expiresAt,driverLinks,now()) : '/?demo=1';
+    const redirect=req.body.role==='DRIVER' ? await (driverApp?demoDriverAppLink:demoDriverLink)(db,req.demo.users,expiresAt,driverLinks,now()) : '/?demo=1';
+    if(driverApp && req.body.role==='DRIVER'){req.demo.driverLogins??=[];req.demo.driverLogins.push(hashToken(redirect.split('/').at(-1)));}
     res.json({ok:true,redirect});
   });
   app.get('/demo/context',requireSession,(req,res)=>{
@@ -89,6 +92,11 @@ export function createDemoApp({db,recipients,expiresAt,distPath,now=Date.now}) {
   });
   app.post('/demo/logout',sameOrigin,requireSession,csrf,async(req,res)=>{
     if(req.demo.tokens.length) await db.query('UPDATE api_access_tokens SET revoked_at=NOW() WHERE token_hash=ANY($1::text[])',[req.demo.tokens]);
+    if(req.demo.driverLogins?.length){
+      await db.query('UPDATE driver_sessions SET revoked_at=NOW() WHERE revoked_at IS NULL AND login_link_id IN (SELECT id FROM driver_login_links WHERE token_hash=ANY($1::text[]))',[req.demo.driverLogins]);
+      await db.query('UPDATE driver_login_links SET revoked_at=NOW() WHERE used_at IS NULL AND revoked_at IS NULL AND token_hash=ANY($1::text[])',[req.demo.driverLogins]);
+    }
+    await logout(db,readSessionCookie(req));clearSessionCookie(res,req);
     req.demo.expires=0;res.clearCookie('df_demo',{path:'/'});res.json({ok:true});
   });
   // No main-app health, development health, fixture or provisioning endpoints exposed.

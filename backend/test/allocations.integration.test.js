@@ -1,3 +1,4 @@
+import {uploadPodPhoto} from './helpers/podEvidence.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomBytes} from 'node:crypto';
@@ -91,6 +92,7 @@ test('allocation handoff: approvals, reservations, external drivers and UAT noti
       const page=await fetch(root+`/pod/${externalSecret}`);assert.equal(page.status,200);assert.match(await page.text(),/LineClear/);
       const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a/HsAAAAASUVORK5CYII=','base64');
       const media=await fetch(root+`/api/pod/${externalSecret}/photos`,{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:png});assert.equal(media.status,201);
+      await uploadPodPhoto(root,externalSecret);
       const done=await call(null,'POST',`/pod/${externalSecret}/submit`,{outcome:'COMPLETED',recipient_name:'Test recipient'});assert.equal(done.schedule_status,'COMPLETED');
       assert.equal((await fetch(root+`/pod/${externalSecret}`)).status,410);
     });

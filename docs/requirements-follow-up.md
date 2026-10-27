@@ -33,11 +33,18 @@ business database or existing demo has been migrated or restarted.
 
 ## R054 — POD photos required
 
-Pending driver teammate implementation. Photo upload exists, but mandatory photo
-enforcement at final submission is not verified complete. This item is outside
-the current requester's work scope and is deferred from the R015 change.
-Do not mark it complete until the driver submission transaction and its tests
-reject completion without the required evidence.
+Initially deferred to the driver teammate. The user subsequently authorised
+fixing it during driver-app integration. Successful completion now requires at
+least one accepted, pending JPEG/PNG photo for the same schedule, inside the
+shared submission transaction. Video alone is insufficient. Deleting the final
+photo blocks completion. A failed delivery still uses the existing failure
+reason/remarks rules and does not issue a completion notification.
+
+Both the logged-in app and WhatsApp link enforce the same requirement and
+competing submissions cannot create duplicate attempts. These checks do not
+certify that an image contains a signed/stamped DO; those business acceptance
+rules remain separate. See `driver-app-integration.md` for the migration and UAT
+handoff. Local code/tests do not imply the shared demo has been updated.
 
 ## R015 — Main customer contact phone required
 

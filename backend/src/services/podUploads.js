@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { check } from '../errors.js';
-import { resolveLink } from './podLinks.js';
+import {podAccess} from './podAccess.js';
 import { buildKey, putObject, removeObject } from './podStorage.js';
 import {transaction} from './deliveries.js';
 import {SCHEDULING_LOCK} from './trips.js';
@@ -25,12 +25,14 @@ export function detectMedia(bytes) {
 
 // Serialize removal with uploads and final submission so closed POD evidence
 // cannot be deleted after an earlier check observed a pending upload.
-export async function deleteUpload(pool, secret, mediaId) {
+export const deleteUpload=(pool,secret,mediaId)=>deleteWithin(pool,{secret},mediaId);
+export const deleteUploadForSchedule=(pool,scheduleId,session,mediaId)=>deleteWithin(pool,{scheduleId,session},mediaId);
+async function deleteWithin(pool,access,mediaId) {
   const removed=await transaction(pool,async db=>{
     await db.query('SELECT pg_advisory_xact_lock($1)',[SCHEDULING_LOCK]);
-    const link=await resolveLink(db,secret);
-    check(link,404,'Link is invalid, expired or already used');
-    const row=(await db.query('SELECT * FROM pod_photos WHERE id=$1 AND schedule_id=$2 FOR UPDATE',[mediaId,link.schedule_id])).rows[0];
+    const {schedule}=await podAccess(db,access,{lock:true});
+    check(['PLANNED','IN_PROGRESS'].includes(schedule.status),409,'This attempt is already closed');
+    const row=(await db.query('SELECT * FROM pod_photos WHERE id=$1 AND schedule_id=$2 FOR UPDATE',[mediaId,schedule.id])).rows[0];
     check(row,404,'Upload not found');
     check(row.pod_submission_id===null,409,'Submitted delivery evidence cannot be removed');
     await db.query('DELETE FROM pod_photos WHERE id=$1 AND pod_submission_id IS NULL',[row.id]);
@@ -42,7 +44,9 @@ export async function deleteUpload(pool, secret, mediaId) {
   return {deleted:true,id:Number(removed.id)};
 }
 
-export async function saveUpload(pool, secret, bytes, expectedKind) {
+export const saveUpload=(pool,secret,bytes,expectedKind)=>saveWithin(pool,{secret},bytes,expectedKind);
+export const saveUploadForSchedule=(pool,scheduleId,session,bytes)=>saveWithin(pool,{scheduleId,session},bytes);
+async function saveWithin(pool,access,bytes,expectedKind) {
   check(Buffer.isBuffer(bytes) && bytes.length > 0, 400, 'A file is required');
 
   const media = detectMedia(bytes);
@@ -53,16 +57,16 @@ export async function saveUpload(pool, secret, bytes, expectedKind) {
 
   return transaction(pool,async db=>{
   await db.query('SELECT pg_advisory_xact_lock($1)',[SCHEDULING_LOCK]);
-  const link=await resolveLink(db,secret);
-  check(link,404,'Link is invalid, expired or already used');
+  const {schedule}=await podAccess(db,access,{lock:true});
+  check(['PLANNED','IN_PROGRESS'].includes(schedule.status),409,'This attempt is already closed');
   const maximum = media.kind === 'PHOTO' ? PHOTO_MAX_PER_SCHEDULE : VIDEO_MAX_PER_SCHEDULE;
-  const {rows} = await db.query('SELECT count(*)::int AS n FROM pod_photos WHERE schedule_id=$1 AND media_kind=$2', [link.schedule_id, media.kind]);
+  const {rows} = await db.query('SELECT count(*)::int AS n FROM pod_photos WHERE schedule_id=$1 AND media_kind=$2', [schedule.id, media.kind]);
   check(rows[0].n < maximum, 409, `This delivery already has ${maximum} ${media.kind.toLowerCase()} file(s)`);
 
-  const key = buildKey(link.schedule_id, randomBytes(16).toString('hex'), media.extension);
+  const key = buildKey(schedule.id, randomBytes(16).toString('hex'), media.extension);
   const storageRef = await putObject(key, bytes);
   // used_at is deliberately untouched: the link is spent only on final submission.
   return (await db.query(`INSERT INTO pod_photos(schedule_id,media_kind,storage_ref,mime_type,byte_size)
-    VALUES ($1,$2,$3,$4,$5) RETURNING id,media_kind,mime_type,byte_size`, [link.schedule_id, media.kind, storageRef, media.mime, bytes.length])).rows[0];
+    VALUES ($1,$2,$3,$4,$5) RETURNING id,media_kind,mime_type,byte_size`, [schedule.id, media.kind, storageRef, media.mime, bytes.length])).rows[0];
   });
 }

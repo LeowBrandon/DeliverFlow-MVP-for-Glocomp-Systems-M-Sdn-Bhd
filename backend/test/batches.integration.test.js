@@ -1,3 +1,4 @@
+import {uploadPodPhoto} from './helpers/podEvidence.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomBytes} from 'node:crypto';
@@ -70,6 +71,7 @@ test('new requests split by DO, conserve quantities, reserve partial load and co
    const d=await call(null,'GET','/pod/'+firstSecret);assert.equal(d.delivery.shipment_weight_kg,'6.00');assert.equal(d.delivery.packages[0].quantity,6);
   });
   await t.test('first POD records its DO and packages but the whole request remains partially complete',async()=>{
+   await uploadPodPhoto(root,firstSecret);
    const done=await call(null,'POST',`/pod/${firstSecret}/submit`,{outcome:'COMPLETED',recipient_name:'First batch receiver'});assert.equal(done.order_snapshot.do_number,'DO-6BOX');assert.equal(done.order_snapshot.packages[0].quantity,6);
    assert.equal((await view()).fulfilment_status,'PARTIALLY_COMPLETED');
    const n=(await call('SALES','GET','/notifications')).at(-1);assert.equal(n.order_snapshot.fulfilment_status,'PARTIALLY_COMPLETED');
@@ -93,6 +95,7 @@ test('new requests split by DO, conserve quantities, reserve partial load and co
    const retry=await call('LOGISTICS','POST',`/requests/${r.id}/allocation/confirm`,{allocation_id:draft.id,version:draft.version},201);
    assert.notEqual(retry.schedule.id,second.schedule.id);assert.equal(retry.schedule.batch_id,batches[1].id);
    const secret=retry.notification.url.split('/').at(-1);assert.equal((await call(null,'GET','/pod/'+secret)).delivery.do_number,'DO-4BOX');
+   await uploadPodPhoto(root,secret);
    await call(null,'POST',`/pod/${secret}/submit`,{outcome:'COMPLETED'});
    const d=await view();assert.equal(d.fulfilment_status,'COMPLETED');assert.equal(d.schedules.length,3);assert.equal(d.batches.length,2);
    assert.equal((await call('SALES','GET','/notifications')).at(-1).order_snapshot.fulfilment_status,'COMPLETED');

@@ -4,6 +4,7 @@ import {check} from '../errors.js';
 import {submit,savePackaging,decide,schedule} from './deliveries.js';
 import {createLink,resolveLink} from './podLinks.js';
 import {saveBatchPlan} from './batches.js';
+import {createLoginLink} from './driverLogin.js';
 
 // Only the explicit isolated demo calls this fixture builder. No client-supplied
 // driver, request, schedule or actor IDs are accepted.
@@ -48,4 +49,16 @@ export async function demoDriverLink(db,users,expiresAt,cached,now=Date.now()) {
     cached.set(String(driver.id),{secret});
     return `/pod/${secret}`;
   } finally {await guard.query('SELECT pg_advisory_unlock(hashtext(current_schema()),7512404)').catch(()=>{});guard.release();}
+}
+
+export async function demoDriverAppLink(db,users,expiresAt,cached,now=Date.now()) {
+  // Reuse the isolated fixture builder; never reset an earlier completed attempt.
+  await demoDriverLink(db,users,expiresAt,cached,now);
+  await db.query(`INSERT INTO driver_contacts(driver_id,phone_e164,updated_by) VALUES($1,'+60000000000',$2)
+    ON CONFLICT(driver_id) DO UPDATE SET phone_e164=coalesce(driver_contacts.phone_e164,EXCLUDED.phone_e164)`,[users.DRIVER,users.LOGISTICS]);
+  const link=await createLoginLink(db,{id:users.LOGISTICS,role:'LOGISTICS'},String(users.DRIVER));
+  const secret=new URL(link.url).pathname.split('/').at(-1);
+  const {hashToken}=await import('../auth.js');
+  await db.query('UPDATE driver_login_links SET expires_at=LEAST(expires_at,$2) WHERE token_hash=$1',[hashToken(secret),expiresAt]);
+  return `/api/driver-login/${secret}`;
 }

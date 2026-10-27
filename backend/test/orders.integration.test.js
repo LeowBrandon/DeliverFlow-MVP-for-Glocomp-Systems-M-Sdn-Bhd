@@ -1,3 +1,4 @@
+import {uploadPodPhoto} from './helpers/podEvidence.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomBytes} from 'node:crypto';
@@ -57,6 +58,7 @@ test('order traceability: request, search, driver, immutable POD and completion 
   });
   await t.test('POD snapshot and one in-app notification commit together; client cannot override order identifiers',async()=>{
    await call(null,'POST',`/pod/${attempt.secret}/submit`,{outcome:'COMPLETED',so_number:'FORGED'},400);
+   await uploadPodPhoto(root,attempt.secret);
    done=await call(null,'POST',`/pod/${attempt.secret}/submit`,{outcome:'COMPLETED',recipient_name:'Test recipient'});
    assert.equal(done.order_snapshot.so_number,first.so_number);
    await call(null,'POST',`/pod/${attempt.secret}/submit`,{outcome:'COMPLETED'},404);
@@ -91,6 +93,7 @@ test('order traceability: request, search, driver, immutable POD and completion 
    const r=await create({so_number:'SO-ROLLBACK'}),b=await book(r,'13','14');
    await db.query(`CREATE FUNCTION fail_completion_notice() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.delivery_request_id=${Number(r.id)} THEN RAISE EXCEPTION 'Synthetic notification failure'; END IF; RETURN NEW; END $$`);
    await db.query('CREATE TRIGGER test_fail_notice BEFORE INSERT ON completion_notifications FOR EACH ROW EXECUTE FUNCTION fail_completion_notice()');
+   await uploadPodPhoto(root,b.secret);
    await call(null,'POST',`/pod/${b.secret}/submit`,{outcome:'COMPLETED'},500);
    assert.equal((await get(r)).schedules[0].status,'PLANNED');assert.equal((await get(r)).pods.length,0);
    assert.equal((await fetch(root+`/pod/${b.secret}`)).status,200);

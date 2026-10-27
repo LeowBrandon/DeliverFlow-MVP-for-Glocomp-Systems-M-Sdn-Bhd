@@ -144,6 +144,7 @@ test('POD integration: actual page, demo entry, CSP, media, decisions and replay
   });
   await t.test('upload and submission races never leave a successful upload unbound',async()=>{
    secret=await driver();delivery=await data(secret);
+   await call(root,`/api/pod/${secret}/photos`,{bytes:png},201);
    const [upload,closed]=await Promise.all([fetch(`${root}/api/pod/${secret}/photos`,{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:png}),fetch(`${root}/api/pod/${secret}/submit`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({outcome:'COMPLETED'})})]);
    assert.equal(closed.status,200);assert.ok([201,404].includes(upload.status));
    assert.equal((await db.query('SELECT count(*) FROM pod_photos WHERE schedule_id=$1 AND pod_submission_id IS NULL',[delivery.schedule_id])).rows[0].count,'0');
@@ -154,11 +155,12 @@ test('POD integration: actual page, demo entry, CSP, media, decisions and replay
    const [removed,closed]=await Promise.all([
     fetch(`${root}/api/pod/${secret}/photos/${photo.id}`,{method:'DELETE'}),
     fetch(`${root}/api/pod/${secret}/submit`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({outcome:'COMPLETED'})})]);
-   assert.equal(closed.status,200);assert.ok([200,404].includes(removed.status));
+   assert.ok([200,422].includes(closed.status));assert.ok([200,404].includes(removed.status));
    const remaining=(await db.query('SELECT pod_submission_id FROM pod_photos WHERE id=$1',[photo.id])).rows;
    if(removed.status===200) assert.equal(remaining.length,0);
    else {assert.equal(remaining.length,1);assert.ok(remaining[0].pod_submission_id);await call(root,`/api/pod-media/${photo.id}`,{role:'LOGISTICS'});}
    await call(root,`/api/pod/${secret}/photos/${photo.id}`,{method:'DELETE'},404);
+   if(closed.status===422){await call(root,`/api/pod/${secret}/photos`,{bytes:png},201);await call(root,`/api/pod/${secret}/submit`,{body:{outcome:'COMPLETED'}});}
   });
   await t.test('revoked and disabled-driver links cannot load pages or receive uploads',async()=>{
    secret=await driver();delivery=await data(secret);

@@ -1,3 +1,4 @@
+import {revokeDriverAccess} from './driverLogin.js';
 import { check } from '../errors.js';
 import { bodyObject, driverPhone, number, text } from '../validation.js';
 import { CONFIG_LOCK, transaction } from './deliveries.js';
@@ -65,6 +66,7 @@ export async function editResource(pool,actor,kind,resourceId,body) {
       check(!invalid,409,`Vehicle capacity or type would invalidate DF-${String(invalid?.delivery_request_id).padStart(4,'0')}. Reassign it first`);
       saved=(await db.query('UPDATE vehicles SET plate_number=$2,vehicle_type=$3,max_load_kg=$4,capacity_confirmed=TRUE WHERE id=$1 RETURNING *',[resourceId,input.plate_number,input.vehicle_type,input.max_load_kg])).rows[0];
     }
+    if(kind==='driver' && before.phone_number!==saved.phone_number) await revokeDriverAccess(db,resourceId,actor.id);
     await audit(db,actor,kind,resourceId,before,saved);
     return saved;
   });
@@ -86,6 +88,7 @@ export async function resourceStatus(pool,actor,kind,resourceId,body) {
     await db.query(`UPDATE ${table} SET is_active=$2 WHERE id=$1`,[resourceId,body.is_active]);
     if(kind==='driver' && !body.is_active) await db.query('UPDATE api_access_tokens SET revoked_at=NOW() WHERE user_id=$1 AND revoked_at IS NULL',[resourceId]);
     const saved={...before,is_active:body.is_active};
+    if(kind==='driver' && !body.is_active) await revokeDriverAccess(db,resourceId,actor.id);
     await audit(db,actor,kind,resourceId,before,{...saved,reason});
     return saved;
   });

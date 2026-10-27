@@ -1,15 +1,16 @@
 import { randomBytes } from 'node:crypto';
 import { resolveLink } from './podLinks.js';
+import {podViewForSchedule} from './podSubmission.js';
 
 const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
-const shell = (nonce, body, title) => `<!doctype html>
+const shell = (nonce, body, title, session=false) => `<!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#007c93">
 <title>${escape(title)} — DeliverFlow</title>
-<link rel="manifest" href="/pod/app.webmanifest">
+<link rel="manifest" href="${session?'/api/driver/manifest.webmanifest':'/pod/app.webmanifest'}">
 <link rel="apple-touch-icon" href="/pod/icon-192.png">
 <style nonce="${nonce}">
   *{box-sizing:border-box}
@@ -37,13 +38,14 @@ const shell = (nonce, body, title) => `<!doctype html>
 </style></head>
 <body><main>${body}</main></body></html>`;
 
-export async function renderPodPage(pool, secret, {nonce=randomBytes(18).toString('base64'),demo=false}={}) {
-  const link = await resolveLink(pool, secret);
+export async function renderPodPage(pool, secret, {nonce=randomBytes(18).toString('base64'),demo=false,session=null,scheduleId=null}={}) {
+  const sessionView=session?await podViewForSchedule(pool,scheduleId,session):null;
+  const link = sessionView?{schedule_id:scheduleId}:await resolveLink(pool, secret);
   if (!link) return {status: 410, html: shell(nonce,
     `<h1>Link not available</h1><p class="sub">This delivery link has expired, was already used, or has been revoked.</p>
      <p class="note">Please contact the logistics team for a new link.</p>`, 'Link not available')};
 
-  const d = (await pool.query(`SELECT s.id AS schedule_id, s.scheduled_start, s.scheduled_end,
+  const d = sessionView?.delivery ?? (await pool.query(`SELECT s.id AS schedule_id,s.status, s.scheduled_start, s.scheduled_end,
       coalesce(v.plate_number,s.provider_name) AS plate_number, r.id AS request_id, r.so_number, r.po_number, r.customer_name, r.delivery_address, r.delivery_zone,
       r.customer_contact_name, r.customer_contact_phone, r.requirements,
       r.shipment_size,coalesce(b.weight_kg,r.shipment_weight_kg) AS shipment_weight_kg,b.batch_number,b.do_number,b.packages
@@ -53,10 +55,13 @@ export async function renderPodPage(pool, secret, {nonce=randomBytes(18).toStrin
     LEFT JOIN delivery_batches b ON b.id=s.batch_id
     WHERE s.id=$1`, [link.schedule_id])).rows[0];
   const reasons = (await pool.query('SELECT id,label,requires_remarks FROM delivery_failure_reasons WHERE is_active=TRUE ORDER BY sort_order,id')).rows;
+  const pending=(await pool.query('SELECT id,media_kind,byte_size FROM pod_photos WHERE schedule_id=$1 AND pod_submission_id IS NULL ORDER BY id',[link.schedule_id])).rows;
+  const initial=pending.map(m=>({id:m.id,kind:m.media_kind,name:m.media_kind+' #'+m.id,size:Number(m.byte_size),preview:session&&m.media_kind==='PHOTO'?'/api/driver/deliveries/'+scheduleId+'/media/'+m.id:null}));
+  if(session&&!['PLANNED','IN_PROGRESS'].includes(d.status)) return {status:200,html:shell(nonce,`<h1>Delivery ${escape(d.schedule_id)}</h1><p>${escape(d.status)} — this attempt is closed.</p><p>Customer: ${escape(d.customer_name)}</p><p>SO: ${escape(d.so_number??'Not recorded')} · PO: ${escape(d.po_number??'Not provided')} · DO: ${escape(d.do_number??'Not recorded')}</p><p>${escape(d.delivery_address)}</p><p>Submitted evidence remains in the delivery history.</p><a href="/api/driver/app">Back to my deliveries</a>`,'Delivery history',true)};
   const when = d.scheduled_start ? new Date(d.scheduled_start).toLocaleString('en-MY', {timeZone:'Asia/Kuala_Lumpur', dateStyle:'medium', timeStyle:'short'}) : '—';
   return {status: 200, html: shell(nonce, `
     <h1>Delivery ${escape(d.schedule_id)}</h1>
-    <p class="sub">Confirm this delivery, or record why it could not be completed.</p>
+    <p class="sub">Confirm this delivery, or record why it could not be completed.</p>${session?'<p><a href="/api/driver/app">Back to my deliveries</a></p>':''}
     <div id="msg" class="msg" role="alert"></div>
     <h2>Delivery details</h2>
     <dl>
@@ -86,7 +91,7 @@ export async function renderPodPage(pool, secret, {nonce=randomBytes(18).toStrin
       <input id="videos" type="file" accept="video/mp4" capture="environment">
     </label>
     <ul class="media" id="media"></ul>
-    <p class="note">Up to 5 photos (10 MB each) and 2 videos (50 MB each). Remove an incorrect file before submitting. Internet connection required.</p>
+    <p class="note">At least one photo is required to complete delivery. Up to 5 photos (10 MB each) and 2 videos (50 MB each). Remove an incorrect file before submitting. Internet connection required.</p>
     <h2>Confirm</h2>
     <label>Received by
       <input id="recipient" type="text" maxlength="150" placeholder="Name of person who received it">
@@ -105,12 +110,13 @@ export async function renderPodPage(pool, secret, {nonce=randomBytes(18).toStrin
     <p class="note" id="geo">Location: not captured.</p>
     <script nonce="${nonce}">
       const batchDelivery=${JSON.stringify(Boolean(d.batch_number))};
-      const PATH='/api/pod/'+${JSON.stringify(secret)};
+      ${session?'const PATH='+JSON.stringify('/api/driver/deliveries/'+scheduleId)+';':"const PATH='/api/pod/'+"+JSON.stringify(secret)+';'}
+      const SESSION_MODE=${JSON.stringify(Boolean(session))},AUTH_HEADERS=SESSION_MODE?{'X-Requested-With':'driver-app'}:{};
       const demoReturn=${JSON.stringify(demo?'<p class="note"><a href="/demo">Back to demo roles</a> · Synthetic test delivery</p>':'')};
       if(demoReturn) document.querySelector('main').insertAdjacentHTML('beforeend',demoReturn);
       const msg=document.getElementById('msg'),media=document.getElementById('media');
       const notify=(text,ok)=>{msg.className='msg '+(ok?'ok':'err');msg.textContent=text;msg.style.display='block';msg.scrollIntoView({block:'nearest'})};
-      const items=[];
+      const items=${JSON.stringify(initial)};
       let position=null,pendingUploads=0,submitting=false;
       const sync=()=>{
         const busy=pendingUploads>0||submitting;
@@ -128,7 +134,7 @@ export async function renderPodPage(pool, secret, {nonce=randomBytes(18).toStrin
             if(submitting||pendingUploads) return;
             pendingUploads++;sync();
             try{
-              const r=await fetch(PATH+'/photos/'+item.id,{method:'DELETE'}),data=await r.json();
+              const r=await fetch(PATH+(SESSION_MODE?'/media/':'/photos/')+item.id,{method:'DELETE',headers:AUTH_HEADERS}),data=await r.json();
               if(!r.ok) throw Error(data.error||'Could not remove file');
               if(item.preview) URL.revokeObjectURL(item.preview);
               items.splice(items.indexOf(item),1);render();notify('File removed.',true);
@@ -137,6 +143,7 @@ export async function renderPodPage(pool, secret, {nonce=randomBytes(18).toStrin
           li.appendChild(button);media.appendChild(li);
         }
       };
+      render();sync();
       if(navigator.geolocation){navigator.geolocation.getCurrentPosition(
         p=>{position=p.coords;document.getElementById('geo').textContent='Location captured (accuracy '+Math.round(p.coords.accuracy)+' m).'},
         ()=>{document.getElementById('geo').textContent='Location not available — you can still submit.';},{timeout:8000});}
@@ -148,10 +155,10 @@ export async function renderPodPage(pool, secret, {nonce=randomBytes(18).toStrin
         for(const f of selected){
           notify('Uploading '+f.name+'… Please wait.',true);
           try{
-            const r=await fetch(PATH+(f.type.startsWith('video')?'/videos':'/photos'),{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:f});
+            const r=await fetch(PATH+(SESSION_MODE?'/media':f.type.startsWith('video')?'/videos':'/photos'),{method:'POST',headers:{...AUTH_HEADERS,'Content-Type':'application/octet-stream'},body:f});
             const data=await r.json();
             if(!r.ok) throw Error(data.error||'Upload failed');
-            items.push({id:data.id,name:f.name,size:data.byte_size,preview:data.media_kind==='PHOTO'?URL.createObjectURL(f):null});
+            items.push({id:data.id,kind:data.media_kind,name:f.name,size:data.byte_size,preview:data.media_kind==='PHOTO'?URL.createObjectURL(f):null});
             render();sync();notify('Uploaded. Check your attachment before submitting.',true);
           }catch(e){notify(e.message,false);}
         }
@@ -163,13 +170,14 @@ export async function renderPodPage(pool, secret, {nonce=randomBytes(18).toStrin
       document.getElementById('camera').onchange=e=>upload(e.target);
       document.getElementById('videos').onchange=e=>upload(e.target);
       window.addEventListener('pagehide',()=>{for(const item of items) if(item.preview) URL.revokeObjectURL(item.preview);});
-      if('serviceWorker' in navigator) navigator.serviceWorker.register('/pod/sw.js',{scope:'/pod/'}).catch(()=>{});
+      if('serviceWorker' in navigator) navigator.serviceWorker.register(SESSION_MODE?'/api/driver/sw.js':'/pod/sw.js',{scope:SESSION_MODE?'/api/driver/':'/pod/'}).catch(()=>{});
       const send=async(payload,button)=>{
         if(pendingUploads||submitting) return notify('Wait for file operations to finish.',false);
+        if(payload.outcome==='COMPLETED'&&!items.some(item=>item.kind==='PHOTO'))return notify('Upload at least one POD photo before completing this delivery.',false);
         if(!window.confirm(payload.outcome==='COMPLETED'?'Confirm delivery completed? Check the order and attachments. This closes the delivery link.':'Record a failed delivery? This closes the delivery link.')) return;
         submitting=true;sync();notify('Sending…',true);
         try{
-          const r=await fetch(PATH+'/submit',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+          const r=await fetch(PATH+'/submit',{method:'POST',headers:{...AUTH_HEADERS,'Content-Type':'application/json'},body:JSON.stringify(payload)});
           const data=await r.json();
           if(!r.ok) throw Error(data.error||'Submission failed');
           document.querySelector('main').innerHTML='<div class="done"><div class="tick">'+(payload.outcome==='COMPLETED'?'✅':'📝')+'</div><h1>'+(payload.outcome==='COMPLETED'?'Delivery confirmed':'Problem recorded')+'</h1><p class="sub">'+(payload.outcome==='COMPLETED'?(batchDelivery?'Thank you. This delivery batch is complete. Other batches may still be outstanding.':'Thank you. The delivery is marked complete.'):'The logistics team will arrange a retry.')+'</p></div>'+demoReturn;
@@ -182,5 +190,5 @@ export async function renderPodPage(pool, secret, {nonce=randomBytes(18).toStrin
         if(!id) return notify('Choose a reason for the failed attempt.',false);
         send({outcome:'CANCELLED',failure_reason_id:Number(id),notes:document.getElementById('remarks').value||null,...gps()},e.currentTarget);
       };
-    </script>`, `Delivery ${d.schedule_id}`)};
+    </script>`, `Delivery ${d.schedule_id}`,Boolean(session))};
 }

@@ -1,14 +1,12 @@
 import { check } from '../errors.js';
 import { transaction } from './deliveries.js';
-import { resolveLink } from './podLinks.js';
+import {podAccess} from './podAccess.js';
 import { bodyObject, id, number, text } from '../validation.js';
 import { SCHEDULING_LOCK } from './trips.js';
 import {completedRequestSql} from './batches.js';
 
 // The delivery details a driver sees on the POD page. Costs and configuration are excluded.
-export async function podView(pool, secret) {
-  const link = await resolveLink(pool, secret);
-  check(link, 404, 'Link is invalid, expired or already used');
+async function readDelivery(pool,scheduleId,driverId=null) {
   const row = (await pool.query(`SELECT s.id AS schedule_id, s.status, s.scheduled_start, s.scheduled_end,
       coalesce(v.plate_number,s.provider_name) AS plate_number, v.vehicle_type,
       r.id AS request_id, r.so_number, r.po_number, r.customer_name, r.delivery_address, r.delivery_zone,
@@ -21,14 +19,26 @@ export async function podView(pool, secret) {
     JOIN delivery_requests r ON r.id=s.delivery_request_id
     LEFT JOIN vehicles v ON v.id=s.vehicle_id
     LEFT JOIN delivery_batches b ON b.id=s.batch_id
-    WHERE s.id=$1`, [link.schedule_id])).rows[0];
+    WHERE s.id=$1 AND ($2::bigint IS NULL OR s.driver_id=$2)`, [scheduleId,driverId])).rows[0];
   const reasons = (await pool.query('SELECT id,code,label,requires_remarks FROM delivery_failure_reasons WHERE is_active=TRUE ORDER BY sort_order,id')).rows;
-  return {delivery: row, failure_reasons: reasons, expires_at: link.expires_at};
+  check(row,404,'Delivery not found');
+  const media=(await pool.query('SELECT id,media_kind,mime_type,byte_size,pod_submission_id FROM pod_photos WHERE schedule_id=$1 ORDER BY id',[scheduleId])).rows;
+  return {delivery: row, failure_reasons: reasons,media};
 }
 
 // Final submission. The POD rows and the schedule status change happen in one
 // transaction, so the records can never disagree about what happened.
-export async function submitPod(pool, secret, body) {
+export const submitPod=(pool,secret,body)=>submitWithin(pool,{secret},body);
+export const submitPodForSchedule=(pool,scheduleId,session,body)=>submitWithin(pool,{scheduleId,session},body);
+export async function podView(pool,secret) {
+  const {schedule,expiresAt}=await podAccess(pool,{secret});
+  return {...await readDelivery(pool,schedule.id),expires_at:expiresAt};
+}
+export async function podViewForSchedule(pool,scheduleId,session) {
+  const {schedule}=await podAccess(pool,{scheduleId,session});
+  return readDelivery(pool,schedule.id,session.driver_id);
+}
+async function submitWithin(pool, access, body) {
   bodyObject(body, ['outcome','notes','recipient_name','latitude','longitude','gps_accuracy_m','failure_reason_id']);
   const outcome = body?.outcome;
   check(['COMPLETED', 'CANCELLED'].includes(outcome), 400, 'outcome must be COMPLETED or CANCELLED');
@@ -45,14 +55,9 @@ export async function submitPod(pool, secret, body) {
 
   return transaction(pool, async db => {
     await db.query('SELECT pg_advisory_xact_lock($1)', [SCHEDULING_LOCK]);
-    // Resolve again inside the transaction, so a link used a moment ago cannot slip through.
-    const resolved = await resolveLink(db, secret);
-    check(resolved, 404, 'Link is invalid, expired or already used');
-    const schedule = (await db.query('SELECT * FROM delivery_schedules WHERE id=$1 FOR UPDATE', [resolved.schedule_id])).rows[0];
-    check(schedule, 404, 'Schedule not found');
-    check(!['COMPLETED', 'CANCELLED'].includes(schedule.status), 409, 'This attempt is already closed');
-    // Recheck the live link after obtaining the schedule lock, including expiry during a wait.
-    check(await resolveLink(db, secret),404,'Link is invalid, expired or already used');
+    const {schedule,linkId}=await podAccess(db,access,{lock:true});
+    check(['PLANNED','IN_PROGRESS'].includes(schedule.status),409,'This attempt is already closed');
+    if(outcome==='COMPLETED') check((await db.query("SELECT 1 FROM pod_photos WHERE schedule_id=$1 AND pod_submission_id IS NULL AND media_kind='PHOTO' AND mime_type IN ('image/jpeg','image/png') AND byte_size>0 LIMIT 1",[schedule.id])).rowCount,422,'Upload at least one POD photo before completing this delivery');
     if (outcome === 'CANCELLED') {
       const reason = (await db.query('SELECT * FROM delivery_failure_reasons WHERE id=$1 AND is_active=TRUE FOR SHARE',[reasonId])).rows[0];
       check(reason,400,'Choose an active failure reason');
@@ -65,7 +70,7 @@ export async function submitPod(pool, secret, body) {
     const submission = (await db.query(`INSERT INTO pod_submissions
       (schedule_id,pod_link_id,driver_id,outcome,latitude,longitude,gps_accuracy_m,gps_captured_at,recipient_name,notes,order_snapshot)
       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id,outcome,submitted_at`,
-      [schedule.id, resolved.link_id, schedule.driver_id, outcome, latitude, longitude, accuracy,
+      [schedule.id, linkId, schedule.driver_id, outcome, latitude, longitude, accuracy,
         latitude == null ? null : new Date().toISOString(), recipient, notes,JSON.stringify(snapshot)])).rows[0];
 
     if (outcome === 'CANCELLED') {
@@ -78,7 +83,8 @@ export async function submitPod(pool, secret, body) {
     const status = outcome === 'COMPLETED' ? 'COMPLETED' : 'CANCELLED';
     await db.query('UPDATE delivery_schedules SET status=$2 WHERE id=$1', [schedule.id, status]);
     // The link is consumed only here, on final submission.
-    await db.query('UPDATE pod_links SET used_at=NOW() WHERE id=$1', [resolved.link_id]);
+    if(linkId) await db.query('UPDATE pod_links SET used_at=NOW() WHERE id=$1', [linkId]);
+    await db.query('UPDATE pod_links SET revoked_at=NOW() WHERE schedule_id=$1 AND id IS DISTINCT FROM $2::bigint AND used_at IS NULL AND revoked_at IS NULL',[schedule.id,linkId]);
     if(outcome==='COMPLETED') {
       const complete=(await db.query(`SELECT ${completedRequestSql('r')} AS complete FROM delivery_requests r WHERE r.id=$1`,[order.id])).rows[0].complete;
       const notice=schedule.batch_id?{...snapshot,fulfilment_status:complete?'COMPLETED':'PARTIALLY_COMPLETED'}:snapshot;

@@ -1,3 +1,4 @@
+import {revokeDriverAccess} from './driverLogin.js';
 import {check} from '../errors.js';
 import {bodyObject,driverPhone,id,text} from '../validation.js';
 import {CONFIG_LOCK,transaction} from './deliveries.js';
@@ -98,6 +99,7 @@ export async function changeUser(pool,actor,userId,kind,body) {
       [userId,saved.full_name,saved.email,saved.role,saved.is_active,saved.role==='DRIVER'?null:saved.phone_number]);
     if(saved.role==='DRIVER' && saved.phone_number) await saveDriverPhone(db,userId,saved.phone_number,actor.id);
     if(before.role!==saved.role || !saved.is_active) await db.query('UPDATE api_access_tokens SET revoked_at=NOW() WHERE user_id=$1 AND revoked_at IS NULL',[userId]);
+    if(before.role!==saved.role || !saved.is_active || (before.role==='DRIVER' && before.phone_number!==saved.phone_number)) await revokeDriverAccess(db,userId,actor.id);
     await audit(db,actor,'user',userId,before,{...saved,action:kind.toUpperCase(),...(reason?{reason}:{})});
     return saved;
   });
