@@ -3,6 +3,7 @@ from pathlib import Path
 import json
 import os
 import shutil
+import signal
 import subprocess
 import time
 import urllib.error
@@ -10,30 +11,35 @@ import urllib.request
 import zipfile
 
 
-def install_project(root, node):
+def install_project(root, node, project=None):
     root = Path(root)
+    project = Path(project) if project is not None else root / 'project'
     environment = dict(os.environ, PATH=str(Path(node).parent) + os.pathsep + os.environ['PATH'])
     for component in ['backend', 'frontend']:
         print('Installing ' + component + ' dependencies…', flush=True)
-        subprocess.run(['npm', 'ci', '--cache', str(root / 'npm-cache')], cwd=root / 'project' / component,
+        subprocess.run(['npm', 'ci', '--cache', str(root / 'npm-cache')], cwd=project / component,
             env=environment, check=True)
     print('Building the DeliverFlow interface…', flush=True)
-    subprocess.run(['npm', 'run', 'build'], cwd=root / 'project/frontend', env=environment, check=True)
+    subprocess.run(['npm', 'run', 'build'], cwd=project / 'frontend', env=environment, check=True)
 
 
-def start_app(root, node, port=8000, public_url=None):
+def start_app(root, node, port=8000, public_url=None, token_hours=168, project=None):
+    if isinstance(token_hours, bool) or not isinstance(token_hours, int) or not 1 <= token_hours <= 720:
+        raise ValueError('Colab token lifetime must be a whole number from 1 to 720 hours')
     root = Path(root)
+    project = Path(project) if project is not None else root / 'project'
     state = root / 'workspace'
     state.mkdir(exist_ok=True, mode=0o700)
     marker = state / 'app-ready.json'
     marker.unlink(missing_ok=True)
     environment = dict(os.environ, PATH=str(Path(node).parent) + os.pathsep + os.environ['PATH'],
-        DELIVERFLOW_APP_STATE=str(state), POD_STORAGE_ROOT=str(state / 'pod-media'), DELIVERFLOW_PORT=str(port), OLLAMA_API_URL='http://127.0.0.1:11434')
+        DELIVERFLOW_APP_STATE=str(state), POD_STORAGE_ROOT=str(state / 'pod-media'), DELIVERFLOW_PORT=str(port),
+        DELIVERFLOW_COLAB_TOKEN_HOURS=str(token_hours), OLLAMA_API_URL='http://127.0.0.1:11434')
     if public_url:
         environment['PUBLIC_BASE_URL'] = public_url
     log_path = root / 'app.log'
     with log_path.open('ab') as log:
-        process = subprocess.Popen([str(node), 'scripts/colabServer.js'], cwd=root / 'project/backend',
+        process = subprocess.Popen([str(node), 'scripts/colabServer.js'], cwd=project / 'backend',
             env=environment, stdout=log, stderr=subprocess.STDOUT)
     try:
         for attempt in range(360):
@@ -50,6 +56,28 @@ def start_app(root, node, port=8000, public_url=None):
     except BaseException:
         stop_process(process)
         raise
+
+
+def renew_access(root, process):
+    """Rotate workspace credentials through the running app, without reopening PGlite."""
+    if process is None or process.poll() is not None:
+        raise RuntimeError('Start DeliverFlow before renewing its workspace tokens.')
+    state = Path(root) / 'workspace'
+    ready = json.loads((state / 'app-ready.json').read_text())
+    # Older launchers do not handle SIGUSR1; never signal them.
+    if not ready.get('can_renew_access'):
+        raise RuntimeError('This older app needs the updated notebook before token renewal is available.')
+    access_file = state / 'access-private.json'
+    previous = json.loads(access_file.read_text()).get('generation')
+    process.send_signal(signal.SIGUSR1)
+    for _ in range(300):
+        if process.poll() is not None:
+            raise RuntimeError('DeliverFlow stopped while renewing workspace tokens.')
+        access = json.loads(access_file.read_text())
+        if access.get('generation') and access['generation'] != previous:
+            return access
+        time.sleep(0.1)
+    raise RuntimeError('Token renewal did not finish within 30 seconds. Inspect app.log.')
 
 
 def stop_process(process):

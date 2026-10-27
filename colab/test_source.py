@@ -9,6 +9,7 @@ import unittest
 from unittest.mock import patch
 import urllib.error
 import zipfile
+from types import SimpleNamespace
 
 import source
 import control
@@ -68,6 +69,23 @@ class SourceTests(unittest.TestCase):
                 self.assertEqual(archive.read('database/PG_VERSION'),b'17')
                 self.assertEqual(archive.read('pod-media/example.jpg'),b'example')
                 self.assertNotIn('access-private.json',str(archive.namelist()))
+
+    def test_renewal_uses_existing_process_and_refuses_older_launchers(self):
+        with tempfile.TemporaryDirectory() as temp:
+            state=Path(temp)/'workspace';state.mkdir()
+            ready=state/'app-ready.json';access=state/'access-private.json'
+            ready.write_text('{}');access.write_text(json.dumps({'generation':'old'}))
+            sent=[]
+            def signal(sig):
+                sent.append(sig)
+                access.write_text(json.dumps({'generation':'new','expires_hours':168}))
+            process=SimpleNamespace(poll=lambda:None,send_signal=signal)
+            with self.assertRaisesRegex(RuntimeError,'older app'):
+                control.renew_access(temp,process)
+            self.assertEqual(sent,[])
+            ready.write_text(json.dumps({'can_renew_access':True}))
+            self.assertEqual(control.renew_access(temp,process)['expires_hours'],168)
+            self.assertEqual(sent,[control.signal.SIGUSR1])
 
 
 if __name__=='__main__':unittest.main(verbosity=2)

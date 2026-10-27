@@ -1,6 +1,6 @@
 import express from 'express';
 import {PGlite} from '@electric-sql/pglite';
-import {mkdir,readFile,readdir,writeFile} from 'node:fs/promises';
+import {mkdir,readFile,readdir,writeFile,rename} from 'node:fs/promises';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {join,resolve} from 'node:path';
 import {randomBytes} from 'node:crypto';
@@ -9,6 +9,13 @@ import {hashToken} from '../src/auth.js';
 import {managementReport} from '../src/services/managementReport.js';
 import {migrationChecksums} from '../src/services/migrationChecksum.js';
 import {createConfiguredInsightService} from '../src/services/insightProvider.js';
+import {transaction} from '../src/services/deliveries.js';
+
+export function colabTokenHours(value=168) {
+  const hours=Number(value);
+  if(!['string','number'].includes(typeof value)||!Number.isInteger(hours)||hours<1||hours>720)throw new Error('Colab token lifetime must be a whole number from 1 to 720 hours');
+  return hours;
+}
 
 export function serialPool(pg) {
   let tail=Promise.resolve();
@@ -68,23 +75,45 @@ async function initialise(pg,project) {
 }
 
 export async function startApplication({state,project=fileURLToPath(new URL('../../',import.meta.url)),port=8000,
-  modelBase='http://127.0.0.1:11434',fetchImpl=fetch,prepareDefault=true}={}) {
+  modelBase='http://127.0.0.1:11434',fetchImpl=fetch,prepareDefault=true,tokenHours=168}={}) {
   if(!state)throw new Error('A private workspace state directory is required');
+  tokenHours=colabTokenHours(tokenHours);
   state=resolve(state);await mkdir(state,{recursive:true,mode:0o700});
   const pg=new PGlite(join(state,'database'));await pg.waitReady;
   let server,stopped=false;
   try {
     await initialise(pg,project);
-    const db=serialPool(pg),tokens={},ids=[];
-    for(const role of ['ADMIN','MANAGEMENT','LOGISTICS','SALES','PROCUREMENT','PRODUCT','DRIVER']) {
-      const user=(await db.query('SELECT id FROM app_users WHERE email=$1 AND is_active=TRUE',[`${role.toLowerCase()}@colab.example`])).rows[0];
-      if(!user)continue;
-      await db.query('UPDATE api_access_tokens SET revoked_at=NOW() WHERE user_id=$1 AND revoked_at IS NULL',[user.id]);
-      const token=randomBytes(32).toString('hex');
-      await db.query("INSERT INTO api_access_tokens(user_id,token_hash,expires_at) VALUES($1,$2,NOW()+INTERVAL '8 hours')",[user.id,hashToken(token)]);
-      tokens[role]=token;ids.push(user.id);
+    const db=serialPool(pg),tokens={},ids=new Set();
+    let accessQueue=Promise.resolve();
+    function renewAccess() {
+      const pending=accessQueue.then(async()=>{
+        if(stopped)throw new Error('DeliverFlow is stopping');
+        const next={},generation=randomBytes(16).toString('hex');
+        let expiresAt;
+        await transaction(db,async tx=>{
+          for(const role of ['ADMIN','MANAGEMENT','LOGISTICS','SALES','PROCUREMENT','PRODUCT','DRIVER']) {
+            const user=(await tx.query('SELECT id,is_active,role FROM app_users WHERE email=$1 FOR SHARE',[`${role.toLowerCase()}@colab.example`])).rows[0];
+            if(!user)continue;
+            ids.add(user.id);
+            await tx.query('UPDATE api_access_tokens SET revoked_at=NOW() WHERE user_id=$1 AND revoked_at IS NULL',[user.id]);
+            if(!user.is_active||user.role!==role)continue;
+            const token=randomBytes(32).toString('hex');
+            const issued=(await tx.query("INSERT INTO api_access_tokens(user_id,token_hash,expires_at) VALUES($1,$2,NOW()+$3*INTERVAL '1 hour') RETURNING expires_at",[user.id,hashToken(token),tokenHours])).rows[0];
+            expiresAt=issued.expires_at;next[role]=token;
+          }
+        });
+        const access={tokens:next,expires_hours:tokenHours,expires_at:expiresAt??null,generation};
+        const temporary=join(state,'access-private.json.tmp');
+        await writeFile(temporary,JSON.stringify(access,null,2),{mode:0o600});
+        await rename(temporary,join(state,'access-private.json'));
+        for(const role of Object.keys(tokens))delete tokens[role];
+        Object.assign(tokens,next);
+        return access;
+      });
+      accessQueue=pending.catch(()=>{});
+      return pending;
     }
-    await writeFile(join(state,'access-private.json'),JSON.stringify({tokens,expires_hours:8},null,2),{mode:0o600});
+    await renewAccess();
     const service=createConfiguredInsightService({env:{...process.env,AI_ENABLED:'true',AI_RUNTIME:'ollama',AI_BASE_URL:modelBase+'/v1',AI_DEFAULT_MODEL:'qwen3-8b',AI_REASONING_EFFORT:'none',AI_RESPONSE_FORMAT:'json_schema',AI_TIMEOUT_MS:'30000',AI_MAX_CONCURRENCY:'1'},fetchImpl});
     const app=express();app.disable('x-powered-by');
     app.get('/colab/ready',(req,res)=>res.json({ready:true,workspace:'Colab',default_model:'qwen3-8b'}));
@@ -101,20 +130,23 @@ export async function startApplication({state,project=fileURLToPath(new URL('../
       const report=await managementReport(db,{from:today.slice(0,8)+'01',to:today});
       try{await service.prepareDefault(report);}catch(error){console.error('Default model preparation:',error.message);}
     }
-    await writeFile(join(state,'app-ready.json'),JSON.stringify({port:server.address().port,status:service.status(),started_at:new Date().toISOString()}));
+    await writeFile(join(state,'app-ready.json'),JSON.stringify({port:server.address().port,status:service.status(),started_at:new Date().toISOString(),can_renew_access:true}));
     async function stop(){
       if(stopped)return;stopped=true;
       if(server){server.closeAllConnections();await new Promise(r=>server.close(r));}
-      await db.query('UPDATE api_access_tokens SET revoked_at=NOW() WHERE user_id=ANY($1::bigint[]) AND revoked_at IS NULL',[ids]);
+      await accessQueue;
+      await db.query('UPDATE api_access_tokens SET revoked_at=NOW() WHERE user_id=ANY($1::bigint[]) AND revoked_at IS NULL',[[...ids]]);
       await pg.close();
     }
-    return {app,db,pg,service,tokens,port:server.address().port,stop};
+    return {app,db,pg,service,tokens,port:server.address().port,renewAccess,stop};
   }catch(error){if(server)server.closeAllConnections();if(server)await new Promise(r=>server.close(r));await pg.close();throw error;}
 }
 
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href) {
   const instance=await startApplication({state:process.env.DELIVERFLOW_APP_STATE,port:Number(process.env.DELIVERFLOW_PORT??8000),
-    modelBase:process.env.OLLAMA_API_URL??'http://127.0.0.1:11434'});
+    modelBase:process.env.OLLAMA_API_URL??'http://127.0.0.1:11434',tokenHours:process.env.DELIVERFLOW_COLAB_TOKEN_HOURS??168});
   console.log('DeliverFlow is ready. Open it using the Colab app link.');
+  // Trusted notebook operator only: no HTTP route can renew expired credentials.
+  process.on('SIGUSR1',()=>void instance.renewAccess().catch(error=>console.error('Access renewal failed:',error.message)));
   for(const signal of ['SIGINT','SIGTERM'])process.on(signal,()=>void instance.stop().then(()=>process.exit(0)));
 }

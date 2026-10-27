@@ -13,7 +13,31 @@ This implementation starts from GitHub `codex/glocomp-business-data` at `4a7be53
 
 All source, dependencies, database files, POD media and weights run on Colab. Your laptop only needs a browser. All three downloads remain available on disk; one model uses GPU inference at a time. Qwen3 8B is the default. A full representative generation warms the selected model before its normal application request. Switching models can take a few minutes; background jobs and loading messages keep the browser requests short.
 
-The app remains running after the notebook finishes. Access lasts while the Colab runtime is active; a free runtime is temporary hosting. Tokens expire after eight hours and are revoked on clean stop/restart. Restarting the app in the same runtime retains its database and model files.
+The app remains running after the notebook finishes. Access lasts while the Colab runtime is active; a free runtime is temporary hosting. Colab workspace tokens now expire after **seven days (168 hours)** by default and are revoked on clean stop/restart or renewal. The sign-in box shows their exact expiry in Malaysia time. Restarting the app in the same runtime retains its database and model files. This does not change the ordinary operator CLI's eight-hour default or keep a Colab runtime alive.
+
+### Expired token or longer review window
+
+In the updated notebook, set `RENEW_ACCESS = True` in **Renew workspace tokens without restarting** and run that cell. Copy a fresh token from the new sign-in box, sign out in DeliverFlow and sign in again. All previous workspace role tokens are revoked; other reviewers must also sign in with their fresh tokens. Complete any current operation before renewal. No application restart or model download is required.
+
+The launcher accepts `TOKEN_HOURS` from 1 to 720 (30 days). To change it after startup, stop only the app with `control.stop_process(APP_PROCESS)`, change `TOKEN_HOURS`, then rerun **Start DeliverFlow and open the app**. Keep Ollama running; do not rerun model downloads. The backend setting is `DELIVERFLOW_COLAB_TOKEN_HOURS`. Existing expired tokens are never silently extended.
+
+Only the notebook operator can renew credentials through a local process signal. There is no public renewal API, and an expired browser credential cannot issue another token. Expiry, current role/account checks and revocation remain enforced on every authenticated request. Corporate SSO/refresh sessions remain separate deployment work.
+
+For an older eight-hour notebook, use the supplied `DeliverFlow_Upgrade_Access.py` recovery cell in that **existing notebook/runtime**. It stops only the app, restores the exact updated repository revision into a new source directory, installs/builds that app and reopens the existing workspace with fresh seven-day tokens. The workspace database, POD files and model downloads stay at the old runtime root. It does not modify the old source tree. Copy the new token from the replacement sign-in box. If the Colab runtime was deleted, recover from a workspace backup using the full updated notebook instead; expired credentials cannot restore a deleted runtime.
+
+Download the recovery file, add a code cell to the original Colab notebook and run:
+
+```python
+from google.colab import files
+uploaded = files.upload()  # Select DeliverFlow_Upgrade_Access.py only.
+if set(uploaded) != {'DeliverFlow_Upgrade_Access.py'}:
+    raise RuntimeError('Select only DeliverFlow_Upgrade_Access.py')
+exec(compile(uploaded['DeliverFlow_Upgrade_Access.py'], 'DeliverFlow_Upgrade_Access.py', 'exec'), globals())
+```
+
+Run that same cell again for later renewal; once the app supports renewal with the seven-day lifetime, it rotates access without installing or restarting anything. Tokens are displayed only in the notebook's private sign-in box, not printed into application logs. Do not share the notebook output containing them.
+
+Alternatively, after cleanly stopping an older app, set `EXISTING_RUNTIME_ROOT` in the updated notebook to its old `ROOT` path when reusing that same Colab runtime. The updated app source is restored separately. Leave it empty for a fresh runtime. A workspace backup is recommended before upgrading; do not open the same PGlite database in two processes.
 
 ## Source and private repository access
 
@@ -24,7 +48,7 @@ If a private repository is unavailable to Colab, the notebook uses a bundled sna
 To rebuild for another reviewed commit using only Git and Python:
 
 ```bash
-python colab/build_notebook.py --commit HEAD
+python colab/build_notebook.py --commit HEAD --recovery-output /tmp/DeliverFlow_Upgrade_Access.py
 ```
 
 Generated notebooks are excluded from the embedded source to prevent recursive bundles. A generated notebook can therefore pin the preceding app-code commit when the next commit adds only the notebook.
@@ -90,6 +114,7 @@ cd backend
 npm ci
 npm test
 npm run test:models:db
+npm run test:colab
 # Against a dedicated PostgreSQL database:
 npm run test:ai:db
 npm run test:integration

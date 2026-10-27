@@ -12,6 +12,7 @@ BASE = Path(__file__).resolve().parents[1]
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--commit', default='HEAD')
 parser.add_argument('--output', type=Path, default=BASE / 'colab/DeliverFlow.ipynb')
+parser.add_argument('--recovery-output', type=Path, help='Optional upgrade cell for an older running Colab notebook')
 args = parser.parse_args()
 commit = subprocess.check_output(['git', 'rev-parse', args.commit + '^{commit}'], cwd=BASE, text=True).strip()
 original = subprocess.check_output(['git', 'archive', '--format=zip', '--prefix=deliverflow/', commit], cwd=BASE)
@@ -52,9 +53,12 @@ code(('''from pathlib import Path
 import base64, hashlib, html, importlib.util, io, json, os, shutil, sys, time, zipfile
 
 SOURCE_COMMIT = 'COMMIT_PLACEHOLDER'
-ROOT = Path('/content/deliverflow-repository-' + SOURCE_COMMIT[:10])
+SOURCE_ROOT = Path('/content/deliverflow-repository-' + SOURCE_COMMIT[:10])
+EXISTING_RUNTIME_ROOT = ''  # Optional: old ROOT path after stopping the older app in this runtime.
+ROOT = Path(EXISTING_RUNTIME_ROOT) if EXISTING_RUNTIME_ROOT else SOURCE_ROOT
 ROOT.mkdir(parents=True, exist_ok=True)
 APP_PORT = 8000
+TOKEN_HOURS = 168  # Seven days; configurable from 1 to 720 hours (30 days).
 RESTORE_DATABASE = False  # Optional: upload a previous workspace backup before starting.
 ''').replace('COMMIT_PLACEHOLDER', commit))
 md('''## 1. Prepare the app
@@ -69,7 +73,7 @@ SOURCE_LOADER = ''' + repr(source_loader) + '''
 import types
 source = types.ModuleType('deliverflow_repository_source')
 exec(compile(SOURCE_LOADER, '<verified repository source loader>', 'exec'), source.__dict__)
-PROJECT = source.restore_source(ROOT, REPOSITORY, SOURCE_COMMIT, SNAPSHOT_BASE64, SNAPSHOT_SHA256, SOURCE_MANIFEST)
+PROJECT = source.restore_source(SOURCE_ROOT, REPOSITORY, SOURCE_COMMIT, SNAPSHOT_BASE64, SNAPSHOT_SHA256, SOURCE_MANIFEST)
 print('App entry point:', 'backend/scripts/colabServer.js')
 ''')
 md('''## 2. Install the runtime and app
@@ -88,7 +92,7 @@ if not shutil.which('nvidia-smi'):
     raise RuntimeError('Select a T4 GPU runtime before continuing.')
 print('GPU:', runtime.gpu_snapshot())
 NODE, OLLAMA = runtime.install_runtime(ROOT)
-control.install_project(ROOT, NODE)
+control.install_project(ROOT, NODE, project=PROJECT)
 ''')
 md('''## 3. Restore a workspace database (optional)
 
@@ -141,33 +145,58 @@ md('''## 5. Start DeliverFlow and open the app
 
 The first launch creates sample delivery records and prepares Qwen3 8B. Startup uses actual inference, but does not run a benchmark. If a model cannot start or return a valid selection, the app displays its labelled standard summary; a failed response is never presented as an AI answer.
 
-The generated access tokens are private to this temporary workspace and expire after eight hours. Use **ADMIN** or **MANAGEMENT** for the model controls. Other role tokens are available if you want to use the corresponding app screens. Keep these notebook outputs private.
+The generated access tokens are private to this temporary workspace and expire after `TOKEN_HOURS` (seven days by default). The sign-in box shows the exact expiry in Malaysia time. Use **ADMIN** or **MANAGEMENT** for the model controls. Other role tokens are available if you want to use the corresponding app screens. Keep these notebook outputs private.
 ''')
 code('''from google.colab import output
 APP_URL = output.eval_js(f'google.colab.kernel.proxyPort({APP_PORT})')
 if 'APP_PROCESS' not in globals() or APP_PROCESS.poll() is not None:
-    APP_PROCESS, APP_READY = control.start_app(ROOT, NODE, APP_PORT, public_url=APP_URL)
+    APP_PROCESS, APP_READY = control.start_app(ROOT, NODE, APP_PORT, public_url=APP_URL, token_hours=TOKEN_HOURS, project=PROJECT)
     print(APP_READY['status']['message'])
     print('GitHub app revision:', SOURCE_COMMIT[:12])
 else:
     print('DeliverFlow is already running.')
 
 from IPython.display import display, HTML
-from google.colab import output
-access = json.loads((ROOT / 'workspace/access-private.json').read_text())['tokens']
-role_options = ''.join('<option value="' + html.escape(token, quote=True) + '">' + role + '</option>'
-    for role, token in access.items())
-first_token = next(iter(access.values()))
-display(HTML('<div style="padding:16px;border:1px solid #ddd;border-radius:8px">'
-    '<b>DeliverFlow workspace sign-in</b><p>Choose ADMIN or MANAGEMENT, reveal and copy the access token, '
-    'then paste it into the Access token field in DeliverFlow.</p>'
-    '<select onchange="this.nextElementSibling.value=this.value">' + role_options + '</select> '
-    '<input type="password" readonly style="width:560px;max-width:90%;padding:8px" value="' + html.escape(first_token, quote=True) + '"> '
-    '<button onclick="const p=this.previousElementSibling;p.type=p.type===&quot;password&quot;?&quot;text&quot;:&quot;password&quot;">Show / hide token</button>'
-    '<p>Tokens expire after 8 hours and are revoked when this app stops.</p></div>'))
-display(HTML('<p><a target="_blank" rel="noopener" href="' + html.escape(APP_URL, quote=True)
-    + '" style="font-size:20px;font-weight:bold">Open DeliverFlow</a></p>'))
+from datetime import datetime
+from zoneinfo import ZoneInfo
+
+def show_workspace_access():
+    access_info = json.loads((ROOT / 'workspace/access-private.json').read_text())
+    access = access_info['tokens']
+    if not access:
+        print('No active workspace role accounts are available. Check account status in the app.')
+        return
+    role_options = ''.join('<option value="' + html.escape(token, quote=True) + '">' + role + '</option>'
+        for role, token in access.items())
+    first_token = next(iter(access.values()))
+    expires = datetime.fromisoformat(access_info['expires_at'].replace('Z', '+00:00')).astimezone(ZoneInfo('Asia/Kuala_Lumpur'))
+    display(HTML('<div style="padding:16px;border:1px solid #ddd;border-radius:8px">'
+        '<b>DeliverFlow workspace sign-in</b><p>Choose ADMIN or MANAGEMENT, reveal and copy the access token, '
+        'then paste it into the Access token field in DeliverFlow.</p>'
+        '<select onchange="this.nextElementSibling.value=this.value">' + role_options + '</select> '
+        '<input type="password" readonly style="width:560px;max-width:90%;padding:8px" value="' + html.escape(first_token, quote=True) + '"> '
+        '<button onclick="const p=this.previousElementSibling;p.type=p.type===&quot;password&quot;?&quot;text&quot;:&quot;password&quot;">Show / hide token</button>'
+        '<p>Expires: ' + html.escape(expires.strftime('%d %b %Y, %I:%M %p MYT')) + ' (' + str(access_info['expires_hours']) + ' hours). '
+        'Stopping/restarting the app revokes these tokens. A token does not keep Colab alive.</p></div>'))
+    display(HTML('<p><a target="_blank" rel="noopener" href="' + html.escape(APP_URL, quote=True)
+        + '" style="font-size:20px;font-weight:bold">Open DeliverFlow</a></p>'))
+
+show_workspace_access()
 print('The app stays running after Run all finishes. Keep this Colab runtime connected.')
+''')
+md('''## Renew workspace tokens without restarting (optional)
+
+If a token expires, set `RENEW_ACCESS = True` and run the following cell. Copy a fresh token from its new sign-in box and sign in again. Renewal rotates **all workspace role tokens**, so anyone using an earlier token needs the new one. It keeps the app, database, model downloads and running model service intact. Complete any current app operation before renewal.
+
+Only the notebook operator can run this control; an expired browser token cannot renew itself. Keep the cell set to False during normal **Run all**. To change the lifetime, change `TOKEN_HOURS` and restart only the app with the app-start cell after `control.stop_process(APP_PROCESS)`; do not rerun model downloads.
+''')
+code('''RENEW_ACCESS = False
+if RENEW_ACCESS:
+    control.renew_access(ROOT, globals().get('APP_PROCESS'))
+    show_workspace_access()
+    print('New tokens issued. Sign in again; previous workspace tokens are revoked.')
+else:
+    print('No tokens changed. Set RENEW_ACCESS=True only when you want fresh sign-in tokens.')
 ''')
 md('''## Use the models inside DeliverFlow
 
@@ -217,3 +246,53 @@ path=args.output
 path.parent.mkdir(parents=True, exist_ok=True)
 path.write_text(json.dumps(doc,indent=1,ensure_ascii=False))
 print(path,path.stat().st_size,'bytes;',len(cells),'cells')
+
+if args.recovery_output:
+    source_cell = next(''.join(c['source']) for c in cells if c['cell_type']=='code' and 'SNAPSHOT_BASE64 = ' in ''.join(c['source']))
+    launch_cell = next(''.join(c['source']) for c in cells if c['cell_type']=='code' and 'def show_workspace_access():' in ''.join(c['source']))
+    display_cell = launch_cell[launch_cell.index('from IPython.display import display, HTML'):launch_cell.index("print('The app stays running")]
+    recovery = '''"""Run inside the original DeliverFlow Colab notebook to replace expired access.
+
+This restores an exact repository revision, keeps the workspace/model files and
+rotates credentials. No model downloads or source overlays are performed.
+"""
+from pathlib import Path
+import html, importlib.util, json
+
+TOKEN_HOURS = 168
+if not all(name in globals() for name in ['ROOT', 'NODE', 'control', 'APP_PROCESS']):
+    raise RuntimeError('Run this cell in the original DeliverFlow notebook with its existing runtime. If that runtime is gone, use the full updated notebook and restore a workspace backup.')
+ROOT = Path(ROOT)
+if not (ROOT / 'workspace/database').exists():
+    raise RuntimeError('The existing workspace database is unavailable. Nothing was changed.')
+from google.colab import output
+APP_PORT = globals().get('APP_PORT', 8000)
+APP_URL = output.eval_js(f'google.colab.kernel.proxyPort({APP_PORT})')
+ready_file = ROOT / 'workspace/app-ready.json'
+access_file = ROOT / 'workspace/access-private.json'
+ready = json.loads(ready_file.read_text()) if ready_file.exists() else {}
+access_info = json.loads(access_file.read_text()) if access_file.exists() else {}
+if (APP_PROCESS is not None and APP_PROCESS.poll() is None and ready.get('can_renew_access')
+        and access_info.get('expires_hours') == TOKEN_HOURS and hasattr(control, 'renew_access')):
+    control.renew_access(ROOT, APP_PROCESS)
+else:
+    SOURCE_COMMIT = ''' + repr(commit) + '''
+    SOURCE_ROOT = Path('/content/deliverflow-repository-' + SOURCE_COMMIT[:10])
+'''
+    recovery += '\n'.join('    ' + line if line else '' for line in source_cell.splitlines()) + '\n'
+    recovery += '''    spec = importlib.util.spec_from_file_location('deliverflow_updated_control', PROJECT / 'colab/control.py')
+    new_control = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(new_control)
+    print('Preparing the updated repository app. Existing models and workspace files are retained.')
+    new_control.install_project(ROOT, NODE, project=PROJECT)
+    control.stop_process(APP_PROCESS)
+    control = new_control
+    APP_PROCESS, APP_READY = control.start_app(ROOT, NODE, APP_PORT, public_url=APP_URL,
+        token_hours=TOKEN_HOURS, project=PROJECT)
+'''
+    recovery += '\n' + display_cell
+    recovery += "\nprint('Fresh seven-day tokens issued. Sign out in DeliverFlow and sign in with a new token. All earlier workspace role tokens are revoked. Colab runtime limits still apply.')\n"
+    compile(recovery, 'DeliverFlow_Upgrade_Access.py', 'exec')
+    args.recovery_output.parent.mkdir(parents=True, exist_ok=True)
+    args.recovery_output.write_text(recovery)
+    print(args.recovery_output, args.recovery_output.stat().st_size, 'bytes; exact-source upgrade cell')
