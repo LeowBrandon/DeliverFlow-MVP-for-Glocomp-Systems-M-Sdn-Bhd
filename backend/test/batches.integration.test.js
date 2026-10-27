@@ -88,7 +88,7 @@ test('new requests split by DO, conserve quantities, reserve partial load and co
   });
   await t.test('failed batch retries on another day using the same DO, including outsourced transport',async()=>{
    const provider=(await db.query("SELECT code FROM transport_services WHERE code<>'OWN' AND is_active=TRUE LIMIT 1")).rows[0];
-   const details={transport_mode:'OUTSOURCED',external_kind:'DRIVER',provider_code:provider.code,provider_confirmed:true,outsourcing_reason:'Own vehicle unavailable',external_driver_name:'External batch driver',external_driver_phone:'+60198765432',scheduled_start:'2026-11-25T15:00:00+08:00',work_end:'2026-11-25T17:00:00+08:00',confirmed_arrival:'2026-11-25T16:00:00+08:00'};
+   const details={transport_mode:'OUTSOURCED',external_kind:'DRIVER',provider_code:provider.code,provider_confirmed:true,outsourcing_reason_category:'VEHICLE_UNAVAILABLE',outsourcing_reason:'Own vehicle unavailable',external_driver_name:'External batch driver',external_driver_phone:'+60198765432',scheduled_start:'2026-11-25T15:00:00+08:00',work_end:'2026-11-25T17:00:00+08:00',confirmed_arrival:'2026-11-25T16:00:00+08:00'};
    const draft=await call('LOGISTICS','PUT',`/requests/${r.id}/allocation`,{batch_id:batches[1].id,version:0,approval_instance_id:(await view()).approval_instance.id,details});
    const retry=await call('LOGISTICS','POST',`/requests/${r.id}/allocation/confirm`,{allocation_id:draft.id,version:draft.version},201);
    assert.notEqual(retry.schedule.id,second.schedule.id);assert.equal(retry.schedule.batch_id,batches[1].id);

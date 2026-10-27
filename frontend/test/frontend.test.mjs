@@ -4,6 +4,22 @@ import {createApi} from '../src/api.js'
 import {reportPreset, reportValue} from '../src/managementReportModel.js'
 import {amendmentValue} from '../src/requestUpdates.js'
 
+test('report downloads authenticate, validate file types and reject stale snapshots',async()=>{
+  const body={from:'2035-02-01',to:'2035-02-02',snapshot_id:'a'.repeat(64)}
+  const api=createApi('report-token',()=>{},async(url,options)=>{
+    assert.equal(url,'/api/reports/management/export/pdf');assert.equal(options.method,'POST');assert.equal(options.headers.Authorization,'Bearer report-token');assert.deepEqual(JSON.parse(options.body),body)
+    return new Response('%PDF-test',{headers:{'Content-Type':'application/pdf'}})
+  })
+  assert.equal((await api.download('/reports/management/export/pdf',body)).type,'application/pdf')
+  const stale=createApi('token',()=>{},async()=>new Response(JSON.stringify({error:'Report data changed'}),{status:409}))
+  await assert.rejects(stale.download('/reports/management/export/pdf',body),/Report data changed/)
+  const wrong=createApi('token',()=>{},async()=>new Response('<html>',{headers:{'Content-Type':'text/html'}}))
+  await assert.rejects(wrong.download('/reports/management/export/pdf',body),/Unexpected report file type/)
+  let expired=false
+  const denied=createApi('token',()=>{expired=true},async()=>new Response('{}',{status:401}))
+  await assert.rejects(denied.download('/reports/management/export/pdf',body));assert.equal(expired,true)
+})
+
 test('area suggestions match only the selected state and never infer an unassigned mapping',async()=>{
   const {localitySuggestions}=await import('../src/model.js')
   const rows=[{id:1,name:'Skudai',destination_region:'Johor'},{id:2,name:'Skudai',destination_region:'Pahang'},{id:3,name:'Workbook area',destination_region:null}]

@@ -35,6 +35,11 @@
 .report-reference { padding: 0 24px 20px; overflow-wrap: anywhere; }
 .management-reports tr:target { outline: 2px solid var(--brand); outline-offset: -2px; }
 .management-reports tr { scroll-margin-top: 90px; }
+.outsourcing-report { margin-top: 24px; }
+.outsourcing-report .panel { margin-bottom: 20px; }
+.outsourcing-report td { max-width: 320px; white-space: normal; overflow-wrap: anywhere; }
+.outsourcing-report meter { width: 90px; accent-color: var(--brand); vertical-align: middle; }
+.outsourcing-report details > summary { cursor: pointer; color: var(--brand-strong); padding: 10px 0; }
 @media (max-width: 760px) {
   .report-dates { display: grid; grid-template-columns: 1fr; }
   .report-dates .field { min-width: 0; }

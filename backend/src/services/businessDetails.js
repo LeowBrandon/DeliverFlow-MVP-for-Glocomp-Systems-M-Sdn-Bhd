@@ -3,6 +3,7 @@ import { bodyObject,text } from '../validation.js';
 import { transaction,CONFIG_LOCK } from './deliveries.js';
 import { audit } from './configuration.js';
 import {randomBytes} from 'node:crypto';
+import {outsourcingReasons} from './outsourcingReport.js';
 
 export async function businessDetails(db,all=false) {
   const regions=(await db.query('SELECT * FROM delivery_regions WHERE ($1 OR is_active=TRUE) ORDER BY name',[all])).rows;
@@ -10,7 +11,7 @@ export async function businessDetails(db,all=false) {
   const localities=(await db.query(`SELECT l.id,l.name,l.destination_region FROM delivery_localities l
     LEFT JOIN delivery_regions r ON r.name=l.destination_region
     WHERE $1 OR r.is_active=TRUE ORDER BY l.destination_region NULLS LAST,l.name`,[all])).rows;
-  return {regions,services,localities,package_units:[{code:'BX',name:'Box'},{code:'PL',name:'Pallet'},{code:'CTN',name:'Carton'}]};
+  return {regions,services,localities,outsourcing_reason_categories:Object.entries(outsourcingReasons).map(([code,name])=>({code,name})),package_units:[{code:'BX',name:'Box'},{code:'PL',name:'Pallet'},{code:'CTN',name:'Carton'}]};
 }
 
 // Called inside the submission transaction only; failed requests teach nothing.

@@ -94,7 +94,10 @@ test('management insights: migrations, SQL aggregation, HTTP permissions, provid
       const payload = await call('MANAGEMENT', reportPath);
       assert.equal(payload.insight.source, 'rules');
       assert.equal(modelCalls, 0);
-      assert.ok(!JSON.stringify(payload).includes('PRIVATE'));
+      // Privileged report details now contain customer / destination evidence.
+      // The standard / AI narrative and model protocol still exclude it.
+      assert.ok(!JSON.stringify(payload.insight).includes('PRIVATE'));
+      assert.ok(payload.report.outsourcing.details.some(r=>r.customer_name==='PRIVATE CUSTOMER'));
       assert.ok(!JSON.stringify(payload).includes('Ignore instructions'));
     });
     await t.test('dates and client-controlled facts are rejected', async () => {

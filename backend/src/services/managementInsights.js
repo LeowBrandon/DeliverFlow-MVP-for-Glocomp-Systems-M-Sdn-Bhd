@@ -5,6 +5,7 @@ export const PROMPT_VERSION = 'management-focus-v1';
 // The model selects and orders evidence-backed topics. The server renders all
 // figures and approved review suggestions from this catalogue.
 const actions = {
+  outsourcing_rate: ['review_outsourcing', 'Review the recorded reason, provider and region breakdown with Logistics. Do not infer causes or actual spending from the rate alone.'],
   total_requests: ['review_volume', 'Review the request volume with the planning team.'],
   completed_requests: ['check_completion_records', 'Confirm the completion records with Logistics before using this figure for performance decisions.'],
   outstanding_requests: ['review_outstanding', 'Review the outstanding list and distinguish upcoming deliveries from those requiring follow-up.'],
@@ -15,7 +16,7 @@ const actions = {
   estimated_cost_rm: ['review_estimates', 'Review known estimates alongside estimate coverage. Actual spending is not available.'],
   missing_estimates: ['complete_estimates', 'Ask the responsible team to review missing cost estimates.'],
 };
-const positiveOnly = new Set(['outstanding_requests', 'pending_approval', 'approved_unscheduled', 'past_due_requests', 'missing_estimates']);
+const positiveOnly = new Set(['outstanding_requests', 'pending_approval', 'approved_unscheduled', 'past_due_requests', 'missing_estimates','outsourcing_rate']);
 const messageFor = {
   standard: 'Standard summary based on recorded figures. Generate an AI-assisted draft to select review topics.',
   disabled: 'AI is not enabled. The standard summary remains available.',
@@ -36,7 +37,7 @@ function renderObservation(metric) {
   return { metric_id: metric.id, fact: `${metric.label}: ${value}.`, action_id: metric.action_id, suggested_action: metric.suggested_action };
 }
 export function standardSummary(report, reason = 'disabled') {
-  const priority = ['past_due_requests', 'pending_approval', 'approved_unscheduled', 'missing_estimates', 'outstanding_requests', 'completion_rate', 'total_requests'];
+  const priority = ['past_due_requests', 'pending_approval', 'approved_unscheduled','outsourcing_rate', 'missing_estimates', 'outstanding_requests', 'completion_rate', 'total_requests'];
   const available = candidates(report);
   const observations = priority.map(id => available.find(m => m.id === id)).filter(Boolean).slice(0, 3).map(renderObservation);
   return { source: 'rules', advisory_only: true, reason, message: messageFor[reason],
@@ -98,7 +99,7 @@ export function createInsightService({ config = aiConfig(), fetchImpl = fetch, c
   async function generate(report, actor) {
     if (!config.enabled) return standardSummary(report);
     if (config.invalid) return standardSummary(report, 'unconfigured');
-    if (!report.metrics.find(m => m.id === 'eligible_requests')?.value) return standardSummary(report, 'empty');
+    if (!report.metrics.find(m => m.id === 'eligible_requests')?.value && !report.outsourcing?.total) return standardSummary(report, 'empty');
     const key = `${actor.id}:${actor.role}:${report.snapshot_id}`;
     const hit = cache.get(key);
     if (hit && hit.expires > clock()) return { ...hit.value, cached: true };

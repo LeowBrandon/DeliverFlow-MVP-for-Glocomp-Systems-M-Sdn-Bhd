@@ -6,8 +6,9 @@ import {SCHEDULING_LOCK,assignTripInTransaction} from './trips.js';
 import {createLinkInTransaction} from './podLinks.js';
 import {readDriverPhone} from './driverContacts.js';
 import {audit} from './configuration.js';
+import {outsourcingReasons} from './outsourcingReport.js';
 
-const fields=['transport_mode','external_kind','vehicle_id','driver_id','provider_code','provider_confirmed','outsourcing_reason','tracking_number','external_driver_name','external_driver_phone','scheduled_start','work_end','confirmed_arrival','buffer_minutes','equipment_notes','permit_status'];
+const fields=['transport_mode','external_kind','vehicle_id','driver_id','provider_code','provider_confirmed','outsourcing_reason','outsourcing_reason_category','tracking_number','external_driver_name','external_driver_phone','scheduled_start','work_end','confirmed_arrival','buffer_minutes','equipment_notes','permit_status'];
 const optionalText=(value,name,max)=>value==null || value==='' ? null : text(value,name,max);
 const iso=(value,name)=>{
   const v=optionalText(value,name,40);
@@ -22,15 +23,16 @@ export function allocationInput(body) {
   const input={transport_mode:body.transport_mode,external_kind:body.external_kind ?? 'DRIVER',
     vehicle_id:body.vehicle_id ? id(String(body.vehicle_id)) : null,driver_id:body.driver_id ? id(String(body.driver_id)) : null,
     provider_code:optionalText(body.provider_code,'provider',60),provider_confirmed:body.provider_confirmed ?? false,
-    outsourcing_reason:optionalText(body.outsourcing_reason,'Outsourcing reason',1000),tracking_number:optionalText(body.tracking_number,'Tracking number',200),
+    outsourcing_reason:optionalText(body.outsourcing_reason,'Outsourcing reason',1000),outsourcing_reason_category:optionalText(body.outsourcing_reason_category,'Outsourcing reason category',40),tracking_number:optionalText(body.tracking_number,'Tracking number',200),
     external_driver_name:optionalText(body.external_driver_name,'External driver name',150),
     external_driver_phone:body.external_driver_phone ? driverPhone(body.external_driver_phone) : null,
     equipment_notes:optionalText(body.equipment_notes,'Equipment / handling notes',1000),
     scheduled_start:iso(body.scheduled_start,'Allocation start'),work_end:iso(body.work_end,'Work end'),confirmed_arrival:iso(body.confirmed_arrival,'Confirmed arrival'),
     buffer_minutes:number(body.buffer_minutes ?? 0,'Return buffer',0,1440,0),permit_status:body.permit_status ?? 'NOT_REQUIRED'};
   check(['NOT_REQUIRED','PENDING','APPROVED'].includes(input.permit_status),400,'Invalid permit status');
+  check(input.outsourcing_reason_category===null || Object.hasOwn(outsourcingReasons,input.outsourcing_reason_category),400,'Choose a supported outsourcing reason category');
   // Hidden fields cannot carry an old assignment into the other transport mode.
-  if(input.transport_mode==='INTERNAL') Object.assign(input,{provider_code:null,provider_confirmed:false,outsourcing_reason:null,tracking_number:null,external_driver_name:null,external_driver_phone:null});
+  if(input.transport_mode==='INTERNAL') Object.assign(input,{provider_code:null,provider_confirmed:false,outsourcing_reason:null,outsourcing_reason_category:null,tracking_number:null,external_driver_name:null,external_driver_phone:null});
   else {input.vehicle_id=null;input.driver_id=null;if(input.external_kind==='COURIER') {input.external_driver_name=null;input.external_driver_phone=null;}}
   return input;
 }
@@ -141,6 +143,7 @@ export async function confirmAllocation(pool,actor,requestId,body) {
       schedule=await scheduleInTransaction(db,actor,requestId,{vehicle_id:input.vehicle_id,driver_id:input.driver_id,scheduled_start:input.scheduled_start,scheduled_end:end,batch_id:batch?.id});
     } else {
       check(input.provider_confirmed && input.outsourcing_reason,422,'Confirm provider availability and enter the outsourcing reason');
+      check(input.outsourcing_reason_category,422,'Choose an outsourcing reason category before confirming');
       provider=(await db.query("SELECT * FROM transport_services WHERE code=$1 AND code<>'OWN' AND is_active=TRUE FOR SHARE",[input.provider_code])).rows[0];
       check(provider,422,'Choose an active external transport provider');
       scheduleInput({vehicle_id:'1',scheduled_start:input.scheduled_start,scheduled_end:end},batchRequest(request,batch,input.scheduled_start)); // Time validation only; no fake vehicle is stored.

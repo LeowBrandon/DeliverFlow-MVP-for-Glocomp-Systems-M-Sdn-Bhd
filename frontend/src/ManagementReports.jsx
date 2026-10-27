@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Empty, Feedback, Field, PageHeading } from './components'
 import { reportPreset, reportValue } from './managementReportModel'
 import './managementReports.css'
+import OutsourcingReport from './OutsourcingReport'
 
 export default function ManagementReports({api}) {
   const [period, setPeriod] = useState(() => reportPreset('month'))
@@ -37,6 +38,12 @@ export default function ManagementReports({api}) {
       return () => setNotice(rating === 'useful' ? 'Marked useful. Thank you.' : 'Marked for improvement. Thank you.')
     })
   }
+  function exportReport(format) {
+    perform(`Exporting ${format==='pdf'?'PDF':'Excel'}`,async()=>{
+      const blob=await api.download(`/reports/management/export/${format}`,{...result.report.period,snapshot_id:result.report.snapshot_id})
+      return ()=>{const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=`DeliverFlow-${result.report.period.from}-${result.report.period.to}.${format}`;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
+    })
+  }
   const report = result?.report, insight = result?.insight
   return <div className="management-reports">
     <PageHeading eyebrow="MANAGEMENT" title="Management reports">Review delivery figures and the topics that need your attention.</PageHeading>
@@ -48,17 +55,19 @@ export default function ManagementReports({api}) {
         <Field label="To"><input type="date" value={period.to} min={period.from || undefined} required disabled={!!busy} onChange={event => changePeriod({...period, to: event.target.value})}/></Field>
         <button className="primary" disabled={!!busy}>Load report</button>
       </div>
-      <p className="hint">Requested delivery dates, inclusive · Malaysia time · Maximum 366 days</p>
+      <p className="hint">Request metrics: requested dates. Outsourcing: scheduled start dates. Inclusive Malaysia dates · Maximum 366 days / 10,000 schedules.</p>
     </form>
     <p className="report-progress" role="status" aria-live="polite">{busy ? `${busy}…` : ''}</p>
     {!report && !busy && <div className="panel"><Empty title="Choose a period to start">Load the report to see recorded figures and a standard summary. AI-assisted insights are available when a model service is connected.</Empty></div>}
     {report && <>
       <div className="report-snapshot"><h2>{report.period.from} – {report.period.to}</h2><p className="hint">Updated {new Date(report.generated_at).toLocaleString('en-MY', {timeZone: 'Asia/Kuala_Lumpur'})} MYT</p></div>
+      <div className="allocation-actions"><button type="button" className="secondary" disabled={!!busy} onClick={()=>exportReport('pdf')}>Export PDF</button><button type="button" className="secondary" disabled={!!busy} onClick={()=>exportReport('xlsx')}>Export Excel</button></div>
       <div className="stat-grid">{['eligible_requests', 'pending_approval', 'approved_unscheduled', 'estimated_cost_rm'].map(id => {
         const metric = report.metrics.find(item => item.id === id)
         return <a className="stat-card report-metric" href={`#metric-${id}`} key={id}><span>{metric.label}</span><strong>{reportValue(metric)}</strong><small>View definition</small></a>
       })}</div>
-      {report.metrics.find(metric => metric.id === 'eligible_requests').value === 0 && <div className="info-strip">No eligible deliveries in this period. Draft, rejected and cancelled requests remain visible in the evidence table.</div>}
+      {report.metrics.find(metric => metric.id === 'eligible_requests').value === 0 && <div className="info-strip">No eligible requests with a requested date in this period. Outsourcing uses scheduled start dates and may show different totals. Draft, rejected and cancelled requests remain visible in the evidence table.</div>}
+      {report.outsourcing&&<OutsourcingReport key={report.snapshot_id} data={report.outsourcing}/>}
       <section className="panel form-panel report-review" aria-labelledby="management-review-title">
         <div className="report-review-heading"><div><span className="eyebrow">{insight.source === 'ai' ? 'AI-ASSISTED INSIGHTS' : 'STANDARD SUMMARY'}</span><h2 id="management-review-title">Topics to review</h2></div><button className="primary" disabled={!!busy} onClick={() => load(true)}>Generate AI insights</button></div>
         <p className="hint">{insight.message}{insight.cached ? ' Reused for this same report snapshot.' : ''}</p>

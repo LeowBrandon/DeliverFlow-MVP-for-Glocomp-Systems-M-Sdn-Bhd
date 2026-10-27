@@ -46,5 +46,14 @@ export function createApi(token, onExpired = () => {}, fetcher = fetch) {
     if(!['image/jpeg','image/png','video/mp4'].includes(response.headers.get('Content-Type')?.split(';')[0])) throw new ApiError('Unsupported POD media type.')
     return response.blob()
   }
-  return {request, collection, media}
+  async function download(path,body) {
+    let response
+    try {response=await fetcher(`/api${path}`,{method:'POST',headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(60000)})}
+    catch {throw new ApiError('Cannot download the report. Check your connection.')}
+    if(response.status===401)onExpired()
+    if(!response.ok){const data=await response.json().catch(()=>null);throw new ApiError(data?.error??'Report download failed.',response.status)}
+    if(!['application/pdf','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'].includes(response.headers.get('Content-Type')?.split(';')[0]))throw new ApiError('Unexpected report file type.')
+    return response.blob()
+  }
+  return {request, collection, media, download}
 }

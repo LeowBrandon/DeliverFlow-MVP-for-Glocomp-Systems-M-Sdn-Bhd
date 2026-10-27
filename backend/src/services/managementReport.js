@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { check } from '../errors.js';
 import { bodyObject, date } from '../validation.js';
 import {completedRequestSql} from './batches.js';
+import {outsourcingReport} from './outsourcingReport.js';
 
 export function reportPeriod(input) {
   bodyObject(input, ['from', 'to']);
@@ -19,6 +20,18 @@ export const REPORT_SQL = `WITH scoped AS (
     ${completedRequestSql('r')} AS completed,
     EXISTS (SELECT 1 FROM delivery_schedules s WHERE s.delivery_request_id=r.id AND s.status<>'CANCELLED') AS scheduled
   FROM delivery_requests r WHERE r.requested_date BETWEEN $1::date AND $2::date
+), schedule_rows AS (
+ SELECT s.id::text AS schedule_id,r.id::text AS request_id,b.batch_number,b.do_number,
+ r.customer_name,r.delivery_address,r.destination_region,r.delivery_zone,r.so_number,r.po_number,r.status AS request_status,
+ to_char(s.scheduled_start AT TIME ZONE 'Asia/Kuala_Lumpur','YYYY-MM-DD HH24:MI') AS scheduled_myt,
+ s.status,s.transport_mode,s.provider_name,a.details->>'external_kind' AS external_kind,
+ a.details->>'outsourcing_reason_category' AS reason_category,a.details->>'outsourcing_reason' AS outsourcing_reason
+ FROM delivery_schedules s JOIN delivery_requests r ON r.id=s.delivery_request_id
+ LEFT JOIN delivery_batches b ON b.id=s.batch_id
+ LEFT JOIN logistics_allocations a ON a.schedule_id=s.id AND a.status='CONFIRMED'
+ WHERE s.scheduled_start >= ($1::date::timestamp AT TIME ZONE 'Asia/Kuala_Lumpur')
+ AND s.scheduled_start < (($2::date+1)::timestamp AT TIME ZONE 'Asia/Kuala_Lumpur')
+ ORDER BY s.scheduled_start,s.id LIMIT 10001
 )
 SELECT COUNT(*)::text AS total_requests,
  COUNT(*) FILTER (WHERE eligible)::text AS eligible_requests,
@@ -31,14 +44,15 @@ SELECT COUNT(*)::text AS total_requests,
  SUM(estimated_cost_rm) FILTER (WHERE eligible)::text AS estimated_cost_rm,
  COUNT(*) FILTER (WHERE status='DRAFT')::text AS draft_requests,
  COUNT(*) FILTER (WHERE status='REJECTED')::text AS rejected_requests,
- COUNT(*) FILTER (WHERE status='CANCELLED')::text AS cancelled_requests
+ COUNT(*) FILTER (WHERE status='CANCELLED')::text AS cancelled_requests,
+ (SELECT coalesce(jsonb_agg(to_jsonb(sr) ORDER BY scheduled_myt,schedule_id),'[]'::jsonb) FROM schedule_rows sr) AS outsourcing_rows
 FROM scoped`;
 
 const definitions = [
   ['total_requests', 'All requests', 'requests', 'All requests whose requested delivery date falls in the selected period.'],
   ['eligible_requests', 'Eligible deliveries', 'requests', 'Requests currently PENDING or APPROVED. Excludes drafts, rejected and cancelled requests.'],
   ['completed_requests', 'Recorded completions', 'requests', 'Eligible requests with all planned batches completed; legacy requests use their recorded completion.'],
-  ['outstanding_requests', 'Outstanding deliveries', 'requests', 'Eligible requests without a COMPLETED schedule. May include future deliveries.'],
+  ['outstanding_requests', 'Outstanding deliveries', 'requests', 'Eligible requests not yet fully completed across all planned batches. May include future deliveries.'],
   ['completion_rate', 'Recorded completion rate', '%', 'Recorded completions divided by eligible deliveries. Not an on-time delivery rate.'],
   ['pending_approval', 'Awaiting approval', 'requests', 'Requests with current PENDING status.'],
   ['approved_unscheduled', 'Approved without a schedule', 'requests', 'Approved requests with no non-cancelled schedule.'],
@@ -54,6 +68,8 @@ export async function managementReport(db, period, now = new Date()) {
   const today = new Date(+now + 8 * 3600000).toISOString().slice(0, 10);
   const row = (await db.query(REPORT_SQL, [period.from, period.to, today])).rows[0];
   const values = {};
+  check((row.outsourcing_rows??[]).length<=10000,422,'More than 10,000 schedule records. Choose a shorter reporting period.');
+  const outsourcing=outsourcingReport(row.outsourcing_rows??[]);
   for (const [key] of definitions) {
     if (key === 'completion_rate') continue;
     values[key] = key === 'estimated_cost_rm' ? row[key] : Number(row[key]);
@@ -61,15 +77,19 @@ export async function managementReport(db, period, now = new Date()) {
   }
   values.completion_rate = values.eligible_requests === 0 ? null : Math.round(values.completed_requests * 1000 / values.eligible_requests) / 10;
   const report = {
-    version: 'management-report-v1', period, timezone: 'Asia/Kuala_Lumpur', as_of_date: today,
+    version: 'management-report-v2', period, timezone: 'Asia/Kuala_Lumpur', as_of_date: today,
+    outsourcing,
     metrics: definitions.map(([id, label, unit, definition]) => ({ id, label, value: values[id], unit, definition })),
     limitations: [
       'Current recorded state for the requested-date cohort, not a historical end-of-period snapshot.',
       'Completion figures use recorded schedule status. Confirm driver completion data quality before using the recorded completion rate.',
-      'This report does not measure actual spending, carrier performance, POD completeness or rescheduling history.',
+      'Request metrics use requested delivery dates; outsourcing analysis uses scheduled start dates. These denominators differ.',
+      'Outsourcing reflects current recorded arrangements, not actual spending or carrier performance. Weekly / monthly groups include only dates inside the selected period; gaps mean no valid arrangements.',
       'Past requested date is a review flag. It does not establish a cause or prove a delivery was late.',
     ],
   };
+  report.metrics.push({id:'outsourced_arrangements',label:'Outsourced arrangements',value:outsourcing.outsourced,unit:'arrangements',definition:outsourcing.basis},
+    {id:'outsourcing_rate',label:'Outsourcing rate',value:outsourcing.rate,unit:'%',definition:outsourcing.definition});
   report.snapshot_id = createHash('sha256').update(JSON.stringify(report)).digest('hex');
   report.generated_at = now.toISOString();
   return report;

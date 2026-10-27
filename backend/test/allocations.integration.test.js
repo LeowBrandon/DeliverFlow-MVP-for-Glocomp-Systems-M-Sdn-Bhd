@@ -73,8 +73,17 @@ test('allocation handoff: approvals, reservations, external drivers and UAT noti
       assert.equal((await db.query('SELECT count(*) FROM delivery_schedules WHERE delivery_request_id=$1',[missing.id])).rows[0].count,'0');
       await db.query("UPDATE driver_contacts SET phone_e164='+60123456789' WHERE driver_id=$1",[users.DRIVER]);
     });
-    const external={...input,transport_mode:'OUTSOURCED',external_kind:'DRIVER',provider_code:'LOCAL_LINECLEAR',provider_confirmed:true,outsourcing_reason:'Own fleet occupied',external_driver_name:'Synthetic external driver',external_driver_phone:'+60187654321'};
+    const external={...input,transport_mode:'OUTSOURCED',external_kind:'DRIVER',provider_code:'LOCAL_LINECLEAR',provider_confirmed:true,outsourcing_reason_category:'VEHICLE_UNAVAILABLE',outsourcing_reason:'Own fleet occupied',external_driver_name:'Synthetic external driver',external_driver_phone:'+60187654321'};
     let externalBooking,externalSecret;
+    await t.test('new external confirmations require a supported reason category without partial reservations',async()=>{
+      const r=await create();await approve(r);
+      const d=await save(r,{...external,outsourcing_reason_category:null});
+      const count=(await db.query('SELECT count(*) FROM delivery_schedules')).rows[0].count;
+      await confirm(r,d,422);
+      assert.equal((await db.query('SELECT count(*) FROM delivery_schedules')).rows[0].count,count);
+      assert.equal((await db.query('SELECT status FROM logistics_allocations WHERE id=$1',[d.id])).rows[0].status,'DRAFT');
+      await save(r,{...external,outsourcing_reason_category:'GUESS'},d.version,400);
+    });
     await t.test('external driver needs no employee or fake vehicle, can open page/upload and submit POD',async()=>{
       const r=await create();await approve(r);const d=await save(r,external);externalBooking=await confirm(r,d);
       assert.equal(externalBooking.schedule.driver_id,null);assert.equal(externalBooking.schedule.vehicle_id,null);
