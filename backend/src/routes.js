@@ -58,6 +58,9 @@ export function apiRouter(pool, insightService) {
   });
   router.get('/driver/deliveries/:id', driverSession(pool), async (req, res) =>
     res.json(await assignedDetail(pool, {id: req.driver.driver_id}, id(req.params.id))));
+  router.get('/driver-app', async (req, res) => {
+    res.type('html').send(await readFile('public/driver.html', 'utf8'));
+  });
 
   // --- end driver account login ---
   router.use(authenticate(pool));
