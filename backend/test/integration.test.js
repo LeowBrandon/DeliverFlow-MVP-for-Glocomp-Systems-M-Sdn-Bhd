@@ -363,8 +363,50 @@ test('PostgreSQL + HTTP critical workflows in an isolated schema', {timeout: 120
       await callDriver(cookieB, 'GET', `/driver/deliveries/${scheduled.id}`, undefined, 404);
       // The session check runs before any role is known, so a token yields 401, not 403.
       for (const role of ['LOGISTICS', 'MANAGEMENT', 'ADMIN', 'SALES']) await call(role, 'GET', '/driver/deliveries', undefined, 401);
-      await call(null, 'GET', '/driver/deliveries', undefined, 401);
-      });
+      await call(null, 'GET', '/driver/deliveries', undefined, 401); 
+    });
+      
+          await t.test('driver login links are single-use, expiring and revocable', async () => {
+      // Sales may not create login links.
+      await call('SALES', 'POST', `/drivers/${users.DRIVER.id}/login-link`, undefined, 403);
+
+      const link = (await call('LOGISTICS', 'POST', `/drivers/${users.DRIVER.id}/login-link`, undefined, 201)).data;
+      const secret = link.url.split('/').pop();
+      const open = s => fetch(`${url.replace(/\/api$/, '')}/api/driver-login/${s}`, {redirect: 'manual'});
+
+      // First open works and redirects.
+      assert.equal((await open(secret)).status, 302);
+      // Second open fails: the link is spent.
+      assert.equal((await open(secret)).status, 404);
+
+      // An expired link fails.
+      const stale = (await call('LOGISTICS', 'POST', `/drivers/${users.DRIVER.id}/login-link`, undefined, 201)).data;
+            // Move created_at back too, so the expires_at > created_at check still holds.
+      await db.query("UPDATE driver_login_links SET created_at=NOW()-INTERVAL '20 minutes', expires_at=NOW()-INTERVAL '5 minutes' WHERE driver_id=$1 AND used_at IS NULL", [users.DRIVER.id]);
+      assert.equal((await open(stale.url.split('/').pop())).status, 404);
+
+      // Logout ends the session.
+      const cookie = await driverLogin(users.DRIVER.id);
+      await callDriver(cookie, 'GET', '/driver/me', undefined, 200);
+      await callDriver(cookie, 'POST', '/driver/logout', undefined, 200);
+      await callDriver(cookie, 'GET', '/driver/me', undefined, 401);
+
+      // Revoking all sessions ends live ones.
+      const c1 = await driverLogin(users.DRIVER.id);
+      await call('LOGISTICS', 'POST', `/drivers/${users.DRIVER.id}/revoke-sessions`, undefined, 200);
+      await callDriver(c1, 'GET', '/driver/me', undefined, 401);
+
+      // Deactivating the driver ends access at once.
+      const c2 = await driverLogin(users.DRIVER.id);
+      await db.query('UPDATE app_users SET is_active=FALSE WHERE id=$1', [users.DRIVER.id]);
+      await callDriver(c2, 'GET', '/driver/me', undefined, 401);
+      await db.query('UPDATE app_users SET is_active=TRUE WHERE id=$1', [users.DRIVER.id]);
+
+      // A driver with no phone on file cannot be sent a link.
+      await db.query('DELETE FROM driver_contacts WHERE driver_id=$1', [users.DRIVER.id]);
+      await call('LOGISTICS', 'POST', `/drivers/${users.DRIVER.id}/login-link`, undefined, 422);
+    });
+
 
     await t.test('U19 both normal departures work and wrong dates/runs are rejected', async () => {
       const vehicle = (await call('MANAGEMENT', 'POST', '/config/vehicles', {plate_number: 'UAT-RUNS', vehicle_type: 'VAN', max_load_kg: 100}, 201)).data;
