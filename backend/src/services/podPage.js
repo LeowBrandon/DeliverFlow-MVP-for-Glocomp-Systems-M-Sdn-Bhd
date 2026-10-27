@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { resolveLink } from './podLinks.js';
 
-const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+export const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
 const shell = (nonce, body, title) => `<!doctype html>
 <html lang="en"><head>

@@ -21,6 +21,7 @@ import { createLoginLink, redeemLoginLink, logout, revokeAllSessions } from './s
 import { setSessionCookie, clearSessionCookie, readSessionCookie, requireSameOrigin, driverSession } from './middleware/driverSession.js';
 import { podViewForSchedule, submitPodForSchedule } from './services/podSubmission.js';
 import { saveUploadForSchedule, deleteUploadForSchedule } from './services/podUploads.js';
+import { renderDriverDeliveryPage } from './services/driverPage.js';
 
 export function apiRouter(pool, insightService) {
   const router = Router();
@@ -178,6 +179,11 @@ export function apiRouter(pool, insightService) {
   });
   router.get('/driver/deliveries', allow('DRIVER'), async (req, res) => res.json(await listAssigned(pool, req.user)));
   router.get('/driver/deliveries/:id', allow('DRIVER'), async (req, res) => res.json(await assignedDetail(pool, req.user, id(req.params.id))));
+    router.get('/driver/deliveries/:id/page', driverSession(pool), own, async (req, res) => {
+    const page = await renderDriverDeliveryPage(pool, id(req.params.id));
+    res.status(page.status).type('html').send(page.html);
+  });
+
   router.post('/schedules/:id/pod-link', allow('LOGISTICS', 'MANAGEMENT', 'ADMIN'), async (req, res) => res.status(201).json(await createLink(pool, req.user, id(req.params.id))));
   router.delete('/schedules/:id/pod-link', allow('LOGISTICS', 'MANAGEMENT', 'ADMIN'), async (req, res) => res.json(await revokeLink(pool, id(req.params.id))));
   router.use('/config', allow('MANAGEMENT', 'ADMIN'));

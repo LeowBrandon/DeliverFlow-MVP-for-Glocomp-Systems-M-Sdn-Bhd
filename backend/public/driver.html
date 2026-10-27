@@ -68,7 +68,7 @@
         <div class="meta">${esc(when(d.scheduled_start))} · ${esc(d.plate_number)}</div>
       </a></li>`).join('');
       // Each row opens the POD page for that delivery.
-      list.querySelectorAll('a').forEach((a, i) => {a.href = '/api/driver/deliveries/' + rows[i].schedule_id + '/pod';});
+           list.querySelectorAll('a').forEach((a, i) => {a.href = '/api/driver/deliveries/' + rows[i].schedule_id + '/page';});
     } catch (error) { list.innerHTML = ''; notify(error.message, false); }
   }
 
