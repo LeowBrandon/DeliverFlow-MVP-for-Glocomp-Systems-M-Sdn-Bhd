@@ -19,6 +19,8 @@ import { readFile } from 'node:fs/promises';
 import { saveUpload, deleteUpload, PHOTO_LIMIT_BYTES, VIDEO_LIMIT_BYTES } from './services/podUploads.js';
 import { createLoginLink, redeemLoginLink, logout, revokeAllSessions } from './services/driverLogin.js';
 import { setSessionCookie, clearSessionCookie, readSessionCookie, requireSameOrigin, driverSession } from './middleware/driverSession.js';
+import { podViewForSchedule, submitPodForSchedule } from './services/podSubmission.js';
+import { saveUploadForSchedule, deleteUploadForSchedule } from './services/podUploads.js';
 
 export function apiRouter(pool, insightService) {
   const router = Router();
@@ -35,6 +37,21 @@ export function apiRouter(pool, insightService) {
     router.get('/pod-manifest.webmanifest', async (req, res) => {
     res.type('application/manifest+json').send(await readFile('public/pod-manifest.webmanifest', 'utf8'));
   });
+    const own = (req, res, next) => {
+    pool.query('SELECT id FROM delivery_schedules WHERE id=$1 AND driver_id=$2',
+      [id(req.params.id), req.driver.driver_id])
+      .then(r => { check(r.rowCount, 404, 'Delivery not found'); next(); })
+      .catch(next);
+  };
+  router.get('/driver/deliveries/:id/pod', driverSession(pool), own, async (req, res) =>
+    res.json(await podViewForSchedule(pool, id(req.params.id))));
+  router.post('/driver/deliveries/:id/media', driverSession(pool), requireSameOrigin, own, podRaw,
+    async (req, res) => res.status(201).json(await saveUploadForSchedule(pool, id(req.params.id), req.body)));
+  router.delete('/driver/deliveries/:id/media/:mid', driverSession(pool), requireSameOrigin, own,
+    async (req, res) => res.json(await deleteUploadForSchedule(pool, id(req.params.id), id(req.params.mid))));
+  router.post('/driver/deliveries/:id/submit', driverSession(pool), requireSameOrigin, own,
+    async (req, res) => res.json(await submitPodForSchedule(pool, id(req.params.id), req.body)));
+
   router.get('/pod-sw.js', async (req, res) => {
     res.type('application/javascript').set('Service-Worker-Allowed', '/api/pod').send(await readFile('public/pod-sw.js', 'utf8'));
   });
