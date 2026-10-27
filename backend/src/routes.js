@@ -30,6 +30,10 @@ export function apiRouter(pool, insightService) {
     res.status(page.status).type('html').send(page.html);
   });
 
+    router.get('/driver-manifest.webmanifest', async (req, res) => {
+    res.type('application/manifest+json').send(await readFile('public/driver-manifest.webmanifest', 'utf8'));
+  });
+
   router.post('/pod/:secret/submit', async (req, res) => res.json(await submitPod(pool, req.params.secret, req.body)));
   const podRaw = express.raw({type: () => true, limit: `${Math.ceil(VIDEO_LIMIT_BYTES / 1024 / 1024)}mb`});
   router.post('/pod/:secret/photos', podRaw, async (req, res) => res.status(201).json(await saveUpload(pool, req.params.secret, req.body)));
