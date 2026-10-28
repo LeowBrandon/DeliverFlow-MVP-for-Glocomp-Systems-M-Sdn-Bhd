@@ -6,6 +6,7 @@ test('three-model HTTP integration with ephemeral PostgreSQL WASM', {timeout:600
   const f = await modelFixture(), period = {from:'2026-10-01',to:'2026-10-31'};
   const path = '/api/reports/management';
   async function call(role, suffix, body, expected=200) {
+    if(body && ['/insights','/insights/compare','/insights/jobs'].includes(suffix))body={...body,evaluation:true};
     const response = await fetch(f.base + path + suffix, {
       method: body === undefined ? 'GET' : 'POST',
       headers:{'Content-Type':'application/json', ...(role ? {Authorization:'Bearer ' + f.tokens[role]} : {})},

@@ -112,7 +112,7 @@ code('''if RESTORE_DATABASE:
             raise RuntimeError('Backup exceeds the 1 GiB restore limit for this notebook.')
         for member in backup.infolist():
             part = Path(member.filename)
-            if part.is_absolute() or '..' in part.parts or not part.parts or part.parts[0] not in ['database', 'pod-media']:
+            if part.is_absolute() or '..' in part.parts or not part.parts or part.parts[0] not in ['database', 'pod-media', 'scanned-documents']:
                 raise RuntimeError('Unexpected backup path')
             if (member.external_attr >> 16) & 0o170000 == 0o120000:
                 raise RuntimeError('Symbolic links are not allowed in a backup')
@@ -204,6 +204,32 @@ if not APP_BROWSER_VERIFIED:
     access_controls.offer_temporary_link(globals())
 print('The app stays running after Run all finishes. Keep this Colab runtime connected.')
 ''')
+md('''## W8: scanned forms, confidence and feedback
+
+Open **Scanned forms** in DeliverFlow to upload a PNG/JPEG/PDF, compare two local OCR readers, correct the fields and save a human-confirmed record. Reviewed dated forms contribute separate form metrics to Management reports. They never create or approve deliveries automatically.
+
+AI options are hidden from ordinary recommendations until the approved confidence policy is met. In **Management reports**, load a report and open the **evaluation workspace** to compare options and collect detailed feedback. No business-accuracy percentage is fabricated from the earlier format-validity benchmark. Client DO/SO/PO samples and acceptance approval are still pending.
+
+The form readers run on CPU, preserving the GPU for the report model. Setup tries Hugging Face and records provenance, with checksum-verified official RapidOCR package artifacts as the fallback.
+''')
+md('''## Optional W8 validation runs
+
+Both switches below are off during normal Run all. OCR validation uses nine labelled synthetic forms and both CPU readers. The insight benchmark uses five synthetic report cases, a full generation warm-up and the current repository configuration. Its proposed topic rubric is not client-approved accuracy. Stop the app first with `control.stop_process(APP_PROCESS)` before running the exclusive GPU insight test; keep Ollama running. After testing, rerun the app-start cell to reopen DeliverFlow.
+''')
+code('''RUN_W8_OCR_VALIDATION = False
+RUN_W8_INSIGHT_VALIDATION = False
+import subprocess
+if RUN_W8_OCR_VALIDATION:
+    subprocess.run([str(ROOT / 'ocr-env/bin/python'),str(PROJECT / 'ocr/benchmark.py'),'--output',str(ROOT / 'w8-ocr-validation'),'--models',str(ROOT / 'ocr-models')],check=True)
+if RUN_W8_INSIGHT_VALIDATION:
+    if globals().get('APP_PROCESS') is not None and APP_PROCESS.poll() is None:
+        raise RuntimeError('Stop only the app first with control.stop_process(APP_PROCESS). Keep Ollama running and its model downloads intact.')
+    results = ROOT / 'w8-insight-results.json'
+    subprocess.run([str(NODE),str(PROJECT / 'evaluation/run_insights.mjs'),str(results)],cwd=PROJECT,check=True)
+    subprocess.run([sys.executable,str(PROJECT / 'evaluation/score_insights.py'),'--input',str(results),'--output',str(ROOT / 'w8-insight-agreement.json')],check=True)
+if not RUN_W8_OCR_VALIDATION and not RUN_W8_INSIGHT_VALIDATION:
+    print('Optional validation skipped. No new accuracy claim is made by normal app startup.')
+''')
 md('''## Renew workspace tokens without restarting (optional)
 
 If a token expires, set `RENEW_ACCESS = True` and run the following cell. Copy a fresh token from its new sign-in box and sign in again. Renewal rotates **all workspace role tokens**, so anyone using an earlier token needs the new one. It keeps the app, database, model downloads and running model service intact. Complete any current app operation before renewal.
@@ -248,7 +274,7 @@ md('''## Stop and optionally save your workspace
 
 Leave both switches False while using DeliverFlow. This cell is intentionally inactive during **Run all** so it does not stop your app immediately after launch.
 
-When finished, set `STOP_APP = True` and rerun this cell. Set `SAVE_DATABASE_BACKUP = True` as well to download your workspace database after a clean shutdown. The backup includes the database and uploaded POD media; it excludes model weights, app access-token files and runtime binaries. Keep the backup private because it contains your workspace records. To restart in the same runtime, rerun the model-start cell and app-start cell; the existing model files and database are retained.
+When finished, set `STOP_APP = True` and rerun this cell. Set `SAVE_DATABASE_BACKUP = True` as well to download your workspace database after a clean shutdown. The backup includes the database, scanned source forms and uploaded POD media; it excludes model weights, app access-token files and runtime binaries. Keep the backup private because it contains your workspace records. To restart in the same runtime, rerun the model-start cell and app-start cell; the existing model files and database are retained.
 ''')
 code('''STOP_APP = False
 SAVE_DATABASE_BACKUP = False

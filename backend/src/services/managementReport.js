@@ -31,7 +31,9 @@ SELECT COUNT(*)::text AS total_requests,
  SUM(estimated_cost_rm) FILTER (WHERE eligible)::text AS estimated_cost_rm,
  COUNT(*) FILTER (WHERE status='DRAFT')::text AS draft_requests,
  COUNT(*) FILTER (WHERE status='REJECTED')::text AS rejected_requests,
- COUNT(*) FILTER (WHERE status='CANCELLED')::text AS cancelled_requests
+ COUNT(*) FILTER (WHERE status='CANCELLED')::text AS cancelled_requests,
+ (SELECT count(*)::text FROM scanned_documents WHERE status='reviewed' AND NULLIF(reviewed_fields->>'document_date','')::date BETWEEN $1::date AND $2::date) AS reviewed_scanned_forms,
+ (SELECT count(*)::text FROM scanned_documents WHERE status='reviewed' AND NULLIF(reviewed_fields->>'document_date','')::date BETWEEN $1::date AND $2::date AND COALESCE(reviewed_fields->>'amount_rm','')='') AS scanned_forms_missing_amount
 FROM scoped`;
 
 const definitions = [
@@ -47,6 +49,8 @@ const definitions = [
   ['missing_estimates', 'Missing estimates', 'requests', 'Eligible requests without a recorded cost estimate.'],
   ['draft_requests', 'Draft requests', 'requests', 'Excluded from eligible deliveries.'],
   ['rejected_requests', 'Rejected requests', 'requests', 'Excluded from eligible deliveries.'],
+  ['reviewed_scanned_forms', 'Reviewed scanned forms', 'forms', 'Human-confirmed DO/SO/PO documents dated in this period. Form counts are separate from delivery requests and can refer to the same job.'],
+  ['scanned_forms_missing_amount', 'Reviewed forms without amounts', 'forms', 'Human-confirmed forms dated in this period with no recorded amount. Not a delivery cost estimate or actual expenditure.'],
   ['cancelled_requests', 'Cancelled requests', 'requests', 'Excluded from eligible deliveries.'],
 ];
 
@@ -56,17 +60,18 @@ export async function managementReport(db, period, now = new Date()) {
   const values = {};
   for (const [key] of definitions) {
     if (key === 'completion_rate') continue;
-    values[key] = key === 'estimated_cost_rm' ? row[key] : Number(row[key]);
+    values[key] = key === 'estimated_cost_rm' ? row[key] : Number(row[key] ?? (['reviewed_scanned_forms','scanned_forms_missing_amount'].includes(key)?0:NaN));
     if (key !== 'estimated_cost_rm') check(Number.isSafeInteger(values[key]) && values[key] >= 0, 500, 'Invalid aggregate');
   }
   values.completion_rate = values.eligible_requests === 0 ? null : Math.round(values.completed_requests * 1000 / values.eligible_requests) / 10;
   const report = {
-    version: 'management-report-v1', period, timezone: 'Asia/Kuala_Lumpur', as_of_date: today,
+    version: 'management-report-v2-forms', period, timezone: 'Asia/Kuala_Lumpur', as_of_date: today,
     metrics: definitions.map(([id, label, unit, definition]) => ({ id, label, value: values[id], unit, definition })),
     limitations: [
       'Current recorded state for the requested-date cohort, not a historical end-of-period snapshot.',
       'Completion figures use recorded schedule status. Confirm driver completion data quality before using the recorded completion rate.',
       'This report does not measure actual spending, carrier performance, POD completeness or rescheduling history.',
+      'Only human-reviewed scanned forms contribute to form metrics. Undated forms are excluded; linked SO/DO/PO forms may describe one delivery, so form counts must not be added to delivery counts.',
       'Past requested date is a review flag. It does not establish a cause or prove a delivery was late.',
     ],
   };

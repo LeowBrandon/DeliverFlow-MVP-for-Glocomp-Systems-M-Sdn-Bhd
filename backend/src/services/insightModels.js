@@ -1,5 +1,5 @@
 import { check } from '../errors.js';
-import { aiConfig, createInsightService } from './managementInsights.js';
+import { aiConfig, createInsightService, PROMPT_VERSION } from './managementInsights.js';
 
 export const INSIGHT_MODELS = Object.freeze([
   {id: 'gemma-4-12b', label: 'Gemma 4 12B', prefix: 'AI_GEMMA4_12B', tag: 'gemma4:12b'},
@@ -18,7 +18,7 @@ export function createModelInsightService({env = process.env, fetchImpl = fetch,
       AI_API_KEY: env[prefix + '_API_KEY'] ?? env.AI_API_KEY,
       AI_REASONING_EFFORT: env[prefix + '_REASONING_EFFORT'] ?? env.AI_REASONING_EFFORT,
     });
-    return {id, label, model, config, service: createInsightService({config, fetchImpl, clock, limiter})};
+    return {id, label, model, revision:env[prefix+'_REVISION']??null, config, service: createInsightService({config, fetchImpl, clock, limiter})};
   });
   // Preserve an existing custom AI_MODEL without claiming it is Gemma or Qwen.
   let legacyDefault;
@@ -40,14 +40,14 @@ export function createModelInsightService({env = process.env, fetchImpl = fetch,
   return {
     resolveModel,
     catalog: () => ({default_model_id: defaultId, models: profiles.map(p => ({
-      id: p.id, label: p.label, status: !p.config.enabled ? 'disabled' : p.config.invalid ? 'unconfigured' : 'configured',
+      id: p.id, label: p.label, served_model:p.model, revision:p.revision??null, prompt_version:PROMPT_VERSION+(p.config.structured?'/schema-v1':''), status: !p.config.enabled ? 'disabled' : p.config.invalid ? 'unconfigured' : 'configured',
     })), comparison_model_ids: INSIGHT_MODELS.map(p => p.id)}),
     comparisonModelIds: () => INSIGHT_MODELS.map(p => p.id),
     async generate(report, actor, modelId, options = {}) {
       const profile = profiles.find(p => p.id === resolveModel(modelId));
       const started = clock();
       const output = await profile.service.generate(report, actor, options);
-      return {...output, model_id: profile.id, model_label: profile.label,
+      return {...output, model_revision:profile.revision??null, model_id: profile.id, model_label: profile.label,
         model: profile.config.model ?? null, elapsed_ms: Math.max(0, clock() - started)};
     },
   };

@@ -16,7 +16,8 @@
     "access": "node scripts/accessToken.js",
     "start": "node server.js",
     "start:colab": "node scripts/colabServer.js",
-    "dev": "node --watch server.js"
+    "dev": "node --watch server.js",
+    "test:w8": "node --test test/w8.database.test.js"
   },
   "keywords": [],
   "author": "",

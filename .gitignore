@@ -155,3 +155,7 @@ vite.config.ts.timestamp-*
 # Local Colab/Python runtime files; weights and workspace data live outside source.
 /colab/__pycache__/
 /colab/.runtime/
+
+# Generated Python runtime caches
+__pycache__/
+*.py[cod]

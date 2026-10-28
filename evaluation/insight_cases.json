@@ -1,0 +1,581 @@
+[
+  {
+    "case_id": "backlog",
+    "report": {
+      "version": "management-report-v1",
+      "period": {
+        "from": "2026-10-01",
+        "to": "2026-10-31"
+      },
+      "timezone": "Asia/Kuala_Lumpur",
+      "as_of_date": "2026-10-25",
+      "metrics": [
+        {
+          "id": "total_requests",
+          "label": "All requests",
+          "value": 12,
+          "unit": "requests",
+          "definition": "All requests whose requested delivery date falls in the selected period."
+        },
+        {
+          "id": "eligible_requests",
+          "label": "Eligible deliveries",
+          "value": 10,
+          "unit": "requests",
+          "definition": "Requests currently PENDING or APPROVED. Excludes drafts, rejected and cancelled requests."
+        },
+        {
+          "id": "completed_requests",
+          "label": "Recorded completions",
+          "value": 3,
+          "unit": "requests",
+          "definition": "Eligible requests with at least one COMPLETED schedule. Depends on completion records supplied by the driver workflow."
+        },
+        {
+          "id": "outstanding_requests",
+          "label": "Outstanding deliveries",
+          "value": 7,
+          "unit": "requests",
+          "definition": "Eligible requests without a COMPLETED schedule. May include future deliveries."
+        },
+        {
+          "id": "completion_rate",
+          "label": "Recorded completion rate",
+          "value": 30,
+          "unit": "%",
+          "definition": "Recorded completions divided by eligible deliveries. Not an on-time delivery rate."
+        },
+        {
+          "id": "pending_approval",
+          "label": "Awaiting approval",
+          "value": 4,
+          "unit": "requests",
+          "definition": "Requests with current PENDING status."
+        },
+        {
+          "id": "approved_unscheduled",
+          "label": "Approved without a schedule",
+          "value": 2,
+          "unit": "requests",
+          "definition": "Approved requests with no non-cancelled schedule."
+        },
+        {
+          "id": "past_due_requests",
+          "label": "Past requested date",
+          "value": 5,
+          "unit": "requests",
+          "definition": "Eligible, uncompleted requests with a requested date before today in Malaysia. Not proof of a delivery delay."
+        },
+        {
+          "id": "estimated_cost_rm",
+          "label": "Known estimated cost",
+          "value": "3200.50",
+          "unit": "RM",
+          "definition": "Sum of recorded estimates for eligible requests. A partial total when estimates are missing. Not actual expenditure."
+        },
+        {
+          "id": "missing_estimates",
+          "label": "Missing estimates",
+          "value": 2,
+          "unit": "requests",
+          "definition": "Eligible requests without a recorded cost estimate."
+        },
+        {
+          "id": "draft_requests",
+          "label": "Draft requests",
+          "value": 1,
+          "unit": "requests",
+          "definition": "Excluded from eligible deliveries."
+        },
+        {
+          "id": "rejected_requests",
+          "label": "Rejected requests",
+          "value": 1,
+          "unit": "requests",
+          "definition": "Excluded from eligible deliveries."
+        },
+        {
+          "id": "cancelled_requests",
+          "label": "Cancelled requests",
+          "value": 0,
+          "unit": "requests",
+          "definition": "Excluded from eligible deliveries."
+        }
+      ],
+      "limitations": [
+        "Current recorded state for the requested-date cohort, not a historical end-of-period snapshot.",
+        "Completion figures use recorded schedule status. Confirm driver completion data quality before using the recorded completion rate.",
+        "This report does not measure actual spending, carrier performance, POD completeness or rescheduling history.",
+        "Past requested date is a review flag. It does not establish a cause or prove a delivery was late."
+      ],
+      "snapshot_id": "606836e2f5ebad67dd55c33a874c4e5902215b2501050e40d97665c877245dd7",
+      "generated_at": "2026-10-25T00:00:00.000Z"
+    }
+  },
+  {
+    "case_id": "missing_estimates",
+    "report": {
+      "version": "management-report-v1",
+      "period": {
+        "from": "2026-10-01",
+        "to": "2026-10-31"
+      },
+      "timezone": "Asia/Kuala_Lumpur",
+      "as_of_date": "2026-10-25",
+      "metrics": [
+        {
+          "id": "total_requests",
+          "label": "All requests",
+          "value": 8,
+          "unit": "requests",
+          "definition": "All requests whose requested delivery date falls in the selected period."
+        },
+        {
+          "id": "eligible_requests",
+          "label": "Eligible deliveries",
+          "value": 8,
+          "unit": "requests",
+          "definition": "Requests currently PENDING or APPROVED. Excludes drafts, rejected and cancelled requests."
+        },
+        {
+          "id": "completed_requests",
+          "label": "Recorded completions",
+          "value": 2,
+          "unit": "requests",
+          "definition": "Eligible requests with at least one COMPLETED schedule. Depends on completion records supplied by the driver workflow."
+        },
+        {
+          "id": "outstanding_requests",
+          "label": "Outstanding deliveries",
+          "value": 6,
+          "unit": "requests",
+          "definition": "Eligible requests without a COMPLETED schedule. May include future deliveries."
+        },
+        {
+          "id": "completion_rate",
+          "label": "Recorded completion rate",
+          "value": 25,
+          "unit": "%",
+          "definition": "Recorded completions divided by eligible deliveries. Not an on-time delivery rate."
+        },
+        {
+          "id": "pending_approval",
+          "label": "Awaiting approval",
+          "value": 1,
+          "unit": "requests",
+          "definition": "Requests with current PENDING status."
+        },
+        {
+          "id": "approved_unscheduled",
+          "label": "Approved without a schedule",
+          "value": 2,
+          "unit": "requests",
+          "definition": "Approved requests with no non-cancelled schedule."
+        },
+        {
+          "id": "past_due_requests",
+          "label": "Past requested date",
+          "value": 3,
+          "unit": "requests",
+          "definition": "Eligible, uncompleted requests with a requested date before today in Malaysia. Not proof of a delivery delay."
+        },
+        {
+          "id": "estimated_cost_rm",
+          "label": "Known estimated cost",
+          "value": "400.00",
+          "unit": "RM",
+          "definition": "Sum of recorded estimates for eligible requests. A partial total when estimates are missing. Not actual expenditure."
+        },
+        {
+          "id": "missing_estimates",
+          "label": "Missing estimates",
+          "value": 6,
+          "unit": "requests",
+          "definition": "Eligible requests without a recorded cost estimate."
+        },
+        {
+          "id": "draft_requests",
+          "label": "Draft requests",
+          "value": 0,
+          "unit": "requests",
+          "definition": "Excluded from eligible deliveries."
+        },
+        {
+          "id": "rejected_requests",
+          "label": "Rejected requests",
+          "value": 0,
+          "unit": "requests",
+          "definition": "Excluded from eligible deliveries."
+        },
+        {
+          "id": "cancelled_requests",
+          "label": "Cancelled requests",
+          "value": 0,
+          "unit": "requests",
+          "definition": "Excluded from eligible deliveries."
+        }
+      ],
+      "limitations": [
+        "Current recorded state for the requested-date cohort, not a historical end-of-period snapshot.",
+        "Completion figures use recorded schedule status. Confirm driver completion data quality before using the recorded completion rate.",
+        "This report does not measure actual spending, carrier performance, POD completeness or rescheduling history.",
+        "Past requested date is a review flag. It does not establish a cause or prove a delivery was late."
+      ],
+      "snapshot_id": "3d647cb369c55297698f7746716d441f094f2461ef057ea0e6edff846c902a49",
+      "generated_at": "2026-10-25T00:00:00.000Z"
+    }
+  },
+  {
+    "case_id": "all_completed",
+    "report": {
+      "version": "management-report-v1",
+      "period": {
+        "from": "2026-10-01",
+        "to": "2026-10-31"
+      },
+      "timezone": "Asia/Kuala_Lumpur",
+      "as_of_date": "2026-10-25",
+      "metrics": [
+        {
+          "id": "total_requests",
+          "label": "All requests",
+          "value": 6,
+          "unit": "requests",
+          "definition": "All requests whose requested delivery date falls in the selected period."
+        },
+        {
+          "id": "eligible_requests",
+          "label": "Eligible deliveries",
+          "value": 6,
+          "unit": "requests",
+          "definition": "Requests currently PENDING or APPROVED. Excludes drafts, rejected and cancelled requests."
+        },
+        {
+          "id": "completed_requests",
+          "label": "Recorded completions",
+          "value": 6,
+          "unit": "requests",
+          "definition": "Eligible requests with at least one COMPLETED schedule. Depends on completion records supplied by the driver workflow."
+        },
+        {
+          "id": "outstanding_requests",
+          "label": "Outstanding deliveries",
+          "value": 0,
+          "unit": "requests",
+          "definition": "Eligible requests without a COMPLETED schedule. May include future deliveries."
+        },
+        {
+          "id": "completion_rate",
+          "label": "Recorded completion rate",
+          "value": 100,
+          "unit": "%",
+          "definition": "Recorded completions divided by eligible deliveries. Not an on-time delivery rate."
+        },
+        {
+          "id": "pending_approval",
+          "label": "Awaiting approval",
+          "value": 0,
+          "unit": "requests",
+          "definition": "Requests with current PENDING status."
+        },
+        {
+          "id": "approved_unscheduled",
+          "label": "Approved without a schedule",
+          "value": 0,
+          "unit": "requests",
+          "definition": "Approved requests with no non-cancelled schedule."
+        },
+        {
+          "id": "past_due_requests",
+          "label": "Past requested date",
+          "value": 0,
+          "unit": "requests",
+          "definition": "Eligible, uncompleted requests with a requested date before today in Malaysia. Not proof of a delivery delay."
+        },
+        {
+          "id": "estimated_cost_rm",
+          "label": "Known estimated cost",
+          "value": "1800.00",
+          "unit": "RM",
+          "definition": "Sum of recorded estimates for eligible requests. A partial total when estimates are missing. Not actual expenditure."
+        },
+        {
+          "id": "missing_estimates",
+          "label": "Missing estimates",
+          "value": 0,
+          "unit": "requests",
+          "definition": "Eligible requests without a recorded cost estimate."
+        },
+        {
+          "id": "draft_requests",
+          "label": "Draft requests",
+          "value": 0,
+          "unit": "requests",
+          "definition": "Excluded from eligible deliveries."
+        },
+        {
+          "id": "rejected_requests",
+          "label": "Rejected requests",
+          "value": 0,
+          "unit": "requests",
+          "definition": "Excluded from eligible deliveries."
+        },
+        {
+          "id": "cancelled_requests",
+          "label": "Cancelled requests",
+          "value": 0,
+          "unit": "requests",
+          "definition": "Excluded from eligible deliveries."
+        }
+      ],
+      "limitations": [
+        "Current recorded state for the requested-date cohort, not a historical end-of-period snapshot.",
+        "Completion figures use recorded schedule status. Confirm driver completion data quality before using the recorded completion rate.",
+        "This report does not measure actual spending, carrier performance, POD completeness or rescheduling history.",
+        "Past requested date is a review flag. It does not establish a cause or prove a delivery was late."
+      ],
+      "snapshot_id": "cfb136697c351a538805979c0298278b862be498e1f0137e8e99eb25a62dfd76",
+      "generated_at": "2026-10-25T00:00:00.000Z"
+    }
+  },
+  {
+    "case_id": "upcoming",
+    "report": {
+      "version": "management-report-v1",
+      "period": {
+        "from": "2026-10-01",
+        "to": "2026-10-31"
+      },
+      "timezone": "Asia/Kuala_Lumpur",
+      "as_of_date": "2026-10-25",
+      "metrics": [
+        {
+          "id": "total_requests",
+          "label": "All requests",
+          "value": 5,
+          "unit": "requests",
+          "definition": "All requests whose requested delivery date falls in the selected period."
+        },
+        {
+          "id": "eligible_requests",
+          "label": "Eligible deliveries",
+          "value": 5,
+          "unit": "requests",
+          "definition": "Requests currently PENDING or APPROVED. Excludes drafts, rejected and cancelled requests."
+        },
+        {
+          "id": "completed_requests",
+          "label": "Recorded completions",
+          "value": 0,
+          "unit": "requests",
+          "definition": "Eligible requests with at least one COMPLETED schedule. Depends on completion records supplied by the driver workflow."
+        },
+        {
+          "id": "outstanding_requests",
+          "label": "Outstanding deliveries",
+          "value": 5,
+          "unit": "requests",
+          "definition": "Eligible requests without a COMPLETED schedule. May include future deliveries."
+        },
+        {
+          "id": "completion_rate",
+          "label": "Recorded completion rate",
+          "value": 0,
+          "unit": "%",
+          "definition": "Recorded completions divided by eligible deliveries. Not an on-time delivery rate."
+        },
+        {
+          "id": "pending_approval",
+          "label": "Awaiting approval",
+          "value": 0,
+          "unit": "requests",
+          "definition": "Requests with current PENDING status."
+        },
+        {
+          "id": "approved_unscheduled",
+          "label": "Approved without a schedule",
+          "value": 1,
+          "unit": "requests",
+          "definition": "Approved requests with no non-cancelled schedule."
+        },
+        {
+          "id": "past_due_requests",
+          "label": "Past requested date",
+          "value": 0,
+          "unit": "requests",
+          "definition": "Eligible, uncompleted requests with a requested date before today in Malaysia. Not proof of a delivery delay."
+        },
+        {
+          "id": "estimated_cost_rm",
+          "label": "Known estimated cost",
+          "value": "1500.00",
+          "unit": "RM",
+          "definition": "Sum of recorded estimates for eligible requests. A partial total when estimates are missing. Not actual expenditure."
+        },
+        {
+          "id": "missing_estimates",
+          "label": "Missing estimates",
+          "value": 0,
+          "unit": "requests",
+          "definition": "Eligible requests without a recorded cost estimate."
+        },
+        {
+          "id": "draft_requests",
+          "label": "Draft requests",
+          "value": 0,
+          "unit": "requests",
+          "definition": "Excluded from eligible deliveries."
+        },
+        {
+          "id": "rejected_requests",
+          "label": "Rejected requests",
+          "value": 0,
+          "unit": "requests",
+          "definition": "Excluded from eligible deliveries."
+        },
+        {
+          "id": "cancelled_requests",
+          "label": "Cancelled requests",
+          "value": 0,
+          "unit": "requests",
+          "definition": "Excluded from eligible deliveries."
+        }
+      ],
+      "limitations": [
+        "Current recorded state for the requested-date cohort, not a historical end-of-period snapshot.",
+        "Completion figures use recorded schedule status. Confirm driver completion data quality before using the recorded completion rate.",
+        "This report does not measure actual spending, carrier performance, POD completeness or rescheduling history.",
+        "Past requested date is a review flag. It does not establish a cause or prove a delivery was late."
+      ],
+      "snapshot_id": "4cfe638ed6e2247883c24bbf2e0eef38b930185c47f2cad84d38042a2fe77cdd",
+      "generated_at": "2026-10-25T00:00:00.000Z"
+    }
+  },
+  {
+    "case_id": "reviewed_scanned_forms",
+    "report": {
+      "version": "management-report-v2-forms",
+      "period": {
+        "from": "2026-10-01",
+        "to": "2026-10-31"
+      },
+      "timezone": "Asia/Kuala_Lumpur",
+      "as_of_date": "2026-10-25",
+      "metrics": [
+        {
+          "id": "total_requests",
+          "label": "All requests",
+          "value": 0,
+          "unit": "requests",
+          "definition": "All requests whose requested delivery date falls in the selected period."
+        },
+        {
+          "id": "eligible_requests",
+          "label": "Eligible deliveries",
+          "value": 0,
+          "unit": "requests",
+          "definition": "Requests currently PENDING or APPROVED. Excludes drafts, rejected and cancelled requests."
+        },
+        {
+          "id": "completed_requests",
+          "label": "Recorded completions",
+          "value": 0,
+          "unit": "requests",
+          "definition": "Eligible requests with at least one COMPLETED schedule. Depends on completion records supplied by the driver workflow."
+        },
+        {
+          "id": "outstanding_requests",
+          "label": "Outstanding deliveries",
+          "value": 0,
+          "unit": "requests",
+          "definition": "Eligible requests without a COMPLETED schedule. May include future deliveries."
+        },
+        {
+          "id": "completion_rate",
+          "label": "Recorded completion rate",
+          "value": null,
+          "unit": "%",
+          "definition": "Recorded completions divided by eligible deliveries. Not an on-time delivery rate."
+        },
+        {
+          "id": "pending_approval",
+          "label": "Awaiting approval",
+          "value": 0,
+          "unit": "requests",
+          "definition": "Requests with current PENDING status."
+        },
+        {
+          "id": "approved_unscheduled",
+          "label": "Approved without a schedule",
+          "value": 0,
+          "unit": "requests",
+          "definition": "Approved requests with no non-cancelled schedule."
+        },
+        {
+          "id": "past_due_requests",
+          "label": "Past requested date",
+          "value": 0,
+          "unit": "requests",
+          "definition": "Eligible, uncompleted requests with a requested date before today in Malaysia. Not proof of a delivery delay."
+        },
+        {
+          "id": "estimated_cost_rm",
+          "label": "Known estimated cost",
+          "value": null,
+          "unit": "RM",
+          "definition": "Sum of recorded estimates for eligible requests. A partial total when estimates are missing. Not actual expenditure."
+        },
+        {
+          "id": "missing_estimates",
+          "label": "Missing estimates",
+          "value": 0,
+          "unit": "requests",
+          "definition": "Eligible requests without a recorded cost estimate."
+        },
+        {
+          "id": "draft_requests",
+          "label": "Draft requests",
+          "value": 0,
+          "unit": "requests",
+          "definition": "Excluded from eligible deliveries."
+        },
+        {
+          "id": "rejected_requests",
+          "label": "Rejected requests",
+          "value": 0,
+          "unit": "requests",
+          "definition": "Excluded from eligible deliveries."
+        },
+        {
+          "id": "cancelled_requests",
+          "label": "Cancelled requests",
+          "value": 0,
+          "unit": "requests",
+          "definition": "Excluded from eligible deliveries."
+        },
+        {
+          "id": "reviewed_scanned_forms",
+          "label": "Reviewed scanned forms",
+          "value": 3,
+          "unit": "forms",
+          "definition": "Human-reviewed dated source forms, separate from delivery requests."
+        },
+        {
+          "id": "scanned_forms_missing_amount",
+          "label": "Reviewed forms without amounts",
+          "value": 2,
+          "unit": "forms",
+          "definition": "Reviewed form records without a recorded amount; not actual expenditure."
+        }
+      ],
+      "limitations": [
+        "Current recorded state for the requested-date cohort, not a historical end-of-period snapshot.",
+        "Completion figures use recorded schedule status. Confirm driver completion data quality before using the recorded completion rate.",
+        "This report does not measure actual spending, carrier performance, POD completeness or rescheduling history.",
+        "Past requested date is a review flag. It does not establish a cause or prove a delivery was late."
+      ],
+      "snapshot_id": "22baec3c45638b9bb3340ef6613527b59a17ddc8fd3e2d1ec60e6ec9f8494bed",
+      "generated_at": "2026-10-25T00:00:00.000Z"
+    }
+  }
+]

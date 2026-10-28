@@ -5,12 +5,15 @@ import { reportPeriod, managementReport } from './services/managementReport.js';
 import { standardSummary, auditedInsight } from './services/managementInsights.js';
 import {createConfiguredInsightService} from './services/insightProvider.js';
 import {insightJobRouter} from './services/insightJobs.js';
+import {qualityCatalog,authorizeInsight,saveFeedback,feedbackQueue,reviewFeedback} from './services/insightQuality.js';
 import {randomUUID} from 'node:crypto';
 
 // Mounted after bearer authentication and Management/Admin authorization.
 export function managementReportRouter(db, service = createConfiguredInsightService()) {
   const router = Router();
-  router.get('/models',(req,res)=>res.json(service.catalog?.()??{default_model_id:null,models:[],comparison_model_ids:[]}));
+  router.get('/models',async(req,res)=>res.json(service.catalog?await qualityCatalog(db,service):{default_model_id:null,models:[],comparison_model_ids:[]}));
+  router.get('/insights/feedback',async(req,res)=>res.json({feedback:await feedbackQueue(db)}));
+  router.post('/insights/:runId/review',async(req,res)=>{check(/^[a-f0-9-]{36}$/.test(req.params.runId),400,'Invalid insight ID');res.json(await reviewFeedback(db,req.user,req.params.runId,req.body));});
   router.get('/models/status',(req,res)=>res.json(service.status?.()??{phase:'idle',model_id:null,message:'Choose a model to generate insights.'}));
   router.use('/insights',insightJobRouter(db,service));
   router.get('/', async (req, res) => {
@@ -18,30 +21,30 @@ export function managementReportRouter(db, service = createConfiguredInsightServ
     res.json({report, insight: standardSummary(report, 'standard')});
   });
   router.post('/insights', async (req, res) => {
-    bodyObject(req.body,['from','to','model_id']);
+    bodyObject(req.body,['from','to','model_id','evaluation']);
     const modelId=service.resolveModel?service.resolveModel(req.body.model_id):undefined;
     check(service.resolveModel||req.body.model_id===undefined,400,'Model selection is not configured');
+    reportPeriod({from:req.body.from,to:req.body.to});
+    await authorizeInsight(db,service,req.body);
     const report = await managementReport(db, reportPeriod({from:req.body.from,to:req.body.to}));
-    res.json({report, insight: await auditedInsight(db, service, report, req.user,modelId)});
+    res.json({report, insight: await auditedInsight(db, service, report, req.user,modelId,{evaluation:req.body.evaluation===true})});
   });
   router.post('/insights/compare',async(req,res)=>{
-    const period=reportPeriod(req.body);
+    bodyObject(req.body,['from','to','evaluation']);
+    const period=reportPeriod({from:req.body.from,to:req.body.to});
+    await authorizeInsight(db,service,{...req.body,mode:'compare'});
     check(service.comparisonModelIds,400,'Model comparison is not configured');
     const report=await managementReport(db,period),results=[];
     for(const modelId of service.comparisonModelIds()){
       if(res.destroyed)return;
-      results.push(await auditedInsight(db,service,report,req.user,modelId,{refresh:true}));
+      results.push(await auditedInsight(db,service,report,req.user,modelId,{refresh:true,evaluation:req.body.evaluation===true}));
     }
     res.json({report,insight:standardSummary(report,'standard'),comparison:{id:randomUUID(),snapshot_id:report.snapshot_id,
       execution:'sequential',cache_policy:'fresh',results}});
   });
   router.post('/insights/:runId/feedback', async (req, res) => {
     check(/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(req.params.runId), 400, 'Invalid insight ID');
-    bodyObject(req.body, ['rating']);
-    check(['useful', 'needs_work'].includes(req.body.rating), 400, 'Invalid rating');
-    const result = await db.query('UPDATE ai_insight_runs SET feedback=$1,feedback_at=NOW() WHERE id=$2 AND actor_id=$3 RETURNING id', [req.body.rating, req.params.runId, req.user.id]);
-    check(result.rowCount === 1, 404, 'Insight not found');
-    res.json({saved: true});
+    res.json(await saveFeedback(db,req.user,req.params.runId,req.body));
   });
   return router;
 }

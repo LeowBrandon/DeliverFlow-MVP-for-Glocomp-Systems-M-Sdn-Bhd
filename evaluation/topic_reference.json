@@ -1,0 +1,32 @@
+{
+  "version": "synthetic-topic-rubric-v1",
+  "client_approved": false,
+  "scope": "Illustrative reviewer priorities on synthetic reports only; agreement is not client accuracy.",
+  "cases": {
+    "backlog": [
+      "past_due_requests",
+      "pending_approval",
+      "approved_unscheduled"
+    ],
+    "missing_estimates": [
+      "missing_estimates",
+      "estimated_cost_rm",
+      "past_due_requests"
+    ],
+    "all_completed": [
+      "completed_requests",
+      "completion_rate",
+      "total_requests"
+    ],
+    "upcoming": [
+      "outstanding_requests",
+      "approved_unscheduled",
+      "total_requests"
+    ],
+    "reviewed_scanned_forms": [
+      "reviewed_scanned_forms",
+      "scanned_forms_missing_amount"
+    ]
+  },
+  "defined_after_historical_baseline": true
+}

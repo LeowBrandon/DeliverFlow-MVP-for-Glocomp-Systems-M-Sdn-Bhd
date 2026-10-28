@@ -1,3 +1,4 @@
+import ScannedDocuments from './ScannedDocuments'
 import {useQuery} from './hooks'
 import { BusinessConfiguration } from './BusinessDetails'
 import { DeliveryAvailability } from './Availability'
@@ -27,7 +28,7 @@ function SignIn({onSignIn, message}) {
   return <div className="signin"><section className="signin-story"><a className="brand" href="#"><img className="brand-logo" src="/glocomp-logo.png" alt="Glocomp"/><span className="brand-product">DeliverFlow</span></a><div><span className="eyebrow">DELIVERY OPERATIONS</span><h1>Every delivery.<br/>A clearer workflow.</h1><p>Request, review and schedule deliveries with one shared record from submission to approval.</p><div className="signin-steps"><span>01 <strong>Request</strong></span><span>02 <strong>Approve</strong></span><span>03 <strong>Schedule</strong></span></div></div><small>Normal Delivery · Project / Event Delivery</small></section><main className="signin-main"><form onSubmit={submit} className="signin-card"><img className="signin-logo" src="/glocomp-logo.png" alt="Glocomp"/><span className="signin-lock"><Icon name="lock" size={25}/></span><span className="eyebrow">WELCOME BACK</span><h2>Access your workspace</h2><p>Use your operator-issued access token. Your permissions come from your verified account.</p><Feedback error={error} notice={message}/><Field label="Access token"><input type="password" value={token} onChange={e => setToken(e.target.value)} autoComplete="off" autoCapitalize="none" spellCheck="false" placeholder="Paste your access token" required/></Field><button className="primary full" disabled={busy}>{busy ? 'Verifying account…' : 'Open workspace'}<Icon name="arrow" size={18}/></button><p className="hint">Local development access · Tokens remain in memory and clear when you sign out or refresh. Corporate sign-in is a planned integration.</p><BackendConnection/></form><small className="signin-footer">DeliverFlow · Glocomp Systems</small></main></div>
 }
 
-const titles = {notifications:'Request notifications',reports: 'Management reports', business:'Business details',availability: 'Delivery Schedule', dashboard: 'Dashboard', records: 'Delivery records', normal: 'Normal delivery', project: 'Project / Event delivery', approvals: 'Approval queue', planning: 'Planning', resources: 'Resources', workflows: 'Rules & workflow', policies: 'Business policies', pricing: 'Delivery pricing', audit: 'Configuration audit', detail: 'Request details'}
+const titles = {documents:'Scanned forms',notifications:'Request notifications',reports: 'Management reports', business:'Business details',availability: 'Delivery Schedule', dashboard: 'Dashboard', records: 'Delivery records', normal: 'Normal delivery', project: 'Project / Event delivery', approvals: 'Approval queue', planning: 'Planning', resources: 'Resources', workflows: 'Rules & workflow', policies: 'Business policies', pricing: 'Delivery pricing', audit: 'Configuration audit', detail: 'Request details'}
 
 function Workspace({session, onSignOut}) {
   const {user} = session, [screen, setScreen] = useState({name: 'dashboard'}), [menuOpen, setMenuOpen] = useState(false)
@@ -45,6 +46,7 @@ function Workspace({session, onSignOut}) {
   if (operational) groups.push({label: 'OPERATIONS', items: [['approvals', 'check', 'Approval queue'], ['planning', 'calendar', 'Planning'], ['resources', 'truck', 'Resources']]})
   if (manager) groups.push({label: 'MANAGEMENT', items: [['workflows', 'settings', 'Rules & workflow'], ['policies', 'check', 'Business policies'], ['pricing', 'list', 'Delivery pricing'], ['business','settings','Business details'], ['audit', 'clock', 'Configuration audit']]})
   if (manager) groups.find(group => group.label === 'MANAGEMENT').items.unshift(['reports', 'list', 'Management reports'])
+  if (requester || operational || manager) groups[0].items.push(['documents','list','Scanned forms'])
   if (user.role==='ADMIN') groups.splice(1,0,{label:'ADMINISTRATION',items:[['users','list','Users & access']]})
   const allowed = new Set(groups.flatMap(g => g.items.map(([name]) => name)))
   let page
@@ -54,6 +56,7 @@ function Workspace({session, onSignOut}) {
   else switch (screen.name) {
     case 'notifications': page=<CompletionNotifications api={api} onOpen={openDetail} updates={updates}/>; break
     case 'users': page=<AdminUsers api={api} user={user} onAccessChanged={onSignOut}/>; break
+    case 'documents': page=<ScannedDocuments api={api}/>; break
     case 'reports': page = <ManagementReports api={api}/>; break
     case 'business': page=<BusinessConfiguration api={api}/>; break
     case 'availability': page = <DeliveryAvailability api={api} user={user} onRequest={initial => setScreen({name: 'normal', initial})}/>; break

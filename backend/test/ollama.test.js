@@ -39,7 +39,7 @@ test('Ollama fully warms the selected model, then uses strict schema and the ori
   assert.equal(result.source,'ai');assert.equal(result.model,'qwen3:4b');
   assert.equal(result.observations[0].fact,'Awaiting approval: 2.');
   assert.equal(result.preparation_attempted,true);
-  assert.equal(result.prompt_version,'management-focus-v1/schema-v1');
+  assert.equal(result.prompt_version,'management-focus-v2-forms/schema-v1');
   const warm=f.calls.find(c=>c.path==='/api/chat'),actual=f.calls.find(c=>c.path==='/v1/chat/completions');
   assert.ok(f.calls.indexOf(warm)<f.calls.indexOf(actual));
   assert.deepEqual(warm.body.messages,insightMessages(report));

@@ -1,10 +1,12 @@
 import { randomUUID } from 'node:crypto';
 
-export const PROMPT_VERSION = 'management-focus-v1';
+export const PROMPT_VERSION = 'management-focus-v2-forms';
 // Free-form factual prose cannot be verified reliably with a numeric regex.
 // The model selects and orders evidence-backed topics. The server renders all
 // figures and approved review suggestions from this catalogue.
 const actions = {
+  reviewed_scanned_forms:['review_forms','Review the confirmed form records; several forms can describe one delivery.'],
+  scanned_forms_missing_amount:['check_form_amounts','Check whether missing amounts are expected for these form types; do not treat form amounts as actual spending.'],
   total_requests: ['review_volume', 'Review the request volume with the planning team.'],
   completed_requests: ['check_completion_records', 'Confirm the completion records with Logistics before using this figure for performance decisions.'],
   outstanding_requests: ['review_outstanding', 'Review the outstanding list and distinguish upcoming deliveries from those requiring follow-up.'],
@@ -15,7 +17,7 @@ const actions = {
   estimated_cost_rm: ['review_estimates', 'Review known estimates alongside estimate coverage. Actual spending is not available.'],
   missing_estimates: ['complete_estimates', 'Ask the responsible team to review missing cost estimates.'],
 };
-const positiveOnly = new Set(['outstanding_requests', 'pending_approval', 'approved_unscheduled', 'past_due_requests', 'missing_estimates']);
+const positiveOnly = new Set(['outstanding_requests', 'pending_approval', 'approved_unscheduled', 'past_due_requests', 'missing_estimates','reviewed_scanned_forms','scanned_forms_missing_amount']);
 const messageFor = {
   standard: 'Standard summary based on recorded figures. Generate an AI-assisted draft to select review topics.',
   disabled: 'AI is not enabled. The standard summary remains available.',
@@ -48,7 +50,7 @@ function renderObservation(metric) {
   return { metric_id: metric.id, fact: `${metric.label}: ${value}.`, action_id: metric.action_id, suggested_action: metric.suggested_action };
 }
 export function standardSummary(report, reason = 'disabled') {
-  const priority = ['past_due_requests', 'pending_approval', 'approved_unscheduled', 'missing_estimates', 'outstanding_requests', 'completion_rate', 'total_requests'];
+  const priority = ['past_due_requests', 'pending_approval', 'approved_unscheduled', 'missing_estimates', 'scanned_forms_missing_amount', 'reviewed_scanned_forms', 'outstanding_requests', 'completion_rate', 'total_requests'];
   const available = candidates(report);
   const observations = priority.map(id => available.find(m => m.id === id)).filter(Boolean).slice(0, 3).map(renderObservation);
   return { source: 'rules', advisory_only: true, reason, message: messageFor[reason],
@@ -113,7 +115,7 @@ export function createInsightService({ config = aiConfig(), fetchImpl = fetch, c
     const fallback = reason => ({...standardSummary(report, reason), attempted: false, cached: false});
     if (!config.enabled) return fallback('disabled');
     if (config.invalid) return fallback('unconfigured');
-    if (!report.metrics.find(m => m.id === 'eligible_requests')?.value) return fallback('empty');
+    if (!report.metrics.some(m=>['eligible_requests','reviewed_scanned_forms'].includes(m.id)&&m.value>0)) return fallback('empty');
     const key = `${actor.id}:${actor.role}:${report.snapshot_id}`;
     const hit = cache.get(key);
     if (!refresh && hit && hit.expires > clock()) return { ...hit.value, cached: true, attempted: false };
@@ -164,11 +166,11 @@ export async function auditedInsight(db, service, report, actor, modelId, option
   const insight = await service.generate(report, actor, modelId, options);
   try {
     await db.query(`INSERT INTO ai_insight_runs
-      (id,actor_id,period_from,period_to,snapshot_id,prompt_version,model,source,fallback_reason,cached,latency_ms,evidence_ids)
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb)`,
+      (id,actor_id,period_from,period_to,snapshot_id,prompt_version,model,source,fallback_reason,cached,latency_ms,evidence_ids,model_revision,evaluation_only)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb,$13,$14)`,
     [runId, actor.id, report.period.from, report.period.to, report.snapshot_id, insight.prompt_version ?? PROMPT_VERSION, insight.model ?? null,
-      insight.source, insight.reason, insight.cached ?? false, Date.now() - started, JSON.stringify(insight.observations.map(o => o.metric_id))]);
-    return { ...insight, run_id: runId };
+      insight.source, insight.reason, insight.cached ?? false, Date.now() - started, JSON.stringify(insight.observations.map(o => o.metric_id)),insight.model_revision??null,options?.evaluation===true]);
+    return { ...insight, evaluation_only:options?.evaluation===true, run_id: runId };
   } catch {
     console.error('AI audit write failed');
     const {model_id, model_label, model, elapsed_ms, attempted, cached} = insight;

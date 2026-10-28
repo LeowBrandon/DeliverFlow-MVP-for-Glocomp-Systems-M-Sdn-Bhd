@@ -46,5 +46,18 @@ export function createApi(token, onExpired = () => {}, fetcher = fetch) {
     if(!['image/jpeg','image/png','video/mp4'].includes(response.headers.get('Content-Type')?.split(';')[0])) throw new ApiError('Unsupported POD media type.')
     return response.blob()
   }
-  return {request, collection, media}
+  async function uploadDocument(file,type) {
+    const response=await fetcher('/api/documents?'+new URLSearchParams({name:file.name,type}),{method:'POST',headers:{Authorization:`Bearer ${token}`,'Content-Type':file.type},body:file,signal:AbortSignal.timeout(30000)})
+    if(response.status===401)onExpired()
+    const data=await response.json().catch(()=>null)
+    if(!response.ok)throw new ApiError(data?.error??'Upload could not finish.',response.status)
+    return data
+  }
+  async function documentFile(id) {
+    const response=await fetcher('/api/documents/'+id+'/file',{headers:{Authorization:`Bearer ${token}`},signal:AbortSignal.timeout(30000)})
+    if(response.status===401)onExpired()
+    if(!response.ok)throw new ApiError('Cannot open the source form.',response.status)
+    return response.blob()
+  }
+  return {request, collection, media, uploadDocument, documentFile}
 }

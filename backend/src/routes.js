@@ -1,3 +1,4 @@
+import {documentRouter} from './documentRoutes.js';
 import { Router } from 'express';
 import { authenticate, allow } from './auth.js';
 import { bodyObject, id, text, number, driverPhone } from './validation.js';
@@ -22,6 +23,7 @@ export function apiRouter(pool, insightService) {
   const router = Router();
   router.use('/pod',podApiRouter(pool));
   router.use(authenticate(pool));
+  router.use('/documents',allow('SALES','PROCUREMENT','PRODUCT','LOGISTICS','MANAGEMENT','ADMIN'),documentRouter(pool));
   router.get('/driver/deliveries',allow('DRIVER'),async(req,res)=>res.json(await listAssigned(pool,req.user)));
   router.get('/driver/deliveries/:id',allow('DRIVER'),async(req,res)=>res.json(await assignedDetail(pool,req.user,id(req.params.id))));
   router.post('/schedules/:id/pod-link',allow('LOGISTICS','MANAGEMENT','ADMIN'),async(req,res)=>res.status(201).json(await createLink(pool,req.user,id(req.params.id))));

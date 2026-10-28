@@ -1,3 +1,4 @@
+import {serialPool} from '../../scripts/colabServer.js';
 import { PGlite } from '@electric-sql/pglite';
 import { readdir, readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
@@ -12,11 +13,13 @@ export async function modelFixture({serveFrontend = false} = {}) {
   const pg = new PGlite(), tokens = {}, users = {}, calls = [];
   let apiServer, modelServer, now = 100000, active = 0, peak = 0, reportQueries = 0;
   const faults = new Map();
+  const serial=serialPool(pg);
   const db = {async query(sql, params) {
     if (sql === REPORT_SQL) reportQueries++;
-    const output = await pg.query(sql, params);
+    const output = await serial.query(sql, params);
     return {...output, rowCount: output.affectedRows ?? output.rows.length};
   }};
+  db.connect=serial.connect;
   async function close() {
     for (const server of [apiServer, modelServer]) if (server) {
       server.closeAllConnections();
@@ -53,7 +56,7 @@ export async function modelFixture({serveFrontend = false} = {}) {
     await new Promise(resolve => modelServer.once('listening',resolve));
     const service = createModelInsightService({clock: () => now, env: {
       AI_ENABLED:'true', AI_BASE_URL:'http://127.0.0.1:' + modelServer.address().port + '/v1',
-      AI_DEFAULT_MODEL:'gemma-4-12b', AI_REASONING_EFFORT:'none', AI_CACHE_TTL_SECONDS:'300',
+      AI_GEMMA4_12B_REVISION:'fixture-revision',AI_QWEN3_4B_REVISION:'fixture-revision',AI_QWEN3_8B_REVISION:'fixture-revision',AI_DEFAULT_MODEL:'gemma-4-12b', AI_REASONING_EFFORT:'none', AI_CACHE_TTL_SECONDS:'300',
     }});
     let app = createApp(db,service);
     if (serveFrontend) {
@@ -65,7 +68,7 @@ export async function modelFixture({serveFrontend = false} = {}) {
     }
     apiServer = app.listen(0,'127.0.0.1');
     await new Promise(resolve => apiServer.once('listening',resolve));
-    return {db, tokens, users, calls, faults, close,
+    return {db, service, tokens, users, calls, faults, close,
       base: 'http://127.0.0.1:' + apiServer.address().port,
       advance: () => {now += 11000;},
       counts: () => ({reportQueries, peak}),

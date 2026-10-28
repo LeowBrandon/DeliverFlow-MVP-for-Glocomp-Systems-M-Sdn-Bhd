@@ -6,6 +6,7 @@ test('integrated model jobs preserve permissions, one snapshot, per-model audits
   const f=await modelFixture(),period={from:'2026-10-01',to:'2026-10-31'};
   const prefix='/api/reports/management';
   async function call(role,path,body,status=200){
+    if(body && ['/insights','/insights/compare','/insights/jobs'].includes(path))body={...body,evaluation:true};
     const r=await fetch(f.base+prefix+path,{method:body===undefined?'GET':'POST',
       headers:{'Content-Type':'application/json',...(role?{Authorization:'Bearer '+f.tokens[role]}:{})},
       ...(body===undefined?{}:{body:JSON.stringify(body)})});

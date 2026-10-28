@@ -11,7 +11,7 @@ export function createOllamaInsightService({env=process.env,fetchImpl=fetch,cloc
       AI_BASE_URL:settings[p.prefix+'_BASE_URL']??settings.AI_BASE_URL,
       AI_API_KEY:settings[p.prefix+'_API_KEY']??settings.AI_API_KEY,
       AI_REASONING_EFFORT:settings[p.prefix+'_REASONING_EFFORT']??settings.AI_REASONING_EFFORT});
-    return {...p,model:config.model??settings[p.prefix+'_MODEL']??p.tag,config};
+    return {...p,expectedRevision:settings[p.prefix+'_REVISION']??null,model:config.model??settings[p.prefix+'_MODEL']??p.tag,config};
   });
   if(original.catalog().models.some(p=>p.id==='configured-model'))profiles.push({id:'configured-model',label:'Existing configured model',model:settings.AI_MODEL,config:aiConfig(settings)});
   const loadTimeout=Number(settings.AI_LOAD_TIMEOUT_MS??240000);
@@ -36,6 +36,7 @@ export function createOllamaInsightService({env=process.env,fetchImpl=fetch,cloc
     warmed=null;update('loading',profile,`Loading ${profile.label}. This may take a few minutes.`);
     for(const current of running.models??[])await native(profile,'/api/generate',{model:current.name??current.model,stream:false,keep_alive:0});
     const inventory=await native(profile,'/api/tags');
+    if(profile.expectedRevision&&!inventory.models?.some(m=>(m.name??m.model)===profile.model&&m.digest?.replace(/^sha256:/,'')===profile.expectedRevision.replace(/^sha256:/,'')))throw new Error('Model revision differs from evaluated configuration');
     if(!inventory.models?.some(m=>(m.name??m.model)===profile.model))throw new Error('Requested model is not downloaded');
     onInference();
     const output=await native(profile,'/api/chat',{model:profile.model,stream:false,keep_alive:-1,think:false,
@@ -51,7 +52,7 @@ export function createOllamaInsightService({env=process.env,fetchImpl=fetch,cloc
     status:()=>({...progress}),
     async generate(report,actor,modelId,options={}) {
       const profile=profiles.find(p=>p.id===original.resolveModel(modelId)),started=clock();
-      if(!profile.config.enabled||profile.config.invalid||!report.metrics.find(m=>m.id==='eligible_requests')?.value)
+      if(!profile.config.enabled||profile.config.invalid||!report.metrics.some(m=>['eligible_requests','reviewed_scanned_forms'].includes(m.id)&&m.value>0))
         return original.generate(report,actor,profile.id,options);
       const fallback=(reason,attempted=false)=>({...standardSummary(report,reason),model_id:profile.id,model_label:profile.label,
         model:profile.model,attempted,cached:false,elapsed_ms:Math.max(0,clock()-started)});
@@ -72,7 +73,7 @@ export function createOllamaInsightService({env=process.env,fetchImpl=fetch,cloc
     },
     async prepareDefault(report) {
       const profile=profiles.find(p=>p.id===original.resolveModel());
-      if(active||!profile.config.enabled||profile.config.invalid||!report.metrics.find(m=>m.id==='eligible_requests')?.value)return;
+      if(active||!profile.config.enabled||profile.config.invalid||!report.metrics.some(m=>['eligible_requests','reviewed_scanned_forms'].includes(m.id)&&m.value>0))return;
       active=true;
       try{await prepare(profile,report);}catch(error){update('unavailable',profile,`${profile.label} needs another attempt. Generate insights to retry.`);throw error;}finally{active=false;}
     },

@@ -10,8 +10,14 @@ export default function ManagementReports({api}) {
   const [runtimeNotice, setRuntimeNotice] = useState('')
   const [error, setError] = useState(''), [notice, setNotice] = useState('')
   const catalog = useQuery(api, '/reports/management/models')
-  const [modelChoice, setModelChoice] = useState('')
-  const modelId = modelChoice || catalog.data?.default_model_id || ''
+  const [modelChoice, setModelChoice] = useState(''), [evaluation, setEvaluation] = useState(false)
+  const choices = (catalog.data?.models || []).filter(model => evaluation || model.eligible)
+  const fallbackChoice = evaluation ? catalog.data?.evaluation_default_model_id : catalog.data?.default_model_id
+  const modelId = choices.some(model => model.id === modelChoice) ? modelChoice : fallbackChoice || ''
+  const [feedbackDraft, setFeedbackDraft] = useState(null)
+  const quality = id => catalog.data?.models?.find(model => model.id === id)
+  const purpose = id => quality(id)?.business_label || 'Report review'
+  const confidence = id => { const c=quality(id)?.confidence; return c?.score_pct == null ? 'Review confidence: not yet measured' : `Conservative review confidence: ${c.score_pct}% · ${c.review_count} reviews` }
   const [ratings, setRatings] = useState({})
   const sequence = useRef(0)
   useEffect(() => {
@@ -46,7 +52,7 @@ export default function ManagementReports({api}) {
       const path = compare ? '/reports/management/insights/compare' : generate ? '/reports/management/insights' : '/reports/management?' + new URLSearchParams(period)
       let data
       if (generate) {
-        const job = await api.request('/reports/management/insights/jobs', {method: 'POST', body: {...period, mode: compare ? 'compare' : 'single', ...(compare ? {} : {model_id: modelId})}})
+        const job = await api.request('/reports/management/insights/jobs', {method: 'POST', body: {...period, evaluation, mode: compare ? 'compare' : 'single', ...(compare ? {} : {model_id: modelId})}})
         const deadline = Date.now() + (compare ? 1200000 : 360000)
         for (;;) {
           const state = await api.request('/reports/management/insights/jobs/' + job.id)
@@ -59,12 +65,13 @@ export default function ManagementReports({api}) {
       return () => {setResult(data); setRatings({})}
     })
   }
-  function rate(rating, runId = result.insight.run_id, label = 'Summary') {
+  function rate(rating, runId = result.insight.run_id, label = 'Summary', details = {}) {
+    if (rating === 'needs_work' && !details.reason) { setFeedbackDraft({runId,label,reason:'missing_topic',comment:''}); return }
     perform('Saving feedback', async () => {
-      await api.request('/reports/management/insights/' + runId + '/feedback', {method: 'POST', body: {rating}})
+      await api.request('/reports/management/insights/' + runId + '/feedback', {method: 'POST', body: {rating,...details}})
       return () => {
         setNotice(label + (rating === 'useful' ? ': marked useful. Thank you.' : ': marked for improvement. Thank you.'))
-        setRatings(current => ({...current, [runId]: rating}))
+        setRatings(current => ({...current, [runId]: rating})); setFeedbackDraft(null); catalog.reload()
       }
     })
   }
@@ -88,6 +95,8 @@ export default function ManagementReports({api}) {
       </div>
       <p className="hint">Requested delivery dates, inclusive · Malaysia time · Maximum 366 days</p>
     </form>
+    <label><input type="checkbox" checked={evaluation} disabled={!!busy} onChange={event => { setEvaluation(event.target.checked);setModelChoice('');setResult(null) }}/> Open evaluation workspace (includes unqualified options)</label>
+    {evaluation && <p className="hint">Evaluation only: compare outputs and record feedback. This is not an approved business recommendation. Options run one at a time; switching can take a few minutes.</p>}
     <p className="report-progress" role="status" aria-live="polite">{busy ? runtimeNotice || `${busy}…` : ''}</p>
     {!report && !busy && <div className="panel"><Empty title="Choose a period to start">Load the report to see recorded figures and a standard summary. AI-assisted insights are available when a model service is connected.</Empty></div>}
     {report && <>
@@ -100,42 +109,62 @@ export default function ManagementReports({api}) {
       <section className="panel form-panel report-review" aria-labelledby="management-review-title">
         <div className="report-review-heading"><div><span className="eyebrow">{insight.source === 'ai' ? 'AI-ASSISTED INSIGHTS' : 'STANDARD SUMMARY'}</span><h2 id="management-review-title">Topics to review</h2></div></div>
         <div className="report-model-controls">
-          <Field label="AI model"><select value={modelId} disabled={!!busy || catalog.loading || !!catalog.error} onChange={event => setModelChoice(event.target.value)}>
-            {!modelId && <option value="">Loading model options…</option>}
-            {(catalog.data?.models || []).map(model => <option key={model.id} value={model.id}>{model.label}{model.status === 'disabled' ? ' (AI off)' : model.status === 'unconfigured' ? ' (needs setup)' : ''}</option>)}
+          <Field label="Report review option"><select value={modelId} disabled={!!busy || catalog.loading || !!catalog.error} onChange={event => setModelChoice(event.target.value)}>
+            {!modelId && <option value="">No qualified AI option yet — standard summary available</option>}
+            {choices.map(model => <option key={model.id} value={model.id}>{model.business_label}{model.eligible ? '' : ' · evaluation only'}</option>)}
           </select></Field>
-          <button className="primary" disabled={!!busy || !modelId || !!catalog.error} onClick={() => load('single')}>Generate AI insights</button>
-          <button className="secondary" disabled={!!busy || catalog.data?.comparison_model_ids?.length !== 3} onClick={() => load('compare')}>Compare all three</button>
+          <button className="primary" disabled={!!busy || !modelId || !!catalog.error} onClick={() => load('single')}>Generate review topics</button>
+          {(evaluation || choices.length === 3) && <button className="secondary" disabled={!!busy || catalog.data?.comparison_model_ids?.length !== 3} onClick={() => load('compare')}>Compare review options</button>}
         </div>
-        <p className="hint">The three models use one report snapshot and run sequentially. Switching models can take a few minutes. Keep this page open while the selected model starts.</p>
-        {insight.model_label && <p className="report-model-source"><strong>{insight.model_label}</strong> · {insightOutcome(insight)} · {(insight.elapsed_ms / 1000).toFixed(2)} s</p>}
+        {modelId && <><p><strong>{purpose(modelId)}</strong> <small>({quality(modelId)?.label})</small></p><p className="hint">{quality(modelId)?.description}</p><p className="info-strip">{confidence(modelId)}. This describes reviewed usefulness, not the accuracy of this particular answer.</p></>}
+        {!evaluation && !choices.length && <p className="info-strip">AI options stay hidden until enough usefulness reviews meet an approved confidence threshold. You can use the standard summary now.</p>}
+        {insight.model_label && <p className="report-model-source"><strong>{purpose(insight.model_id)}</strong> <small>({insight.model_label})</small> · {insightOutcome(insight)} · {(insight.elapsed_ms / 1000).toFixed(2)} s</p>}
         <p className="hint">{insight.message}{insight.cached ? ' Reused for this same report snapshot.' : ''}</p>
         <ol className="report-observations">{insight.observations.map(item => <li key={item.metric_id}><a href={`#metric-${item.metric_id}`}><strong>{item.fact}</strong></a><p>{item.suggested_action}</p></li>)}</ol>
         <div className="info-strip">Advisory only. Management reviews the evidence and decides what to do. This report cannot change requests, approvals or schedules.</div>
-        {insight.run_id && <div className="report-feedback"><span>Was this summary useful?</span><button className="secondary compact" disabled={!!busy} onClick={() => rate('useful')}>Useful</button><button className="secondary compact" disabled={!!busy} onClick={() => rate('needs_work')}>Needs work</button></div>}
+        {insight.run_id && insight.source === 'ai' && <div className="report-feedback"><span>Was this summary useful?</span><button className="secondary compact" disabled={!!busy} onClick={() => rate('useful')}>Useful</button><button className="secondary compact" disabled={!!busy} onClick={() => rate('needs_work')}>Needs work</button></div>}
       </section>
       {result.comparison && <section className="report-comparison" aria-labelledby="comparison-title">
         <div className="report-review-heading"><div><span className="eyebrow">SAME REPORT · THREE MODELS</span><h2 id="comparison-title">Model comparison</h2></div>
           <button className="secondary compact" onClick={downloadComparison}>Download comparison</button></div>
         <p className="hint">Elapsed time includes model loading and validation, excludes report queries and audit writes. It is not a throughput benchmark. Each fallback is labelled below.</p>
         <div className="report-comparison-grid">{result.comparison.results.map(item => <article className="panel form-panel report-model-result" key={item.model_id}>
-          <h3>{item.model_label}</h3><p className="report-model-outcome"><strong>{insightOutcome(item)}</strong></p>
+          <h3>{purpose(item.model_id)}</h3><p className="hint">({item.model_label}) · {confidence(item.model_id)}</p><p className="report-model-outcome"><strong>{insightOutcome(item)}</strong></p>
           <p className="hint">{item.attempted ? 'Provider request made' : 'No new provider request'} · {(item.elapsed_ms / 1000).toFixed(2)} s</p>
           <p className="hint">{item.message}</p>
           <ol className="report-observations">{item.observations.map(observation => <li key={observation.metric_id}>
             <a href={'#metric-' + observation.metric_id}><strong>{observation.fact}</strong></a><p>{observation.suggested_action}</p>
           </li>)}</ol>
-          {item.run_id && <div className="report-feedback"><span>Rate {item.model_label}</span>
+          {item.run_id && item.source === 'ai' && <div className="report-feedback"><span>Rate this review</span>
             <button className="secondary compact" disabled={!!busy} aria-pressed={ratings[item.run_id] === 'useful'} onClick={() => rate('useful', item.run_id, item.model_label)}>Useful</button>
             <button className="secondary compact" disabled={!!busy} aria-pressed={ratings[item.run_id] === 'needs_work'} onClick={() => rate('needs_work', item.run_id, item.model_label)}>Needs work</button>
           </div>}
         </article>)}</div>
       </section>}
+      {feedbackDraft && <form className="panel form-panel" onSubmit={event => {event.preventDefault();rate('needs_work',feedbackDraft.runId,feedbackDraft.label,{reason:feedbackDraft.reason,comment:feedbackDraft.comment})}}>
+        <h2>Help improve this review</h2><Field label="What needs work? *"><select required value={feedbackDraft.reason} onChange={event => setFeedbackDraft({...feedbackDraft,reason:event.target.value})}>
+          <option value="missing_topic">Important topic missing</option><option value="incorrect">Incorrect or misleading</option><option value="not_helpful">Not helpful for my task</option><option value="unclear">Unclear explanation</option><option value="other">Other issue</option>
+        </select></Field><Field label="What was wrong, and what would help? *"><textarea required minLength={5} maxLength={2000} value={feedbackDraft.comment} onChange={event => setFeedbackDraft({...feedbackDraft,comment:event.target.value})}/></Field>
+        <p className="hint">Feedback is saved for human review and versioned re-testing. It does not automatically retrain a model.</p><button disabled={!!busy}>Save feedback</button><button type="button" className="secondary" onClick={() => setFeedbackDraft(null)}>Cancel</button>
+      </form>}
       <section className="panel form-panel report-notes"><h2>How to read this report</h2><ul>{report.limitations.map(line => <li key={line}>{line}</li>)}</ul></section>
       <section className="panel"><div className="panel-heading"><div><h2>Report evidence</h2><p>Figures are calculated by the backend. AI only selects review topics.</p></div></div>
         <div className="table-wrap"><table><thead><tr><th scope="col">Metric</th><th scope="col">Value</th><th scope="col">Definition</th></tr></thead><tbody>{report.metrics.map(metric => <tr id={`metric-${metric.id}`} key={metric.id}><th scope="row">{metric.label}</th><td>{reportValue(metric)}</td><td>{metric.definition}</td></tr>)}</tbody></table></div>
         <p className="hint report-reference">Report reference: {report.snapshot_id}</p>
       </section>
     </>}
+    <FeedbackReview key={JSON.stringify(ratings)} api={api}/>
   </div>
+}
+
+function FeedbackReview({api}) {
+  const queue=useQuery(api,'/reports/management/insights/feedback')
+  const [error,setError]=useState(''),[editing,setEditing]=useState(null),[note,setNote]=useState('')
+  async function resolve(event) { event.preventDefault();setError('');try { await api.request('/reports/management/insights/'+editing+'/review',{method:'POST',body:{status:'resolved',note}});setEditing(null);setNote('');queue.reload() } catch(failure){setError(failure.message)} }
+  return <details className="panel form-panel"><summary>Feedback review queue</summary><Feedback error={error || queue.error}/><p className="hint">Review reported issues, document corrections and re-test before changing a model or prompt.</p>
+    {(queue.data?.feedback || []).map(item => <article key={item.id}><h3>{item.feedback_reason?.replaceAll('_',' ')} · {item.review_status}</h3><p>{item.feedback_comment}</p><p className="hint">{item.period_from?.slice(0,10)} – {item.period_to?.slice(0,10)} · {item.prompt_version}</p>{item.review_note && <p>Review action: {item.review_note}</p>}
+      {item.review_status !== 'resolved' && <button className="secondary compact" onClick={() => {setEditing(item.id);setNote('')}}>Record review action</button>}</article>)}
+    {!queue.loading && !queue.data?.feedback?.length && <p>No issues reported yet.</p>}
+    {editing && <form onSubmit={resolve}><Field label="Correction or re-test action *"><textarea value={note} onChange={event => setNote(event.target.value)} required minLength={5} maxLength={2000}/></Field><button>Save resolution</button></form>}
+  </details>
 }

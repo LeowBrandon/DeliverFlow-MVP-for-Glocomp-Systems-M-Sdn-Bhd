@@ -1,0 +1,57 @@
+{
+  "dataset": "SYNTHETIC DO/SO/PO, clean/2-degree rotation/blur, 9 forms; 7 fields per form",
+  "client_samples": 0,
+  "accuracy_scope": "Exact normalized field matches against generated ground truth, not client accuracy or calibrated recognition confidence.",
+  "model_source_provenance": {
+    "ppocr-v3": {
+      "family": "ppocr-v3",
+      "hf_repository": "RapidAI/RapidOCR",
+      "hf_revision_queried": null,
+      "hf_access_error": "ProxyError",
+      "artifact_source": "verified official RapidOCR wheel fallback",
+      "files": {
+        "ch_PP-OCRv3_det_infer.onnx": "3439588c030faea393a54515f51e983d8e155b19a2e8aba7891934c1cf0de526",
+        "ch_PP-OCRv3_rec_infer.onnx": "897a3ededb38fee0dae2c1ccee38241f37df202c9509e3abca02e9217c5ee615",
+        "ch_ppocr_mobile_v2.0_cls_infer.onnx": "e47acedf663230f8863ff1ab0e64dd2d82b838fceb5957146dab185a89d6215c"
+      },
+      "client_form_validation": "pending"
+    },
+    "ppocr-v4": {
+      "family": "ppocr-v4",
+      "hf_repository": "RapidAI/RapidOCR",
+      "hf_revision_queried": null,
+      "hf_access_error": "ProxyError",
+      "artifact_source": "verified official RapidOCR wheel fallback",
+      "files": {
+        "ch_PP-OCRv4_det_infer.onnx": "d2a7720d45a54257208b1e13e36a8479894cb74155a5efe29462512d42f49da9",
+        "ch_PP-OCRv4_rec_infer.onnx": "48fc40f24f6d2a207a2b1091d3437eb3cc3eb6b676dc3ef9c37384005483683b",
+        "ch_ppocr_mobile_v2.0_cls_infer.onnx": "e47acedf663230f8863ff1ab0e64dd2d82b838fceb5957146dab185a89d6215c"
+      },
+      "client_form_validation": "pending"
+    }
+  },
+  "summary": [
+    {
+      "model_id": "ppocr-v3",
+      "forms": 9,
+      "correct_fields": 44,
+      "total_fields": 63,
+      "field_exact_match_pct": 69.84,
+      "character_error_rate_pct": 3.32,
+      "word_error_rate_pct": 28.07,
+      "median_inference_s": 1.157
+    },
+    {
+      "model_id": "ppocr-v4",
+      "forms": 9,
+      "correct_fields": 50,
+      "total_fields": 63,
+      "field_exact_match_pct": 79.37,
+      "character_error_rate_pct": 3.96,
+      "word_error_rate_pct": 40.06,
+      "median_inference_s": 1.617
+    }
+  ],
+  "recorded_date_myt": "2026-10-28",
+  "measurement": "Field exact matches after OCR plus fixed header parser; processing time excludes engine initialization. CPU only."
+}

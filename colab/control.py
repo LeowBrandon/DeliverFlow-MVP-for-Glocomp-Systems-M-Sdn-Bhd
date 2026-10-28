@@ -4,6 +4,7 @@ import json
 import os
 import shutil
 import signal
+import sys
 import subprocess
 import time
 import urllib.error
@@ -44,6 +45,17 @@ def install_project(root, node, project=None):
             env=environment, check=True)
     print('Building the DeliverFlow interface…', flush=True)
     subprocess.run(['npm', 'run', 'build'], cwd=project / 'frontend', env=environment, check=True)
+    install_ocr(root, project)
+
+
+def install_ocr(root, project):
+    root,project=Path(root),Path(project)
+    folder=root/'ocr-env';python=folder/'bin/python'
+    if not python.exists():subprocess.run([sys.executable,'-m','venv',str(folder)],check=True)
+    print('Installing private CPU form readers (no LLM model downloads)…',flush=True)
+    environment=dict(os.environ,PIP_CACHE_DIR=str(root/'pip-cache'))
+    subprocess.run([str(python),'-m','pip','install','-r',str(project/'ocr/requirements.txt')],check=True,env=environment)
+    subprocess.run([str(python),str(project/'ocr/setup_models.py'),'--destination',str(root/'ocr-models'),'--try-hf'],check=True,env=environment)
 
 
 def start_app(root, node, port=8000, public_url=None, token_hours=168, project=None):
@@ -58,7 +70,14 @@ def start_app(root, node, port=8000, public_url=None, token_hours=168, project=N
     environment = dict(os.environ, PATH=str(Path(node).parent) + os.pathsep + os.environ['PATH'],
         DELIVERFLOW_APP_STATE=str(state), POD_STORAGE_ROOT=str(state / 'pod-media'), DELIVERFLOW_PORT=str(port),
         DELIVERFLOW_COLAB_TOKEN_HOURS=str(token_hours), DELIVERFLOW_COLAB_LISTEN_HOST='0.0.0.0',
-        OLLAMA_API_URL='http://127.0.0.1:11434')
+        OLLAMA_API_URL='http://127.0.0.1:11434',OCR_PYTHON=str(root/'ocr-env/bin/python'),
+        OCR_MODEL_ROOT=str(root/'ocr-models'),DOCUMENT_STORAGE_ROOT=str(state/'scanned-documents'))
+    manifests=root/'model-manifests.json'
+    if manifests.exists():
+        models=json.loads(manifests.read_text())
+        for tag,prefix in [('gemma4:12b','AI_GEMMA4_12B'),('qwen3:4b','AI_QWEN3_4B'),('qwen3:8b','AI_QWEN3_8B')]:
+            digest=models.get(tag,{}).get('digest','').removeprefix('sha256:')
+            if len(digest)==64:environment[prefix+'_REVISION']=digest
     if public_url:
         environment['PUBLIC_BASE_URL'] = public_url
     log_path = root / 'app.log'
@@ -129,7 +148,7 @@ def backup_workspace(root):
         # PostgreSQL-WASM can preserve epoch timestamps in its initial files.
         # ZIP's representable dates start in 1980; clamp metadata, not contents.
         with zipfile.ZipFile(temporary, 'w', zipfile.ZIP_DEFLATED, strict_timestamps=False) as output:
-            for name in ['database', 'pod-media']:
+            for name in ['database', 'pod-media', 'scanned-documents']:
                 tree = root / 'workspace' / name
                 if not tree.exists():
                     continue
