@@ -140,7 +140,7 @@ export async function startApplication({state,project=fileURLToPath(new URL('../
       const report=await managementReport(db,{from:today.slice(0,8)+'01',to:today});
       try{await service.prepareDefault(report);}catch(error){console.error('Default model preparation:',error.message);}
     }
-    await writeFile(join(state,'app-ready.json'),JSON.stringify({port:server.address().port,status:service.status(),started_at:new Date().toISOString(),can_renew_access:true,listen_host:listenHost,browser_check_version:1}));
+    await writeFile(join(state,'app-ready.json'),JSON.stringify({port:server.address().port,status:service.status(),started_at:new Date().toISOString(),can_renew_access:true,listen_host:listenHost,browser_check_version:1,features_version:'w8-forms-v1',source_commit:process.env.DELIVERFLOW_SOURCE_COMMIT??null}));
     async function stop(){
       if(stopped)return;stopped=true;
       if(server){server.closeAllConnections();await new Promise(r=>server.close(r));}

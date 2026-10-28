@@ -72,6 +72,8 @@ def start_app(root, node, port=8000, public_url=None, token_hours=168, project=N
         DELIVERFLOW_COLAB_TOKEN_HOURS=str(token_hours), DELIVERFLOW_COLAB_LISTEN_HOST='0.0.0.0',
         OLLAMA_API_URL='http://127.0.0.1:11434',OCR_PYTHON=str(root/'ocr-env/bin/python'),
         OCR_MODEL_ROOT=str(root/'ocr-models'),DOCUMENT_STORAGE_ROOT=str(state/'scanned-documents'))
+    version=project.parent/'source-version.json'
+    if version.exists():environment['DELIVERFLOW_SOURCE_COMMIT']=json.loads(version.read_text())['commit']
     manifests=root/'model-manifests.json'
     if manifests.exists():
         models=json.loads(manifests.read_text())

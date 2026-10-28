@@ -151,6 +151,10 @@ The generated access tokens are private to this temporary workspace and expire a
 ''')
 code('''from google.colab import output
 APP_URL = output.eval_js(f'google.colab.kernel.proxyPort({APP_PORT}, {{cache:false}})')
+ready_marker = ROOT / 'workspace/app-ready.json'
+if globals().get('APP_PROCESS') is not None and APP_PROCESS.poll() is None and ready_marker.exists():
+    if json.loads(ready_marker.read_text()).get('source_commit') != SOURCE_COMMIT:
+        control.stop_process(APP_PROCESS)
 if 'APP_PROCESS' not in globals() or APP_PROCESS.poll() is not None:
     APP_PROCESS, APP_READY = control.start_app(ROOT, NODE, APP_PORT, public_url=APP_URL, token_hours=TOKEN_HOURS, project=PROJECT)
     print(APP_READY['status']['message'])
@@ -316,6 +320,7 @@ from pathlib import Path
 import html, importlib.util, json
 
 TOKEN_HOURS = 168
+EXPECTED_APP_COMMIT = None
 if not all(name in globals() for name in ['ROOT', 'NODE', 'control', 'APP_PROCESS']):
     raise RuntimeError('Run this cell in the original DeliverFlow notebook with its existing runtime. If that runtime is gone, use the full updated notebook and restore a workspace backup.')
 ROOT = Path(ROOT)
@@ -331,7 +336,7 @@ access_info = json.loads(access_file.read_text()) if access_file.exists() else {
 if (APP_PROCESS is not None and APP_PROCESS.poll() is None and ready.get('can_renew_access')
         and access_info.get('expires_hours') == TOKEN_HOURS and hasattr(control, 'renew_access')
         and hasattr(control, 'app_health') and ready.get('listen_host') == '0.0.0.0'
-        and ready.get('browser_check_version') == 1):
+        and ready.get('browser_check_version') == 1 and ready.get('source_commit') == EXPECTED_APP_COMMIT):
     control.renew_access(ROOT, APP_PROCESS)
 else:
     SOURCE_COMMIT = ''' + repr(commit) + '''
@@ -375,6 +380,7 @@ if not APP_BROWSER_VERIFIED:
     access_controls.offer_temporary_link(globals())
 '''
     recovery += "\nprint('Fresh seven-day tokens issued. Sign out in DeliverFlow and sign in with a new token. All earlier workspace role tokens are revoked. Colab runtime limits still apply.')\n"
+    recovery=recovery.replace('EXPECTED_APP_COMMIT = None','EXPECTED_APP_COMMIT = '+repr(commit))
     compile(recovery, 'DeliverFlow_Upgrade_Access.py', 'exec')
     args.recovery_output.parent.mkdir(parents=True, exist_ok=True)
     args.recovery_output.write_text(recovery)
