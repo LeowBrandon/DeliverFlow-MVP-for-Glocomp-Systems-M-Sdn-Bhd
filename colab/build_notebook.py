@@ -355,7 +355,7 @@ Loads the exact fixed app revision, repairs OCR setup, then leaves model/app
 startup to the remaining original notebook cells. Does not require an app DB.
 """
 from pathlib import Path
-import importlib.util
+import importlib.util,json
 if 'ROOT' not in globals():
     raise RuntimeError('Run the original notebook first through its failed installation cell, then run this repair in that same notebook.')
 if globals().get('APP_PROCESS') is not None and APP_PROCESS.poll() is None:
