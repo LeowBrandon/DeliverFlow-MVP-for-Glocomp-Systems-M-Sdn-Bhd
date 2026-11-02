@@ -154,7 +154,7 @@ def ocr_interpreter(root,uv=None):
         if supported_ocr_python(executable):return executable
     print('Preparing private CPython 3.12 for OCR (the notebook kernel stays unchanged)…',flush=True)
     command,env=uv if uv is not None else ocr_uv(root)
-    setup_step(root,'ocr-python',command+['python','install','3.12.12'],env)
+    setup_step(root,'ocr-python',command+['python','install','--no-bin','3.12.12'],env)
     executable=subprocess.check_output(command+['python','find','--managed-python','3.12.12'],text=True,env=env,timeout=15).strip()
     if not supported_ocr_python(executable):raise RuntimeError('Could not prepare supported OCR Python 3.12')
     return executable
