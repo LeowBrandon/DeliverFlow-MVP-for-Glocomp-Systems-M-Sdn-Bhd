@@ -6,6 +6,8 @@ import os
 from pathlib import Path
 import tempfile
 import unittest
+import venv
+import sys
 from unittest.mock import patch
 import urllib.error
 import zipfile
@@ -21,8 +23,33 @@ class SourceTests(unittest.TestCase):
             self.assertFalse(control.supported_ocr_python('python'))
         with patch.object(control.subprocess,'check_output',return_value='[3,12]'):
             self.assertTrue(control.supported_ocr_python('python'))
-        with tempfile.TemporaryDirectory() as folder,patch.object(control,'supported_ocr_python',side_effect=lambda p:str(p)=='python3.12'),patch.object(control.shutil,'which',side_effect=lambda p:p),patch.object(control.subprocess,'run') as run:
-            self.assertEqual(control.ocr_interpreter(folder),'python3.12');run.assert_not_called()
+        with tempfile.TemporaryDirectory() as folder:
+            managed=Path(folder)/'runtime/ocr-python/cpython-3.12.12-test/bin/python3.12';managed.parent.mkdir(parents=True);managed.touch()
+            with patch.object(control,'supported_ocr_python',return_value=True),patch.object(control,'ocr_uv',side_effect=AssertionError('Do not download cached Python')):
+                self.assertEqual(control.ocr_interpreter(folder),managed)
+
+    def test_partial_ocr_environment_with_supported_python_but_no_pip_is_rejected(self):
+        with tempfile.TemporaryDirectory() as folder:
+            target=Path(folder)/'ocr-env';venv.EnvBuilder(with_pip=False).create(target)
+            self.assertTrue(control.supported_ocr_python(target/'bin/python'))
+            self.assertFalse(control.usable_ocr_environment(target))
+            # Even a global pip on PYTHONPATH must not make a broken venv appear ready.
+            import pip
+            with patch.dict(os.environ,{'PYTHONPATH':str(Path(pip.__file__).parents[1])}):
+                self.assertFalse(control.usable_ocr_environment(target))
+
+    def test_setup_failure_preserves_the_actual_child_error_in_saved_notebook_output(self):
+        with tempfile.TemporaryDirectory() as folder:
+            with self.assertRaisesRegex(RuntimeError,'ensurepip is unavailable'):
+                control.setup_step(folder,'ocr-environment',[sys.executable,'-c','import sys;print("ensurepip is unavailable");sys.exit(1)'])
+            self.assertIn('ensurepip is unavailable',(Path(folder)/'setup-logs/ocr-environment.log').read_text())
+
+    def test_unrecognised_directory_is_preserved_before_download_or_cleanup(self):
+        with tempfile.TemporaryDirectory() as folder:
+            target=Path(folder)/'ocr-env';target.mkdir();file=target/'user-data';file.write_text('preserve')
+            with patch.object(control,'ocr_uv',side_effect=AssertionError('No downloads for unknown directory')):
+                with self.assertRaisesRegex(RuntimeError,'preserved'):control.install_ocr(folder,folder)
+            self.assertEqual(file.read_text(),'preserve')
     def fixture(self):
         data={'backend/package.json':b'{"private":true}', 'frontend/src/App.jsx':b'export default function App(){}'}
         stream=io.BytesIO()

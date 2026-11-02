@@ -13,6 +13,7 @@ parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--commit', default='HEAD')
 parser.add_argument('--output', type=Path, default=BASE / 'colab/DeliverFlow.ipynb')
 parser.add_argument('--recovery-output', type=Path, help='Optional upgrade cell for an older running Colab notebook')
+parser.add_argument('--setup-repair-output', type=Path, help='Optional exact-source repair for a notebook that failed before app startup')
 args = parser.parse_args()
 commit = subprocess.check_output(['git', 'rev-parse', args.commit + '^{commit}'], cwd=BASE, text=True).strip()
 original = subprocess.check_output(['git', 'archive', '--format=zip', '--prefix=deliverflow/', commit], cwd=BASE)
@@ -79,6 +80,8 @@ print('App entry point:', 'backend/scripts/colabServer.js')
 md('''## 2. Install the runtime and app
 
 The pinned official Ollama/Node archives keep the SHA-256 and TLS verification used in your successful Colab run. The app uses this repository's lockfiles and a persistent PostgreSQL-WASM workspace database. No separate database service or credentials are needed.
+
+OCR uses private CPython 3.12 and a separately seeded pip environment. It does not need Colab's system `python3.12-venv` or `ensurepip` packages. Setup detects and repairs incomplete OCR environments, retaining workspace data and model downloads. If a step fails, its captured error and `setup-logs/` file identify the actual cause.
 ''')
 code('''def load_helper(name):
     spec = importlib.util.spec_from_file_location('deliverflow_app_' + name, PROJECT / 'colab' / (name + '.py'))
@@ -343,6 +346,40 @@ path=args.output
 path.parent.mkdir(parents=True, exist_ok=True)
 path.write_text(json.dumps(doc,indent=1,ensure_ascii=False))
 print(path,path.stat().st_size,'bytes;',len(cells),'cells')
+
+if args.setup_repair_output:
+    source_cell=next(''.join(c['source']) for c in cells if c['cell_type']=='code' and 'SNAPSHOT_BASE64 = ' in ''.join(c['source']))
+    repair='''"""Run in the original notebook after setup failed. Retains its runtime files.
+
+Loads the exact fixed app revision, repairs OCR setup, then leaves model/app
+startup to the remaining original notebook cells. Does not require an app DB.
+"""
+from pathlib import Path
+import importlib.util
+if 'ROOT' not in globals():
+    raise RuntimeError('Run the original notebook first through its failed installation cell, then run this repair in that same notebook.')
+if globals().get('APP_PROCESS') is not None and APP_PROCESS.poll() is None:
+    raise RuntimeError('The app is already running. This repair is for failed setup; use the normal update procedure for a running app.')
+ROOT=Path(ROOT)
+if not ROOT.is_dir():raise RuntimeError('The original runtime directory is unavailable. Use the fixed full notebook if the runtime was deleted.')
+SOURCE_COMMIT='''+repr(commit)+'''
+SOURCE_ROOT=Path('/content/deliverflow-repository-'+SOURCE_COMMIT[:10])
+'''+source_cell+'''
+def load_helper(name):
+    spec=importlib.util.spec_from_file_location('deliverflow_fixed_'+name,PROJECT/'colab'/(name+'.py'))
+    module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module);return module
+runtime=load_helper('runtime')
+control=load_helper('control')
+browser=load_helper('browser')
+access_controls=load_helper('access')
+NODE,OLLAMA=runtime.install_runtime(ROOT)
+control.install_project(ROOT,NODE,project=PROJECT)
+print('SETUP REPAIRED. Continue with Step 3 (optional restore), then Step 4 (models) and Step 5 (start DeliverFlow). Do not rerun the earlier source-loading cells.')
+'''
+    compile(repair,'DeliverFlow_Fix_Setup.py','exec')
+    args.setup_repair_output.parent.mkdir(parents=True,exist_ok=True)
+    args.setup_repair_output.write_text(repair)
+    print(args.setup_repair_output,args.setup_repair_output.stat().st_size,'bytes; failed-setup repair')
 
 if args.recovery_output:
     source_cell = next(''.join(c['source']) for c in cells if c['cell_type']=='code' and 'SNAPSHOT_BASE64 = ' in ''.join(c['source']))

@@ -13,6 +13,20 @@ Prepared 2 November 2026. Covers PP-OCRv3, PP-OCRv4, Qwen3 4B, Qwen3 8B and Gemm
 
 The uploaded W8 notebook stopped during OCR dependency installation; its traceback came from Python 3.13. The updated interpreter-selection path was checked with a real Python 3.13 process and successfully installed private CPython 3.12.12. The new notebook contains an exact committed app snapshot, including migration 024, rather than runtime source overlays.
 
+The later uploaded Business Evaluation notebook exposed a second issue: its system `python3.12 -m venv` failed before pip was installed. A version check alone did not establish a usable environment. Setup now uses private CPython 3.12.12 with `uv venv --seed`, checks that pip is actually inside the environment, and rebuilds recognised partial environments. It does not rely on Colab's system venv/ensurepip packages. Child-process failures include the actual captured error and a private `setup-logs/` file. The complete dependency installation, artifact verification, both real OCR readers and a repeat setup have been checked from a Python 3.13 process.
+
+If setup already failed in your active notebook, download **DeliverFlow_Fix_Setup.py**, add a new code cell immediately after the failed installation cell, and run:
+
+```python
+from google.colab import files
+uploaded = files.upload()  # Select DeliverFlow_Fix_Setup.py only.
+if set(uploaded) != {'DeliverFlow_Fix_Setup.py'}:
+    raise RuntimeError('Select only DeliverFlow_Fix_Setup.py')
+exec(compile(uploaded['DeliverFlow_Fix_Setup.py'], 'DeliverFlow_Fix_Setup.py', 'exec'), globals())
+```
+
+Wait for **SETUP REPAIRED**, then continue with **Step 3 (optional restore)**, **Step 4 (models)** and **Step 5 (start DeliverFlow)**. The repair retains the current runtime's downloads and workspace directory, loads the exact fixed source revision and completes installation. Do not rerun the earlier source-loading cells afterward; those cells in the older notebook still select the old source. This repair is for installation failures before the app starts. If the runtime was deleted, use the fixed full notebook instead.
+
 The app/model files and workspace database remain on temporary Colab disk. An access token does not extend the runtime lifetime. Back up the workspace before deleting a runtime. The new notebook can restore an existing workspace backup, including confirmed forms. Source changes are on the existing feature branch; this does not merge main or deploy company infrastructure.
 
 ## What the scores mean

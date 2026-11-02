@@ -51,16 +51,46 @@ def install_project(root, node, project=None):
 def install_ocr(root, project):
     root,project=Path(root),Path(project)
     folder=root/'ocr-env';python=folder/'bin/python'
-    interpreter=ocr_interpreter(root)
-    if python.exists() and not supported_ocr_python(python):
-        print('Replacing only the incompatible OCR virtual environment; workspace records and model files are retained.',flush=True)
-        if folder.is_symlink():raise RuntimeError('OCR environment must not be a symbolic link')
-        shutil.rmtree(folder)
-    if not python.exists():subprocess.run([str(interpreter),'-m','venv',str(folder)],check=True)
+    if folder.is_symlink():raise RuntimeError('OCR environment must not be a symbolic link')
+    if not usable_ocr_environment(folder):
+        if folder.exists() and (not folder.is_dir() or (any(folder.iterdir()) and not (folder/'pyvenv.cfg').is_file())):
+            raise RuntimeError('OCR environment directory contains unrecognised files; it was preserved.')
+        command,environment=ocr_uv(root)
+        interpreter=ocr_interpreter(root,uv=(command,environment))
+        if folder.exists():
+            # A failed `python -m venv` can leave a supported executable without pip.
+            # Only replace a recognisable virtual environment or an empty directory.
+            print('Rebuilding the incomplete OCR environment. Workspace records and model files are retained.',flush=True)
+            shutil.rmtree(folder)
+        setup_step(root,'ocr-environment',command+['venv','--python',str(interpreter),'--seed',str(folder)],environment)
+        if not usable_ocr_environment(folder):raise RuntimeError('OCR environment was created without working isolated pip; inspect setup-logs/ocr-environment.log')
     print('Installing private CPU form readers (no LLM model downloads)…',flush=True)
     environment=dict(os.environ,PIP_CACHE_DIR=str(root/'pip-cache'))
-    subprocess.run([str(python),'-m','pip','install','-r',str(project/'ocr/requirements.txt')],check=True,env=environment)
-    subprocess.run([str(python),str(project/'ocr/setup_models.py'),'--destination',str(root/'ocr-models'),'--try-hf'],check=True,env=environment)
+    setup_step(root,'ocr-dependencies',[str(python),'-I','-m','pip','install','-r',str(project/'ocr/requirements.txt')],environment)
+    setup_step(root,'ocr-models',[str(python),'-I',str(project/'ocr/setup_models.py'),'--destination',str(root/'ocr-models'),'--try-hf'],environment)
+    setup_step(root,'ocr-import-check',[str(python),'-I','-c','import rapidocr_onnxruntime,onnxruntime,fitz,PIL; print("Both OCR readers can be imported")'],environment)
+    print('OCR environment, dependencies and verified model artifacts are ready.',flush=True)
+
+
+def setup_step(root,name,command,environment=None):
+    """Capture child output so a saved Colab error includes the actual failure."""
+    logs=Path(root)/'setup-logs';logs.mkdir(parents=True,exist_ok=True,mode=0o700)
+    path=logs/(name+'.log')
+    with path.open('w') as stream:
+        path.chmod(0o600)
+        result=subprocess.run(command,env=environment,stdout=stream,stderr=subprocess.STDOUT)
+    if result.returncode:
+        tail=path.read_text(errors='replace')[-8000:]
+        raise RuntimeError(f'{name} failed (exit {result.returncode}). Full log: {path}\n{tail}')
+
+
+def usable_ocr_environment(folder):
+    folder=Path(folder)
+    if folder.is_symlink() or not (folder/'pyvenv.cfg').is_file():return False
+    script='import sys,pip,ssl; from pathlib import Path; assert sys.version_info[0]==3 and 10<=sys.version_info[1]<=12; assert sys.prefix!=sys.base_prefix; assert Path(pip.__file__).resolve().is_relative_to(Path(sys.prefix).resolve())'
+    try:
+        return subprocess.run([str(folder/'bin/python'),'-I','-c',script],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=15).returncode==0
+    except (OSError,subprocess.SubprocessError):return False
 
 
 def supported_ocr_python(executable):
@@ -70,19 +100,30 @@ def supported_ocr_python(executable):
     except (OSError,subprocess.SubprocessError,ValueError,IndexError):return False
 
 
-def ocr_interpreter(root):
-    """The notebook kernel may be 3.13; keep OCR on supported CPython 3.12."""
+def ocr_uv(root):
+    """Private environment creator and pip seeder; does not use system ensurepip."""
     root=Path(root)
-    managed=list((root/'runtime/ocr-python').glob('cpython-3.12.12-*/bin/python3.12'))
-    for executable in [root/'ocr-env/bin/python',*managed,sys.executable,shutil.which('python3.12'),shutil.which('python3.11'),shutil.which('python3.10')]:
-        if executable and supported_ocr_python(executable):return executable
-    print('Preparing private CPython 3.12 for OCR (the notebook kernel stays unchanged)…',flush=True)
     tool=root/'runtime/uv-tool';tool.mkdir(parents=True,exist_ok=True)
-    env=dict(os.environ,UV_PYTHON_INSTALL_DIR=str(root/'runtime/ocr-python'),UV_CACHE_DIR=str(root/'uv-cache'),UV_NATIVE_TLS='true')
-    subprocess.run([sys.executable,'-m','pip','install','--cache-dir',str(root/'pip-cache'),'--target',str(tool),'uv==0.9.7'],check=True)
-    env['PYTHONPATH']=str(tool)
-    subprocess.run([sys.executable,'-m','uv','python','install','3.12.12'],check=True,env=env)
-    executable=subprocess.check_output([sys.executable,'-m','uv','python','find','--managed-python','3.12.12'],text=True,env=env).strip()
+    env=dict(os.environ,UV_PYTHON_INSTALL_DIR=str(root/'runtime/ocr-python'),UV_CACHE_DIR=str(root/'uv-cache'),UV_NATIVE_TLS='true',UV_PYTHON_DOWNLOADS='manual',PYTHONPATH=str(tool))
+    command=[sys.executable,'-m','uv']
+    try:ready=subprocess.check_output(command+['--version'],env=env,text=True,stderr=subprocess.DEVNULL,timeout=10).strip()=='uv 0.9.7'
+    except (OSError,subprocess.SubprocessError):ready=False
+    if not ready:
+        print('Installing the private OCR environment tool…',flush=True)
+        setup_step(root,'ocr-environment-tool',[sys.executable,'-m','pip','install','--cache-dir',str(root/'pip-cache'),'--upgrade','--target',str(tool),'uv==0.9.7'])
+        if subprocess.check_output(command+['--version'],env=env,text=True,timeout=10).strip()!='uv 0.9.7':raise RuntimeError('Unexpected OCR environment tool version')
+    return command,env
+
+
+def ocr_interpreter(root,uv=None):
+    """Use complete private CPython, independent of Colab's system venv packages."""
+    root=Path(root)
+    for executable in (root/'runtime/ocr-python').glob('cpython-3.12.12-*/bin/python3.12'):
+        if supported_ocr_python(executable):return executable
+    print('Preparing private CPython 3.12 for OCR (the notebook kernel stays unchanged)…',flush=True)
+    command,env=uv if uv is not None else ocr_uv(root)
+    setup_step(root,'ocr-python',command+['python','install','3.12.12'],env)
+    executable=subprocess.check_output(command+['python','find','--managed-python','3.12.12'],text=True,env=env,timeout=15).strip()
     if not supported_ocr_python(executable):raise RuntimeError('Could not prepare supported OCR Python 3.12')
     return executable
 
