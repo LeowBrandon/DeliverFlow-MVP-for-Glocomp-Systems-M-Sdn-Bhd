@@ -15,6 +15,8 @@ The uploaded W8 notebook stopped during OCR dependency installation; its traceba
 
 The later uploaded Business Evaluation notebook exposed a second issue: its system `python3.12 -m venv` failed before pip was installed. A version check alone did not establish a usable environment. Setup now uses private CPython 3.12.12 with `uv venv --seed`, checks that pip is actually inside the environment, and rebuilds recognised partial environments. It does not rely on Colab's system venv/ensurepip packages. Child-process failures include the actual captured error and a private `setup-logs/` file. The complete dependency installation, artifact verification, both real OCR readers and a repeat setup have been checked from a Python 3.13 process.
 
+The v2 upload then stopped at `Unexpected OCR environment tool version`. The old `python -m uv` launcher can choose a global executable before the private target's binary. This was reproduced with a private uv 0.9.7 package and global uv 0.12.23. v3 executes the absolute private `runtime/uv-tool/bin/uv` path, parses the semantic version while allowing official build metadata, and still rejects other versions. The detected path/output are saved in `setup-logs/ocr-tool-version.json`. Installation now also runs both real OCR readers on a synthetic image and checks the frontend build and backend syntax before printing `SETUP CHECKS PASSED`. It does not claim GPU inference was tested by those installation checks.
+
 If setup already failed in your active notebook, download **DeliverFlow_Fix_Setup.py**, add a new code cell immediately after the failed installation cell, and run:
 
 ```python

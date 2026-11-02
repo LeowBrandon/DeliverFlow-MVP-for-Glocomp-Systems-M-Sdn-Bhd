@@ -1,3 +1,4 @@
 rapidocr_onnxruntime==1.4.4
 PyMuPDF==1.26.7
 huggingface_hub==0.36.0
+Pillow>=10.1,<14

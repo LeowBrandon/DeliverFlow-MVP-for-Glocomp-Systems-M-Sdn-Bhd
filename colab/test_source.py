@@ -18,6 +18,23 @@ import control
 
 
 class SourceTests(unittest.TestCase):
+    def test_uv_version_accepts_official_build_suffix_but_rejects_other_versions(self):
+        for output,expected in [('uv 0.9.7','0.9.7'),('uv 0.9.7 (abc123 2025-11-01)','0.9.7'),('uv 0.9.7 (x86_64-unknown-linux-gnu)','0.9.7'),('uv 0.9.70','0.9.70'),('uv 0.12.23 (x86_64-unknown-linux-gnu)','0.12.23'),('unexpected version',None)]:
+            with self.subTest(output=output),patch.object(control.subprocess,'run',return_value=SimpleNamespace(returncode=0,stdout=output,stderr='')):
+                self.assertEqual(control.ocr_uv_version('/private/bin/uv')[0],expected)
+
+    def test_uv_uses_absolute_private_binary_despite_a_conflicting_global_install(self):
+        with tempfile.TemporaryDirectory() as folder:
+            binary=Path(folder)/'runtime/uv-tool/bin/uv';binary.parent.mkdir(parents=True)
+            binary.write_text('#!/bin/sh\nprintf "uv 0.9.7 (abc123 2025-11-01)\\n"\n');binary.chmod(0o700)
+            global_bin=Path(folder)/'global';global_bin.mkdir();other=global_bin/'uv'
+            other.write_text('#!/bin/sh\nprintf "uv 0.12.23\\n"\n');other.chmod(0o700)
+            with patch.dict(os.environ,{'PATH':str(global_bin)+os.pathsep+os.environ['PATH']}),patch.object(control,'setup_step',side_effect=AssertionError('Correct private tool must be reused')):
+                command,_=control.ocr_uv(folder)
+            self.assertEqual(command,[str(binary)])
+            diagnostic=json.loads((Path(folder)/'setup-logs/ocr-tool-version.json').read_text())
+            self.assertEqual(diagnostic['detected_version'],'0.9.7')
+
     def test_ocr_python_313_is_not_reused_and_312_is_supported(self):
         with patch.object(control.subprocess,'check_output',return_value='[3,13]'):
             self.assertFalse(control.supported_ocr_python('python'))

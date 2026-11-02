@@ -1,6 +1,7 @@
 """Process controls for the interactive DeliverFlow Colab application."""
 from pathlib import Path
 import json
+import re
 import os
 import shutil
 import signal
@@ -46,6 +47,20 @@ def install_project(root, node, project=None):
     print('Building the DeliverFlow interface…', flush=True)
     subprocess.run(['npm', 'run', 'build'], cwd=project / 'frontend', env=environment, check=True)
     install_ocr(root, project)
+    verify_installation(root,node,project)
+
+
+def verify_installation(root,node,project):
+    root,project=Path(root),Path(project)
+    index=project/'frontend/dist/index.html'
+    if not index.is_file() or 'id="root"' not in index.read_text():raise RuntimeError('The frontend build did not produce the DeliverFlow page')
+    setup_step(root,'backend-syntax-check',[str(node),'--check',str(project/'backend/scripts/colabServer.js')])
+    environment=dict(os.environ,PYTHONNOUSERSITE='1');environment.pop('PYTHONPATH',None)
+    setup_step(root,'ocr-inference-check',[str(root/'ocr-env/bin/python'),str(project/'ocr/selfcheck.py'),'--models',str(root/'ocr-models'),'--output',str(root/'setup-checks/ocr.json')],environment)
+    evidence={'passed':True,'frontend_built':True,'backend_syntax_checked':True,'both_ocr_readers_executed':True,
+      'ocr':json.loads((root/'setup-checks/ocr.json').read_text()),'gpu_insight_models':'Not checked by installation; checked in the following model-start and app cells.'}
+    (root/'setup-checks/installation.json').write_text(json.dumps(evidence,indent=2))
+    print('SETUP CHECKS PASSED: frontend build, backend syntax and real inference with both OCR readers.',flush=True)
 
 
 def install_ocr(root, project):
@@ -104,15 +119,32 @@ def ocr_uv(root):
     """Private environment creator and pip seeder; does not use system ensurepip."""
     root=Path(root)
     tool=root/'runtime/uv-tool';tool.mkdir(parents=True,exist_ok=True)
-    env=dict(os.environ,UV_PYTHON_INSTALL_DIR=str(root/'runtime/ocr-python'),UV_CACHE_DIR=str(root/'uv-cache'),UV_NATIVE_TLS='true',UV_PYTHON_DOWNLOADS='manual',PYTHONPATH=str(tool))
-    command=[sys.executable,'-m','uv']
-    try:ready=subprocess.check_output(command+['--version'],env=env,text=True,stderr=subprocess.DEVNULL,timeout=10).strip()=='uv 0.9.7'
-    except (OSError,subprocess.SubprocessError):ready=False
-    if not ready:
+    env=dict(os.environ,UV_PYTHON_INSTALL_DIR=str(root/'runtime/ocr-python'),UV_CACHE_DIR=str(root/'uv-cache'),UV_NATIVE_TLS='true',UV_PYTHON_DOWNLOADS='manual')
+    # `python -m uv` can choose a binary from the kernel's scripts directory
+    # before the adjacent --target directory, even when PYTHONPATH points here.
+    executable=tool/'bin/uv';command=[str(executable)]
+    version,observed=ocr_uv_version(executable,env)
+    if version!='0.9.7':
         print('Installing the private OCR environment tool…',flush=True)
         setup_step(root,'ocr-environment-tool',[sys.executable,'-m','pip','install','--cache-dir',str(root/'pip-cache'),'--upgrade','--target',str(tool),'uv==0.9.7'])
-        if subprocess.check_output(command+['--version'],env=env,text=True,timeout=10).strip()!='uv 0.9.7':raise RuntimeError('Unexpected OCR environment tool version')
+        version,observed=ocr_uv_version(executable,env)
+    logs=root/'setup-logs';logs.mkdir(parents=True,exist_ok=True,mode=0o700)
+    diagnostic=logs/'ocr-tool-version.json'
+    diagnostic.write_text(json.dumps({'executable':str(executable),'expected_version':'0.9.7','detected_version':version,'version_output':observed},indent=2));diagnostic.chmod(0o600)
+    if version!='0.9.7':
+        raise RuntimeError(f'Private OCR tool check failed: expected uv 0.9.7 at {executable}; observed {observed!r}. Diagnostic: {diagnostic}')
+    print('Private OCR tool verified: '+observed,flush=True)
     return command,env
+
+
+def ocr_uv_version(executable,environment=None):
+    try:
+        result=subprocess.run([str(executable),'--version'],env=environment,text=True,capture_output=True,timeout=10)
+        observed=(result.stdout or result.stderr).strip()
+        # Official builds can append a target or commit/date in parentheses.
+        match=re.fullmatch(r'uv\s+(\d+\.\d+\.\d+)(?:\s+\([^\r\n]*\))?',observed)
+        return (match.group(1) if result.returncode==0 and match else None),observed
+    except (OSError,subprocess.SubprocessError) as error:return None,type(error).__name__+': '+str(error)
 
 
 def ocr_interpreter(root,uv=None):
