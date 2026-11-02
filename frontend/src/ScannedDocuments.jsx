@@ -7,17 +7,19 @@ export default function ScannedDocuments({api}) {
  const list=useQuery(api,'/documents'),[selected,setSelected]=useState(''),[file,setFile]=useState(null),[type,setType]=useState('DO')
  const doc=useQuery(api,selected?'/documents/'+selected:null)
  const [error,setError]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false)
+ const [origin,setOrigin]=useState('synthetic')
  const [review,setReview]=useState(null),[model,setModel]=useState(''),[confirmed,setConfirmed]=useState(false),[source,setSource]=useState('')
  useEffect(()=>{if(doc.data?.status!=='processing')return;const timer=setInterval(doc.reload,2000);return ()=>clearInterval(timer)},[doc.data?.status,doc.reload])
  useEffect(()=>{let active=true,url='';if(!selected)return
   api.documentFile(selected).then(blob=>{url=URL.createObjectURL(blob);if(active)setSource({id:selected,url});else URL.revokeObjectURL(url)}).catch(failure=>{if(active)setError(failure.message)})
   return()=>{active=false;if(url)URL.revokeObjectURL(url)}
  },[api,selected])
- async function upload(event) {event.preventDefault();setBusy(true);setError('');setNotice('');try{const r=await api.uploadDocument(file,type);setSelected(r.id);setReview(null);setModel('');setConfirmed(false);list.reload()}catch(failure){setError(failure.message)}finally{setBusy(false)}}
+ async function upload(event) {event.preventDefault();setBusy(true);setError('');setNotice('');try{const r=await api.uploadDocument(file,type,origin);setSelected(r.id);setReview(null);setModel('');setConfirmed(false);list.reload()}catch(failure){setError(failure.message)}finally{setBusy(false)}}
  async function save(event) {event.preventDefault();setBusy(true);setError('');try{await api.request('/documents/'+selected+'/review',{method:'POST',body:{model_id:model,fields:review,confirmed}});setNotice('Reviewed form saved. Only confirmed fields can contribute to report summaries.');doc.reload();list.reload()}catch(failure){setError(failure.message)}finally{setBusy(false)}}
  return <div><PageHeading eyebrow="DOCUMENTS" title="Scanned forms">Read paper DO, SO and PO forms, compare two readings and confirm the information before it enters report summaries.</PageHeading>
   <Feedback error={error||list.error||doc.error} notice={notice}/>
   <form className="panel form-panel" onSubmit={upload}><h2>Upload a scanned form</h2><Field label="Form type"><select value={type} onChange={e=>setType(e.target.value)}><option value="DO">Delivery Order</option><option value="SO">Sales Order</option><option value="PO">Purchase Order</option></select></Field>
+   <Field label="Evaluation source"><select value={origin} onChange={e=>setOrigin(e.target.value)}><option value="synthetic">Synthetic test form</option><option value="client_sample">Client sample for review</option><option value="unknown">Unknown / exclude from client evidence</option></select></Field>
    <Field label="PNG, JPEG or PDF *"><input type="file" accept="image/png,image/jpeg,application/pdf" required onChange={e=>setFile(e.target.files[0])}/></Field><p className="hint">Up to 10 MB and five pages. Read locally using two OCR models. Model scores are not verified extraction accuracy.</p><button disabled={busy||!file}>Read and compare</button>
   </form>
   <section className="panel form-panel"><h2>Saved forms</h2>{list.data?.documents?.map(item=><button key={item.id} className="secondary" onClick={()=>{setSelected(item.id);setReview(null);setModel('');setConfirmed(false)}}>{item.file_name} · {item.status}</button>)}{!list.loading&&!list.data?.documents?.length&&<p>No scanned forms yet.</p>}</section>

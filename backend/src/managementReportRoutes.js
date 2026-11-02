@@ -7,10 +7,16 @@ import {createConfiguredInsightService} from './services/insightProvider.js';
 import {insightJobRouter} from './services/insightJobs.js';
 import {qualityCatalog,authorizeInsight,saveFeedback,feedbackQueue,reviewFeedback} from './services/insightQuality.js';
 import {randomUUID} from 'node:crypto';
+import {performanceDashboard,saveDecisionReview} from './services/modelPerformance.js';
 
 // Mounted after bearer authentication and Management/Admin authorization.
 export function managementReportRouter(db, service = createConfiguredInsightService()) {
   const router = Router();
+  router.get('/evaluation',async(req,res)=>res.json(await performanceDashboard(db,service)));
+  router.post('/insights/:runId/decision-review',async(req,res)=>{
+    check(/^[a-f0-9-]{36}$/.test(req.params.runId),400,'Invalid insight ID');
+    res.json(await saveDecisionReview(db,req.user,req.params.runId,req.body));
+  });
   router.get('/models',async(req,res)=>res.json(service.catalog?await qualityCatalog(db,service):{default_model_id:null,models:[],comparison_model_ids:[]}));
   router.get('/insights/feedback',async(req,res)=>res.json({feedback:await feedbackQueue(db)}));
   router.post('/insights/:runId/review',async(req,res)=>{check(/^[a-f0-9-]{36}$/.test(req.params.runId),400,'Invalid insight ID');res.json(await reviewFeedback(db,req.user,req.params.runId,req.body));});
@@ -27,7 +33,7 @@ export function managementReportRouter(db, service = createConfiguredInsightServ
     reportPeriod({from:req.body.from,to:req.body.to});
     await authorizeInsight(db,service,req.body);
     const report = await managementReport(db, reportPeriod({from:req.body.from,to:req.body.to}));
-    res.json({report, insight: await auditedInsight(db, service, report, req.user,modelId,{evaluation:req.body.evaluation===true})});
+    res.json({report,baseline:standardSummary(report,'standard'), insight: await auditedInsight(db, service, report, req.user,modelId,{evaluation:req.body.evaluation===true})});
   });
   router.post('/insights/compare',async(req,res)=>{
     bodyObject(req.body,['from','to','evaluation']);

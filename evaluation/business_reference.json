@@ -1,0 +1,49 @@
+{
+  "version": "synthetic-business-reference-v1",
+  "client_approved": false,
+  "defined_before_current_benchmark": true,
+  "scope": "Developer-proposed priorities on synthetic reports; use independent client review for acceptance.",
+  "cases": {
+    "backlog": {
+      "use_case": "delivery_follow_up",
+      "required_metrics": [
+        "past_due_requests",
+        "pending_approval",
+        "approved_unscheduled"
+      ],
+      "expected_human_decision": "Ask approvers to clear pending requests and Logistics to schedule or verify the flagged records; confirm status before describing delays."
+    },
+    "missing_estimates": {
+      "use_case": "cost_coverage",
+      "required_metrics": [
+        "missing_estimates",
+        "estimated_cost_rm"
+      ],
+      "expected_human_decision": "Request missing estimates from the responsible team before drawing a complete budget conclusion; known estimates are partial."
+    },
+    "all_completed": {
+      "use_case": "delivery_follow_up",
+      "required_metrics": [
+        "completed_requests",
+        "completion_rate"
+      ],
+      "expected_human_decision": "Verify completion records with Logistics; a recorded completion rate does not establish on-time performance."
+    },
+    "upcoming": {
+      "use_case": "delivery_follow_up",
+      "required_metrics": [
+        "approved_unscheduled",
+        "outstanding_requests"
+      ],
+      "expected_human_decision": "Ask Logistics to review the upcoming schedule without calling future requests late."
+    },
+    "reviewed_scanned_forms": {
+      "use_case": "document_completeness",
+      "required_metrics": [
+        "reviewed_scanned_forms",
+        "scanned_forms_missing_amount"
+      ],
+      "expected_human_decision": "Check whether the missing amounts are expected for each form type; do not count forms as unique deliveries or actual expenditure."
+    }
+  }
+}

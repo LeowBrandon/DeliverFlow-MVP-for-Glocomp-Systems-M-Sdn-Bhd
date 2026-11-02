@@ -35,7 +35,8 @@ export function documentRouter(db,{env=process.env,runWorker}={}){
  router.get('/:id',async(req,res)=>{const d=await owned(req.params.id,req.user);res.json(d)});
  router.get('/:id/file',async(req,res)=>{const d=await owned(req.params.id,req.user);res.set({'Cache-Control':'no-store','Content-Disposition':'inline','X-Content-Type-Options':'nosniff'}).type(d.mime_type).send(await readFile(join(root,d.id+'.source')))});
  router.post('/',express.raw({type:['image/png','image/jpeg','application/pdf'],limit:'10mb'}),async(req,res)=>{
-  bodyObject(req.query,['name','type']);check(['DO','SO','PO'].includes(req.query.type),400,'Choose DO, SO or PO');
+  bodyObject(req.query,['name','type','origin']);check(['DO','SO','PO'].includes(req.query.type),400,'Choose DO, SO or PO');
+  const origin=req.query.origin??'unknown';check(['unknown','synthetic','client_sample'].includes(origin),400,'Invalid sample origin');
   check(typeof req.query.name==='string'&&req.query.name.length>0&&req.query.name.length<=180&&!/[\x00-\x1f/\\]/.test(req.query.name),400,'Invalid file name');
   check(Buffer.isBuffer(req.body)&&req.body.length>0,400,'Upload a PNG, JPEG or PDF file');
   const bytes=req.body,mime=bytes.subarray(0,5).toString()==='%PDF-'?'application/pdf':bytes.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]))?'image/png':bytes[0]===255&&bytes[1]===216&&bytes[2]===255?'image/jpeg':null;
@@ -46,7 +47,7 @@ export function documentRouter(db,{env=process.env,runWorker}={}){
   active=true;const id=randomUUID();
   try{
    await mkdir(root,{recursive:true,mode:0o700});await writeFile(join(root,id+'.source'),bytes,{mode:0o600});
-   await db.query("INSERT INTO scanned_documents(id,uploaded_by,file_name,mime_type,sha256,document_type,status) VALUES($1,$2,$3,$4,$5,$6,'processing')",[id,req.user.id,req.query.name,mime,createHash('sha256').update(bytes).digest('hex'),req.query.type]);
+   await db.query("INSERT INTO scanned_documents(id,uploaded_by,file_name,mime_type,sha256,document_type,status,sample_origin) VALUES($1,$2,$3,$4,$5,$6,'processing',$7)",[id,req.user.id,req.query.name,mime,createHash('sha256').update(bytes).digest('hex'),req.query.type,origin]);
   }catch(error){active=false;throw error;}
   res.status(202).json({id,status:'processing'});
   void(async()=>{try{

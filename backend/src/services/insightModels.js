@@ -47,7 +47,7 @@ export function createModelInsightService({env = process.env, fetchImpl = fetch,
       const profile = profiles.find(p => p.id === resolveModel(modelId));
       const started = clock();
       const output = await profile.service.generate(report, actor, options);
-      return {...output, model_revision:profile.revision??null, model_id: profile.id, model_label: profile.label,
+      return {...output, prompt_version:PROMPT_VERSION+(profile.config.structured?'/schema-v1':''),model_revision:profile.revision??null, model_id: profile.id, model_label: profile.label,
         model: profile.config.model ?? null, elapsed_ms: Math.max(0, clock() - started)};
     },
   };

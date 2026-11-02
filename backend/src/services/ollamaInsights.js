@@ -1,5 +1,5 @@
 import {createModelInsightService,INSIGHT_MODELS} from './insightModels.js';
-import {aiConfig,standardSummary,selectionSchema,insightMessages,validateSelection} from './managementInsights.js';
+import {aiConfig,standardSummary,selectionSchema,insightMessages,validateSelection,PROMPT_VERSION} from './managementInsights.js';
 
 // One shared inference slot includes loading and warm-up across all profiles.
 // Generic OpenAI-compatible servers use createModelInsightService directly.
@@ -55,7 +55,7 @@ export function createOllamaInsightService({env=process.env,fetchImpl=fetch,cloc
       if(!profile.config.enabled||profile.config.invalid||!report.metrics.some(m=>['eligible_requests','reviewed_scanned_forms'].includes(m.id)&&m.value>0))
         return original.generate(report,actor,profile.id,options);
       const fallback=(reason,attempted=false)=>({...standardSummary(report,reason),model_id:profile.id,model_label:profile.label,
-        model:profile.model,attempted,cached:false,elapsed_ms:Math.max(0,clock()-started)});
+        model:profile.model,prompt_version:PROMPT_VERSION+(profile.config.structured?'/schema-v1':''),model_revision:profile.expectedRevision??null,attempted,cached:false,elapsed_ms:Math.max(0,clock()-started)});
       if(active)return fallback('busy');
       active=true;let preparationAttempted=false;
       try{

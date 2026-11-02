@@ -39,11 +39,11 @@ def md(text):
 def code(text):
     cells.append(dict(cell_type='code',metadata={},execution_count=None,outputs=[],source=text.splitlines(keepends=True)))
 
-md('''# GitHub DeliverFlow app with integrated AI models
+md('''# DeliverFlow: OCR and business insight evaluation
 
 This notebook runs the **GitHub DeliverFlow app, its backend, workspace database and integrated three-model feature inside Colab**. Your laptop only opens the app in a browser. It is an interactive app launcher: it does not run the previous benchmark or delete weights after a model is used.
 
-Select **Runtime → Change runtime type → T4 GPU**, then choose **Runtime → Run all**. Setup downloads the models and builds the app; allow several minutes. When the app link appears, open it, sign in with the Colab workspace token below, and choose **Management reports**. All three models are available in the existing model selector and comparison cards. Qwen3 8B is selected by default.
+Select **Runtime → Change runtime type → T4 GPU**, then choose **Runtime → Run all**. Setup downloads the models and builds the app; allow several minutes. When the app link appears, open it, sign in with the Colab workspace token below, and choose **Management reports**. Use **Open evaluation workspace** to access all three models in the existing comparison cards. Qwen3 8B is the initial evaluation choice. **Model evaluation** shows the confidence and business-decision evidence for both OCR readers and all three insight models.
 
 The app uses a separate workspace with labelled sample records so reports are immediately available. Your earlier production/laptop database is not connected. The workspace database and model files remain on Colab's temporary disk while that runtime exists. Keep the runtime active while using the app; this is temporary personal hosting. Use the optional backup cell to save your database before deleting the runtime. The Colab proxy is the default app route. If that browser route is blocked, an optional button can enable a temporary public app link through Cloudflare; it explains the data/access implications before you click. The inference service stays private.
 
@@ -216,23 +216,60 @@ AI options are hidden from ordinary recommendations until the approved confidenc
 
 The form readers run on CPU, preserving the GPU for the report model. Setup tries Hugging Face and records provenance, with checksum-verified official RapidOCR package artifacts as the fallback.
 ''')
-md('''## Optional W8 validation runs
+md('''## Evaluate confidence, performance and business decisions
 
-Both switches below are off during normal Run all. OCR validation uses nine labelled synthetic forms and both CPU readers. The insight benchmark uses five synthetic report cases, a full generation warm-up and the current repository configuration. Its proposed topic rubric is not client-approved accuracy. Stop the app first with `control.stop_process(APP_PROCESS)` before running the exclusive GPU insight test; keep Ollama running. After testing, rerun the app-start cell to reopen DeliverFlow.
+Inside DeliverFlow, use **Scanned forms → confirm fields** and **Management reports → evaluation workspace → Evaluate business usefulness**. The new **Model evaluation** page shows both OCR readers and all three insight models, separate synthetic/client evidence, conservative review confidence and added value over the standard summary.
+
+For a controlled benchmark, set both switches below to **True** and run this cell. It reads nine labelled synthetic forms and evaluates five business-report cases twice per insight model, with separate full-generation warm-up and empty-data controls. The three use cases are **delivery follow-up**, **cost-estimate coverage** and **document completeness**. Calls run one model at a time on T4. Required-topic agreement uses a frozen developer reference; human usefulness remains unmeasured until reviewed.
+
+This temporarily pauses the app to prevent competing inference, then restarts it and displays fresh sign-in tokens. Finish current app operations first. Model downloads, documents and database are retained; Ollama keeps running. Both switches are off during normal Run all. The downloaded ZIP contains measured results, a readable HTML report, OCR confidence diagnostics and a blank decision review CSV. It excludes workspace credentials and business database backups.
 ''')
-code('''RUN_W8_OCR_VALIDATION = False
-RUN_W8_INSIGHT_VALIDATION = False
-import subprocess
-if RUN_W8_OCR_VALIDATION:
-    subprocess.run([str(ROOT / 'ocr-env/bin/python'),str(PROJECT / 'ocr/benchmark.py'),'--output',str(ROOT / 'w8-ocr-validation'),'--models',str(ROOT / 'ocr-models')],check=True)
-if RUN_W8_INSIGHT_VALIDATION:
-    if globals().get('APP_PROCESS') is not None and APP_PROCESS.poll() is None:
-        raise RuntimeError('Stop only the app first with control.stop_process(APP_PROCESS). Keep Ollama running and its model downloads intact.')
-    results = ROOT / 'w8-insight-results.json'
-    subprocess.run([str(NODE),str(PROJECT / 'evaluation/run_insights.mjs'),str(results)],cwd=PROJECT,check=True)
-    subprocess.run([sys.executable,str(PROJECT / 'evaluation/score_insights.py'),'--input',str(results),'--output',str(ROOT / 'w8-insight-agreement.json')],check=True)
-if not RUN_W8_OCR_VALIDATION and not RUN_W8_INSIGHT_VALIDATION:
-    print('Optional validation skipped. No new accuracy claim is made by normal app startup.')
+code('''RUN_OCR_EVALUATION = False
+RUN_INSIGHT_EVALUATION = False
+if RUN_OCR_EVALUATION or RUN_INSIGHT_EVALUATION:
+    evaluation_tools = load_helper('evaluation')
+    was_running = globals().get('APP_PROCESS') is not None and APP_PROCESS.poll() is None
+    if was_running:
+        print('Pausing the app for exclusive evaluation. Workspace data and weights are retained.')
+        control.stop_process(APP_PROCESS)
+    try:
+        EVALUATION_DIR, EVALUATION_ZIP = evaluation_tools.run_suite(ROOT, PROJECT, NODE, RUN_OCR_EVALUATION, RUN_INSIGHT_EVALUATION)
+        from IPython.display import HTML, display
+        display(HTML((EVALUATION_DIR / 'report/Business_Evaluation_Report.html').read_text()))
+        from google.colab import files
+        files.download(str(EVALUATION_ZIP))
+    finally:
+        if was_running:
+            APP_PROCESS, APP_INFO = control.start_app(ROOT, NODE, APP_PORT, public_url=globals().get('APP_URL'), token_hours=TOKEN_HOURS, project=PROJECT)
+            show_workspace_access()
+            print('App restarted. Sign in with a fresh token; earlier tokens were revoked.')
+else:
+    print('Optional benchmark skipped. Use Model evaluation in the app, or set both evaluation switches True for a controlled run.')
+''')
+md('''## Add human business reviews to the benchmark (optional)
+
+Open the downloaded `report/Business_Evaluation_Report.html`, compare every valid AI output with its standard summary and fill `report/business-reviews.csv`. Use `yes`/`no` for each check; comparison is `better`, `same`, `worse` or `cannot_judge`; decision is `follow_up`, `verify_data` or `no_action`. Include the next action, responsible team and evidence in `action_note`. Keep the synthetic labels and review keys unchanged. Both repetitions of a case need reviews before it contributes one independent usefulness result.
+
+Set the switch below to True and upload only the completed CSV. This updates the report and ZIP without rerunning models. App scorecards and this controlled benchmark are separate evidence sets; benchmark results are not inserted as client reviews.
+''')
+code('''UPLOAD_COMPLETED_REVIEW_SHEET = False
+if UPLOAD_COMPLETED_REVIEW_SHEET:
+    if 'EVALUATION_DIR' not in globals() or not (EVALUATION_DIR / 'insights.json').exists():
+        raise RuntimeError('Run the insight evaluation above in this runtime first.')
+    from google.colab import files
+    uploaded = files.upload()
+    if len(uploaded) != 1 or not next(iter(uploaded)).lower().endswith('.csv'):
+        raise RuntimeError('Select one completed business-reviews.csv file.')
+    review_content = next(iter(uploaded.values()))
+    if len(review_content) > 1024 * 1024:
+        raise RuntimeError('The review CSV exceeds 1 MB.')
+    review_path = EVALUATION_DIR / 'completed-business-reviews.csv'
+    review_path.write_bytes(review_content)
+    EVALUATION_ZIP = load_helper('evaluation').report(PROJECT, EVALUATION_DIR, review_path)
+    display(HTML((EVALUATION_DIR / 'report/Business_Evaluation_Report.html').read_text()))
+    files.download(str(EVALUATION_ZIP))
+else:
+    print('No review sheet uploaded. Human usefulness remains unmeasured until reviews are recorded.')
 ''')
 md('''## Renew workspace tokens without restarting (optional)
 
@@ -252,8 +289,8 @@ md('''## Use the models inside DeliverFlow
 
 1. Open **DeliverFlow**, paste your workspace token, and select **Open workspace**.
 2. Open **Management reports** in the sidebar, then select **Load report**.
-3. Choose **Qwen3 8B**, **Qwen3 4B**, or **Gemma 4 12B** in **AI model** and select **Generate AI insights**.
-4. Use **Compare all three** to display the three separate model cards for one report snapshot. Switching loads each model in turn; keep the page open while it works.
+3. Check **Open evaluation workspace**, choose a report review option (technical model names appear beside the outputs) and select **Generate review topics**.
+4. Use **Compare review options** to display all three model cards for one report snapshot. Switching loads each model in turn; keep the page open while it works. Record **Evaluate business usefulness** for each model and open **Model evaluation** to compare confidence, validity, latency and added business value.
 5. After generating with one model, wait at least ten seconds before repeating the same model or comparing all three; the existing per-model/user throttle remains active.
 
 These are fresh model calls from the app backend, not the saved Colab benchmark results. Qwen3 8B is the default from your previous results. The integrated backend uses a strict selection schema to prevent the earlier 4B input-copying response shape, while retaining the original output validator. This structured-response configuration still needs its first live run on your Colab session; local browser validation used controlled inference responses.

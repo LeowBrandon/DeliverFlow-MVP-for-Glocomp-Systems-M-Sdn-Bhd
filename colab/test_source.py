@@ -16,6 +16,13 @@ import control
 
 
 class SourceTests(unittest.TestCase):
+    def test_ocr_python_313_is_not_reused_and_312_is_supported(self):
+        with patch.object(control.subprocess,'check_output',return_value='[3,13]'):
+            self.assertFalse(control.supported_ocr_python('python'))
+        with patch.object(control.subprocess,'check_output',return_value='[3,12]'):
+            self.assertTrue(control.supported_ocr_python('python'))
+        with tempfile.TemporaryDirectory() as folder,patch.object(control,'supported_ocr_python',side_effect=lambda p:str(p)=='python3.12'),patch.object(control.shutil,'which',side_effect=lambda p:p),patch.object(control.subprocess,'run') as run:
+            self.assertEqual(control.ocr_interpreter(folder),'python3.12');run.assert_not_called()
     def fixture(self):
         data={'backend/package.json':b'{"private":true}', 'frontend/src/App.jsx':b'export default function App(){}'}
         stream=io.BytesIO()

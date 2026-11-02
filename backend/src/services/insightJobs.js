@@ -28,7 +28,7 @@ export function insightJobRouter(db,service) {
     void(async()=>{
       try{
         const report=await managementReport(db,period);
-        if(req.body.mode==='single')job.result={report,insight:await auditedInsight(db,service,report,job.actor,modelId,{evaluation:req.body.evaluation===true})};
+        if(req.body.mode==='single')job.result={report,baseline:standardSummary(report,'standard'),insight:await auditedInsight(db,service,report,job.actor,modelId,{evaluation:req.body.evaluation===true})};
         else{
           const results=[];
           for(const id of service.comparisonModelIds())results.push(await auditedInsight(db,service,report,job.actor,id,{refresh:true,evaluation:req.body.evaluation===true}));

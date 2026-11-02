@@ -3,6 +3,7 @@ import { Empty, Feedback, Field, PageHeading } from './components'
 import { reportPreset, reportValue, insightOutcome, comparisonDownload } from './managementReportModel'
 import { useQuery } from './hooks'
 import './managementReports.css'
+import {DecisionReview} from './ModelEvaluation'
 
 export default function ManagementReports({api}) {
   const [period, setPeriod] = useState(() => reportPreset('month'))
@@ -123,6 +124,8 @@ export default function ManagementReports({api}) {
         <ol className="report-observations">{insight.observations.map(item => <li key={item.metric_id}><a href={`#metric-${item.metric_id}`}><strong>{item.fact}</strong></a><p>{item.suggested_action}</p></li>)}</ol>
         <div className="info-strip">Advisory only. Management reviews the evidence and decides what to do. This report cannot change requests, approvals or schedules.</div>
         {insight.run_id && insight.source === 'ai' && <div className="report-feedback"><span>Was this summary useful?</span><button className="secondary compact" disabled={!!busy} onClick={() => rate('useful')}>Useful</button><button className="secondary compact" disabled={!!busy} onClick={() => rate('needs_work')}>Needs work</button></div>}
+        {evaluation && result.baseline && <details open><summary>Standard summary for the same evidence</summary><ol>{result.baseline.observations.map(o=><li key={o.metric_id}><strong>{o.fact}</strong><p>{o.suggested_action}</p></li>)}</ol></details>}
+        {evaluation && <DecisionReview key={insight.run_id} api={api} insight={insight}/>}
       </section>
       {result.comparison && <section className="report-comparison" aria-labelledby="comparison-title">
         <div className="report-review-heading"><div><span className="eyebrow">SAME REPORT · THREE MODELS</span><h2 id="comparison-title">Model comparison</h2></div>
@@ -139,6 +142,7 @@ export default function ManagementReports({api}) {
             <button className="secondary compact" disabled={!!busy} aria-pressed={ratings[item.run_id] === 'useful'} onClick={() => rate('useful', item.run_id, item.model_label)}>Useful</button>
             <button className="secondary compact" disabled={!!busy} aria-pressed={ratings[item.run_id] === 'needs_work'} onClick={() => rate('needs_work', item.run_id, item.model_label)}>Needs work</button>
           </div>}
+          {evaluation && <DecisionReview key={item.run_id} api={api} insight={item}/>}
         </article>)}</div>
       </section>}
       {feedbackDraft && <form className="panel form-panel" onSubmit={event => {event.preventDefault();rate('needs_work',feedbackDraft.runId,feedbackDraft.label,{reason:feedbackDraft.reason,comment:feedbackDraft.comment})}}>

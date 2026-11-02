@@ -1,0 +1,20 @@
+{
+  "sample_origin": "client_sample",
+  "split": "held_out_validation",
+  "label_review": "REPLACE with independent reference-check procedure and reviewer identifier",
+  "cases": [{
+    "id": "REPLACE-DO-001",
+    "path": "client-forms/REPLACE.png",
+    "document_type": "DO",
+    "fields": {
+      "reference_number": "REPLACE",
+      "so_number": "",
+      "po_number": "",
+      "customer_name": "REPLACE",
+      "delivery_address": "REPLACE",
+      "document_date": "2026-10-27",
+      "amount_rm": ""
+    },
+    "text": "REPLACE with an independently checked full transcription for CER/WER"
+  }]
+}

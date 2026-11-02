@@ -51,11 +51,40 @@ def install_project(root, node, project=None):
 def install_ocr(root, project):
     root,project=Path(root),Path(project)
     folder=root/'ocr-env';python=folder/'bin/python'
-    if not python.exists():subprocess.run([sys.executable,'-m','venv',str(folder)],check=True)
+    interpreter=ocr_interpreter(root)
+    if python.exists() and not supported_ocr_python(python):
+        print('Replacing only the incompatible OCR virtual environment; workspace records and model files are retained.',flush=True)
+        if folder.is_symlink():raise RuntimeError('OCR environment must not be a symbolic link')
+        shutil.rmtree(folder)
+    if not python.exists():subprocess.run([str(interpreter),'-m','venv',str(folder)],check=True)
     print('Installing private CPU form readers (no LLM model downloads)…',flush=True)
     environment=dict(os.environ,PIP_CACHE_DIR=str(root/'pip-cache'))
     subprocess.run([str(python),'-m','pip','install','-r',str(project/'ocr/requirements.txt')],check=True,env=environment)
     subprocess.run([str(python),str(project/'ocr/setup_models.py'),'--destination',str(root/'ocr-models'),'--try-hf'],check=True,env=environment)
+
+
+def supported_ocr_python(executable):
+    try:
+        version=json.loads(subprocess.check_output([str(executable),'-c','import sys,json;print(json.dumps(list(sys.version_info[:2])))'],text=True,timeout=10))
+        return version[0]==3 and 10<=version[1]<=12
+    except (OSError,subprocess.SubprocessError,ValueError,IndexError):return False
+
+
+def ocr_interpreter(root):
+    """The notebook kernel may be 3.13; keep OCR on supported CPython 3.12."""
+    root=Path(root)
+    managed=list((root/'runtime/ocr-python').glob('cpython-3.12.12-*/bin/python3.12'))
+    for executable in [root/'ocr-env/bin/python',*managed,sys.executable,shutil.which('python3.12'),shutil.which('python3.11'),shutil.which('python3.10')]:
+        if executable and supported_ocr_python(executable):return executable
+    print('Preparing private CPython 3.12 for OCR (the notebook kernel stays unchanged)…',flush=True)
+    tool=root/'runtime/uv-tool';tool.mkdir(parents=True,exist_ok=True)
+    env=dict(os.environ,UV_PYTHON_INSTALL_DIR=str(root/'runtime/ocr-python'),UV_CACHE_DIR=str(root/'uv-cache'),UV_NATIVE_TLS='true')
+    subprocess.run([sys.executable,'-m','pip','install','--cache-dir',str(root/'pip-cache'),'--target',str(tool),'uv==0.9.7'],check=True)
+    env['PYTHONPATH']=str(tool)
+    subprocess.run([sys.executable,'-m','uv','python','install','3.12.12'],check=True,env=env)
+    executable=subprocess.check_output([sys.executable,'-m','uv','python','find','--managed-python','3.12.12'],text=True,env=env).strip()
+    if not supported_ocr_python(executable):raise RuntimeError('Could not prepare supported OCR Python 3.12')
+    return executable
 
 
 def start_app(root, node, port=8000, public_url=None, token_hours=168, project=None):

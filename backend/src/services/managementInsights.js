@@ -148,7 +148,8 @@ export function createInsightService({ config = aiConfig(), fetchImpl = fetch, c
         const observations = validateSelection(data.choices[0].message.content, report);
         const result = { source: 'ai', advisory_only: true, reason: null, message: 'AI selected these review topics. Figures and wording come from verified report data. Review before acting.',
           summary: observations.map(o => o.fact).join(' '), observations, model: config.model,
-          prompt_version: config.structured ? PROMPT_VERSION+'/schema-v1' : PROMPT_VERSION, cached: false, attempted: true };
+          prompt_version: config.structured ? PROMPT_VERSION+'/schema-v1' : PROMPT_VERSION, cached: false, attempted: true,
+          usage: Object.fromEntries(Object.entries(data.usage??{}).filter(([key,value])=>['prompt_tokens','completion_tokens','total_tokens'].includes(key)&&Number.isInteger(value)&&value>=0)) };
         cache.set(key, { value: result, expires: clock() + config.cacheMs });
         if (cache.size > 128) cache.delete(cache.keys().next().value);
         return result;
@@ -166,10 +167,10 @@ export async function auditedInsight(db, service, report, actor, modelId, option
   const insight = await service.generate(report, actor, modelId, options);
   try {
     await db.query(`INSERT INTO ai_insight_runs
-      (id,actor_id,period_from,period_to,snapshot_id,prompt_version,model,source,fallback_reason,cached,latency_ms,evidence_ids,model_revision,evaluation_only)
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb,$13,$14)`,
+      (id,actor_id,period_from,period_to,snapshot_id,prompt_version,model,source,fallback_reason,cached,latency_ms,evidence_ids,model_revision,evaluation_only,attempted)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb,$13,$14,$15)`,
     [runId, actor.id, report.period.from, report.period.to, report.snapshot_id, insight.prompt_version ?? PROMPT_VERSION, insight.model ?? null,
-      insight.source, insight.reason, insight.cached ?? false, Date.now() - started, JSON.stringify(insight.observations.map(o => o.metric_id)),insight.model_revision??null,options?.evaluation===true]);
+      insight.source, insight.reason, insight.cached ?? false, Date.now() - started, JSON.stringify(insight.observations.map(o => o.metric_id)),insight.model_revision??null,options?.evaluation===true,insight.attempted??null]);
     return { ...insight, evaluation_only:options?.evaluation===true, run_id: runId };
   } catch {
     console.error('AI audit write failed');

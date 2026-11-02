@@ -1,10 +1,11 @@
 """Private, offline form OCR; no inference API or customer data leaves the host."""
 from pathlib import Path
-import argparse,hashlib,json,os,re,time
+import argparse,hashlib,json,os,re,time,importlib.metadata
 
 FIELDS=['reference_number','so_number','po_number','customer_name','delivery_address','document_date','amount_rm']
-def extract_fields(lines):
+def extract_fields(lines,scores=None,with_scores=False):
     fields={key:'' for key in FIELDS}
+    confidence={key:None for key in FIELDS}
     labels={'reference_number':r'(?:Document|Reference)\s*(?:Number|No\.?|#)',
       'so_number':r'SO\s*(?:Number|No\.?|#)','po_number':r'PO\s*(?:Number|No\.?|#)',
       'customer_name':r'(?:Customer|Company)(?:\s+Name)?','delivery_address':r'(?:Delivery\s+)?Address',
@@ -15,14 +16,22 @@ def extract_fields(lines):
         m=re.match(r'^\s*'+pattern+r'\s*[:：]?\s*(.*)$',line,re.I)
         if m:
           value=m.group(1).strip()
-          if not value and i+1<len(lines):value=lines[i+1].strip()
+          used=[i]
+          if not value and i+1<len(lines):value=lines[i+1].strip();used.append(i+1)
           fields[key]=value[:500]
+          if scores is not None and value:confidence[key]=min(scores[j] for j in used)
     if not fields['reference_number']:
-      fields['reference_number']=next((m.group(1).strip() for line in lines if (m:=re.match(r'^(?:DO|SO|PO)\s*(?:Number|No\.?|#)\s*[:：]?\s*(.+)$',line,re.I))), '')
+      for i,line in enumerate(lines):
+        if m:=re.match(r'^(?:DO|SO|PO)\s*(?:Number|No\.?|#)\s*[:：]?\s*(.+)$',line,re.I):
+          fields['reference_number']=m.group(1).strip()
+          if scores is not None:confidence['reference_number']=scores[i]
+          break
     if fields['document_date'] and not re.fullmatch(r'\d{4}-\d{2}-\d{2}',fields['document_date']):fields['document_date']=''
     amount=re.sub(r'(?i)RM|[,\s]','',fields['amount_rm'])
     fields['amount_rm']=amount if re.fullmatch(r'\d{1,10}(?:\.\d{1,2})?',amount) else ''
-    return fields
+    for key in FIELDS:
+      if not fields[key]:confidence[key]=None
+    return (fields,confidence) if with_scores else fields
 
 def pages(path):
     from PIL import Image,ImageOps
@@ -60,10 +69,13 @@ def recognize(path,model_root):
           entry={'text':str(content),'recognizer_score':round(float(score),4),'box':box}
           entries.append(entry);lines.append(str(content));scores.append(float(score))
         page_results.append(entries)
+      fields,field_scores=extract_fields(lines,scores,with_scores=True)
       baseline=json.loads((Path(__file__).parent/'synthetic_baseline.json').read_text())
       measured=next((r for r in baseline['summary'] if r['model_id']==name),None)
       outputs.append({'synthetic_validation':measured,'client_accuracy_pct':None,'model_id':name,'label':'Printed form reader '+('A' if name=='ppocr-v3' else 'B'),
-         'technical_name':'PP-OCRv3' if name=='ppocr-v3' else 'PP-OCRv4','pages':page_results,'fields':extract_fields(lines),
+         'technical_name':'PP-OCRv3' if name=='ppocr-v3' else 'PP-OCRv4','pages':page_results,'fields':fields,'field_recognizer_scores':field_scores,
+         'model_revision':hashlib.sha256(json.dumps(spec['files'],sort_keys=True).encode()).hexdigest(),
+         'pipeline_version':hashlib.sha256(Path(__file__).read_bytes()+json.dumps({p:importlib.metadata.version(p) for p in ['rapidocr_onnxruntime','onnxruntime','PyMuPDF','numpy','Pillow']},sort_keys=True).encode()).hexdigest(),
          'recognizer_score_pct':round(sum(scores)/len(scores)*100,1) if scores else None,
          'score_note':'Uncalibrated recognition score; not field accuracy. Human confirmation required.',
          'elapsed_s':round(time.monotonic()-start,3)})
