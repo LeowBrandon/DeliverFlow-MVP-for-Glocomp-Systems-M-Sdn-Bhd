@@ -1,4 +1,5 @@
 import {driverAppRouter} from './driverAppRoutes.js';
+import {publishDepartureStatus,departureStatusHistory} from './services/departureStatus.js';
 import { Router } from 'express';
 import {correctScheduleResources,requestScheduleRelease,scheduleChangeList,decideScheduleRelease} from './services/scheduleChanges.js';
 import { authenticate, allow } from './auth.js';
@@ -53,7 +54,9 @@ export function apiRouter(pool, insightService) {
   router.use('/reports/management', allow('MANAGEMENT', 'ADMIN'), managementReportRouter(pool, insightService));
   router.get('/business-details',allow('SALES','PROCUREMENT','PRODUCT','LOGISTICS','MANAGEMENT','ADMIN'),async(req,res)=>res.json(await businessDetails(pool)));
   router.get('/availability', allow('SALES', 'PROCUREMENT', 'PRODUCT', 'LOGISTICS', 'MANAGEMENT', 'ADMIN'), async (req, res) =>
-    res.json(await availability(pool, req.query, ['LOGISTICS','MANAGEMENT','ADMIN'].includes(req.user.role))));
+    res.set('Cache-Control','no-store').json(await availability(pool, req.query, ['LOGISTICS','MANAGEMENT','ADMIN'].includes(req.user.role))));
+  router.put('/availability/status',allow('LOGISTICS','MANAGEMENT'),async(req,res)=>res.json(await publishDepartureStatus(pool,req.user,req.body)));
+  router.get('/availability/status/history',allow('LOGISTICS','MANAGEMENT','ADMIN'),async(req,res)=>res.set('Cache-Control','no-store').json(await departureStatusHistory(pool,req.query)));
   router.post('/trips', allow('LOGISTICS','MANAGEMENT','ADMIN'), async (req,res) => res.status(201).json(await createTrip(pool,req.user,req.body)));
   router.post('/trips/:id/cancel', allow('LOGISTICS','MANAGEMENT','ADMIN'), async (req,res) => res.json(await cancelTrip(pool,req.user,id(req.params.id),req.body)));
   router.post('/requests/:id/trip', allow('LOGISTICS','MANAGEMENT','ADMIN'), async (req,res) => res.status(201).json(await assignTrip(pool,req.user,id(req.params.id),req.body)));

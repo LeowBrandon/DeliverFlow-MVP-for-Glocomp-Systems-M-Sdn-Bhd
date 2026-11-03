@@ -2,6 +2,7 @@ import { check } from '../errors.js';
 import { bodyObject, date, id, number, scheduleInput, text } from '../validation.js';
 import { transaction } from './deliveries.js';
 import {batchContext,batchRequest,notifyBatchSchedule} from './batches.js';
+import {applyPublishedStatuses} from './departureStatus.js';
 
 // Shared by legacy scheduling and trip operations. Serializes capacity/resource decisions.
 export const SCHEDULING_LOCK = 7512403;
@@ -124,7 +125,7 @@ export async function availability(pool, query, operational = false) {
     LEFT JOIN vehicles v ON v.id=s.vehicle_id LEFT JOIN app_users u ON u.id=s.driver_id
     WHERE s.trip_id IS NULL AND s.transport_mode='INTERNAL' AND s.status<>'CANCELLED' AND s.scheduled_start<$1::timestamptz+$3::int*INTERVAL '24 hours'
     AND s.scheduled_end>$1::timestamptz ORDER BY s.scheduled_start,s.id`,[start,operational,days])).rows;
-  const zones = [...new Set([...rows,...exclusive].map(r => r.delivery_zone).filter(Boolean))].sort();
+  const plannedZones = [...new Set([...rows,...exclusive].map(r => r.delivery_zone).filter(Boolean))].sort();
   const trips = rows.filter(r => (!zone || zoneKey(r.delivery_zone) === zoneKey(zone)) && (!vehicleType || r.vehicle_type === vehicleType)).map(r => {
     const remainingKg = Math.max(0, Math.round((Number(r.max_load_kg)-Number(r.used_kg))*100)/100);
     const remainingStops = Math.max(0,r.max_stops-r.used_stops);
@@ -142,6 +143,7 @@ export async function availability(pool, query, operational = false) {
     const status = +departure <= Date.now() ? 'DEPARTED' : !group.length ? reservations.length ? 'RESERVED' : 'NOT_PLANNED' : group.some(t => t.status === 'AVAILABLE') ? 'AVAILABLE' : group.some(t => t.status === 'LIMITED') ? 'LIMITED' : group.some(t => t.status === 'UNAVAILABLE') ? 'CHECK_LOGISTICS' : group.some(t => t.status === 'NO_FIT') ? 'NO_FIT' : 'FULL';
     return {run,departure,status,trips:group,reservations};
   })}));
-  return {date:day,zone,weight_kg:weight,vehicle_type:vehicleType,zones,runs:calendar[0].runs,days:calendar,settings,checked_at:new Date().toISOString()};
+  const zoneLists=await applyPublishedStatuses(db,calendar,zone,operational,plannedZones);
+  return {date:day,zone,weight_kg:weight,vehicle_type:vehicleType,...zoneLists,runs:calendar[0].runs,days:calendar,settings,checked_at:new Date().toISOString(),status_source:'MANUAL'};
   });
 }

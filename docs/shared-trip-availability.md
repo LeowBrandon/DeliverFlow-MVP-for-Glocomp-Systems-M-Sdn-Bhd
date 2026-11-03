@@ -1,5 +1,12 @@
 # Sales availability and shared trips
 
+> **Superseded status guidance, 3 November 2026:** Sales departure labels are now
+> published manually by Logistics/Management per date, departure and zone.
+> `runs[].capacity_status` and trip figures retain the previous calculation.
+> The older status descriptions below document the calculated-capacity model,
+> not current published Sales labels. See [manual-departure-status.md](manual-departure-status.md)
+> for migration 027, role permissions, stale-plan review and the API change.
+
 Implemented locally on 18 October 2026. This is a tested MVP, not client UAT sign-off.
 
 ## Daily operation

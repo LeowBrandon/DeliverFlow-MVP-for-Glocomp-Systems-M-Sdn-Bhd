@@ -2,6 +2,7 @@ export const roleNames = {SALES: 'Sales', PROCUREMENT: 'Procurement', PRODUCT: '
 export const isRequester = role => ['SALES', 'PROCUREMENT', 'PRODUCT'].includes(role)
 export const isOperational = role => ['LOGISTICS', 'MANAGEMENT', 'ADMIN'].includes(role)
 export const canReviewPriority = role => ['LOGISTICS','MANAGEMENT'].includes(role)
+export const canPublishDepartureStatus = role => ['LOGISTICS','MANAGEMENT'].includes(role)
 export const canManageResources = role => ['LOGISTICS', 'MANAGEMENT', 'ADMIN'].includes(role)
 export const isManager = role => ['MANAGEMENT', 'ADMIN'].includes(role)
 export const userAccessSnapshot = user => Object.fromEntries(['full_name','email','role','is_active','phone_number'].map(key=>[key,user[key] ?? null]))
@@ -9,15 +10,15 @@ export function filterUsers(users,{search='',role='',status=''}) {
   const term=search.trim().toLowerCase()
   return users.filter(user=>(!term || [user.full_name,user.email,user.phone_number].some(value=>String(value ?? '').toLowerCase().includes(term))) && (!role || user.role===role) && (!status || user.is_active===(status==='ACTIVE')))
 }
-export const availabilityNames = {AVAILABLE:'Capacity remains',LIMITED:'Limited capacity',FULL:'Full — planned trips',UNAVAILABLE:'Capacity not confirmed',NOT_PLANNED:'Schedule not confirmed'}
+export const availabilityNames = {AVAILABLE:'Available',LIMITED:'Limited',FULL:'Full',UNAVAILABLE:'Unavailable',NOT_PLANNED:'Not planned yet'}
 export function availabilityStatus(status) {
   return Object.hasOwn(availabilityNames,status) ? status : 'UNAVAILABLE'
 }
 export function availabilityLabel(status) {
-  return {RESERVED:'Vehicle fully reserved',NO_FIT:'Load does not fit',DEPARTED:'Departure closed',CHECK_LOGISTICS:'Check with Logistics'}[status] ?? availabilityNames[availabilityStatus(status)]
+  return {RESERVED:'Vehicle fully reserved',NO_FIT:'Load does not fit',DEPARTED:'Departure closed',CHECK_LOGISTICS:'Check with Logistics',NEEDS_REVIEW:'Needs review'}[status] ?? availabilityNames[availabilityStatus(status)]
 }
 export function availabilityReason(status) {
-  return {AVAILABLE:'Load and planned stop capacity remain. Route confirmation is required from Logistics; distance, travel time, unloading and customer time windows are not calculated here.',LIMITED:'Limited load or planned stop capacity remains. Route confirmation is required from Logistics before promising a delivery date.',FULL:'The matching planned shared trips have no remaining load or stop capacity. This does not mean the entire fleet is full; ask Logistics about another trip.',NOT_PLANNED:'No matching schedule has been confirmed. Capacity is unknown; check with Logistics.',RESERVED:'A whole vehicle is reserved for this interval. Capacity for an additional delivery or another vehicle must be confirmed by Logistics.',NO_FIT:'The entered shipment does not fit the remaining load on any matching trip. Ask Logistics about splitting delivery or another trip.',DEPARTED:'This departure time has passed.',UNAVAILABLE:'Vehicle capacity or a required vehicle/driver is not confirmed as usable. Check with Logistics.',CHECK_LOGISTICS:'Logistics must resolve a vehicle or driver availability issue.'}[status] ?? 'Capacity is not confirmed. Check with Logistics.'
+  return {AVAILABLE:'Logistics / Management has reviewed this zone and departure and published it as open for more delivery requests. Each request still needs approval and allocation.',LIMITED:'Some availability may remain. Check with Logistics before promising a date.',FULL:'Logistics / Management has marked this zone and departure as unable to accept more deliveries under the current plan.',NOT_PLANNED:'Logistics / Management has not confirmed availability for this zone and departure. This does not mean capacity is available.',UNAVAILABLE:'Logistics / Management has marked this zone and departure as not offering delivery.',NEEDS_REVIEW:'Resources, bookings or zone configuration changed after publication. Ask Logistics to review and publish the status again.',RESERVED:'A whole vehicle is reserved for this interval. Capacity for an additional delivery or another vehicle must be confirmed by Logistics.',NO_FIT:'The entered shipment does not fit the remaining load on any matching trip. Ask Logistics about splitting delivery or another trip.',DEPARTED:'This departure time has passed.',CHECK_LOGISTICS:'Logistics must resolve a vehicle or driver availability issue.'}[status] ?? 'Capacity is not confirmed. Check with Logistics.'
 }
 export function availabilityBookingCount(run) {
   return (run.reservations?.length ?? 0)+(run.trips ?? []).reduce((n,t)=>n+Math.max(0,t.max_stops-t.remaining_stops),0)

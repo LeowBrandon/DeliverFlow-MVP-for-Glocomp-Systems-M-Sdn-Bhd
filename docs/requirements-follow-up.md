@@ -1,5 +1,16 @@
 # Requirements follow-up
 
+## R116 — Human-published Delivery Schedule labels
+
+Implemented locally after the user approved per-date/departure/zone labels,
+Logistics and Management publishing, requester read-only access, audit history
+and re-review after plan changes. Migration `027_manual_departure_status.sql`
+is additive. Unpublished slots remain Not planned yet; changed plans require
+review; past departures close in Malaysia time. Calculated load/stops remain
+separate and all existing allocation/approval checks remain authoritative.
+See `manual-departure-status.md` for rollout and UAT. This does not claim the
+business database, current demo or customer environment has been updated.
+
 ## R009 — Management-controlled booking changes
 
 Implemented locally with migration `025_schedule_change_controls.sql`. Logistics
