@@ -119,3 +119,8 @@ export function filterRequests(rows, {search = '', status = '', type = '', date 
 export function localitySuggestions(rows=[],region='') {
   return region ? (rows ?? []).filter(row=>row.destination_region===region) : []
 }
+export const statusTitles={
+  REQUEST_APPROVED:'Request approved',REQUEST_REJECTED:'Request rejected',
+  COST_APPROVED:'Cost approved',COST_REJECTED:'Cost rejected',DELIVERY_FAILED:'Delivery attempt failed',
+  DELIVERY_OVERDUE:'Delivery Follow-up Required',
+}

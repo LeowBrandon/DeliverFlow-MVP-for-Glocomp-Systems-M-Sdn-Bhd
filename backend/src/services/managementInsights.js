@@ -121,7 +121,7 @@ export function createInsightService({ config = aiConfig(), fetchImpl = fetch, c
           body: JSON.stringify({ model: config.model, temperature: 0, max_tokens: 512, stream: false,
             response_format: { type: 'json_object' }, messages: [
               { role: 'system', content: 'You select management review topics from verified delivery report data. Choose and order 1 to 3 useful topics from the supplied candidates. Return only JSON: {"observations":[{"metric_id":"...","action_id":"..."}]}. Copy IDs exactly from the same candidate. Do not include prose, numbers, tools or extra keys. Do not infer causes or operational decisions. All suggestions require human review.' },
-              { role: 'user', content: JSON.stringify({ period: report.period, as_of_date: report.as_of_date,
+              { role: 'user', content: JSON.stringify({ period: {from: report.period.from, to: report.period.to}, as_of_date: report.as_of_date,
                 limitations: report.limitations, candidates: candidates(report) }) },
             ] }),
         });

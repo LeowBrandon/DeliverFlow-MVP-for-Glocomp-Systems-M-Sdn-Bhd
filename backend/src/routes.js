@@ -1,4 +1,6 @@
 import {outsourcingQuoteRouter} from './outsourcingQuoteRoutes.js';
+import {fleetRateCard,saveFleetRateCard,estimateOwnFleet,fleetPricingInput} from './services/ownFleetRates.js';
+import {projectFleetCostList,submitProjectFleetCost,decideProjectFleetCost} from './services/projectFleetCosts.js';
 import {deliveryRecords} from './services/deliveryRecords.js';
 import {actualCostDetail,saveActualCost} from './services/actualCosts.js';
 import {driverAppRouter} from './driverAppRoutes.js';
@@ -13,7 +15,7 @@ import { submit, detail, decide, schedule, transaction, CONFIG_LOCK, correctRequ
 import { saveConfiguration, savePricing, audit } from './services/configuration.js';
 import { availability, createTrip, assignTrip, cancelTrip } from './services/trips.js';
 import { check } from './errors.js';
-import { editResource, resourceList, resourceStatus } from './services/resources.js';
+import { editResource, reportVehicleBreakdown, resourceList, resourceStatus, saveDriverWorkingHours } from './services/resources.js';
 import { businessDetails,saveBusinessDetail,saveLocality,deleteLocality } from './services/businessDetails.js';
 import { managementReportRouter } from './managementReportRoutes.js';
 import { driverContactStore, saveDriverPhone } from './services/driverContacts.js';
@@ -43,6 +45,14 @@ export function apiRouter(pool, insightService) {
   router.get('/schedules/:id/media',allow('LOGISTICS','MANAGEMENT','ADMIN'),async(req,res)=>res.json(await listMedia(pool,id(req.params.id))));
   router.get('/pod-media/:id',allow('LOGISTICS','MANAGEMENT','ADMIN'),async(req,res)=>{const media=await readMedia(pool,id(req.params.id));res.set('Content-Disposition','inline').type(media.mime).send(media.bytes)});
   router.get('/notifications',allow('SALES','PROCUREMENT','PRODUCT','LOGISTICS','MANAGEMENT','ADMIN'),async(req,res)=>{const after=req.query.after===undefined?'0':id(req.query.after);res.json((await pool.query('SELECT id,delivery_request_id,pod_submission_id,order_snapshot,created_at FROM completion_notifications WHERE recipient_id=$1 AND id>$2 ORDER BY id LIMIT 100',[req.user.id,after])).rows)});
+  router.get('/status-notifications',allow('SALES','PROCUREMENT','PRODUCT','LOGISTICS','MANAGEMENT','ADMIN'),async(req,res)=>{
+    bodyObject(req.query,[]);
+    res.set('Cache-Control','no-store').json((await pool.query(`SELECT n.id,n.delivery_request_id,n.event_type,n.order_snapshot,n.details,n.created_at
+      FROM request_status_notifications n JOIN delivery_requests r ON r.id=n.delivery_request_id
+      WHERE n.recipient_id=$1 AND (r.requested_by=$1 OR $2 IN ('LOGISTICS','MANAGEMENT','ADMIN'))
+      AND (n.event_type NOT IN ('COST_APPROVED','COST_REJECTED') OR $2='LOGISTICS')
+      ORDER BY n.id DESC LIMIT 100`,[req.user.id,req.user.role])).rows);
+  });
   router.get('/request-updates',allow('SALES','PROCUREMENT','PRODUCT','LOGISTICS','MANAGEMENT','ADMIN'),async(req,res)=>{
     bodyObject(req.query,[]);
     res.set('Cache-Control','no-store').json((await pool.query('SELECT id,delivery_request_id,actor_id,actor_name,actor_role,amendment_type,reason,order_snapshot,changes,created_at FROM request_amendment_notifications WHERE recipient_id=$1 ORDER BY id DESC LIMIT 100',[req.user.id])).rows);
@@ -115,7 +125,23 @@ export function apiRouter(pool, insightService) {
     res.json((await pool.query('SELECT * FROM delivery_schedules WHERE id>$1 ORDER BY id LIMIT 100', [after])).rows);
   });
   const manageResources = allow('LOGISTICS', 'MANAGEMENT', 'ADMIN');
+  router.get('/project-fleet-costs',manageResources,async(req,res)=>res.json(await projectFleetCostList(pool,req.user,req.query)));
+  router.post('/requests/:id/project-fleet-costs',allow('LOGISTICS'),async(req,res)=>res.status(201).json(await submitProjectFleetCost(pool,req.user,id(req.params.id),req.body)));
+  router.post('/project-fleet-costs/:id/decision',allow('MANAGEMENT'),async(req,res)=>res.json(await decideProjectFleetCost(pool,req.user,id(req.params.id),req.body)));
+  router.get('/fleet-rates',manageResources,async(req,res)=>res.json(await fleetRateCard(pool)));
+  router.put('/config/fleet-rates',allow('MANAGEMENT','ADMIN'),async(req,res)=>res.json(await saveFleetRateCard(pool,req.user,req.body)));
+  router.post('/requests/:id/fleet-estimate',manageResources,async(req,res)=>{
+    const request=(await pool.query('SELECT destination_region FROM delivery_requests WHERE id=$1',[id(req.params.id)])).rows[0];
+    check(request,404,'Request not found');
+    res.json(await estimateOwnFleet(pool,request.destination_region,fleetPricingInput(req.body)));
+  });
+  router.post('/config/vehicles/:id/breakdowns',allow('LOGISTICS'),async(req,res)=>{
+    res.status(201).json(await reportVehicleBreakdown(pool,req.user,id(req.params.id),req.body));
+  });
   router.get('/config/drivers',manageResources,async(req,res)=>res.json(await resourceList(pool)));
+  router.put('/config/drivers/:id/working-hours',allow('LOGISTICS'),async(req,res)=>{
+    res.json(await saveDriverWorkingHours(pool,req.user,id(req.params.id),req.body));
+  });
   for(const [path,kind] of [['vehicles','vehicle'],['drivers','driver']]) {
     router.put(`/config/${path}/:id`,manageResources,async(req,res)=>res.json(await editResource(pool,req.user,kind,id(req.params.id),req.body)));
     router.patch(`/config/${path}/:id/status`,manageResources,async(req,res)=>res.json(await resourceStatus(pool,req.user,kind,id(req.params.id),req.body)));

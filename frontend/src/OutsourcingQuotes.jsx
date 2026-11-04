@@ -11,7 +11,7 @@ export function QuotationQueue({api,user,onOpen}) {
 export default function OutsourcingQuotes({api,user,request,draft,batchId}) {
  const [revision,setRevision]=useState(0),[openQuoteId,setOpenQuoteId]=useState(null)
  const latest=useQuery(api,draft?.details.transport_mode==='OUTSOURCED'?`/outsourcing-quotes?request_id=${request.id}&allocation_id=${draft.id}&limit=1`:null)
- return <section className="quotation-panel"><h3>Outsourcing quotation & Management approval</h3><p>Every new outsourced booking requires an unexpired Management-approved quotation for this saved plan. A used quotation cannot book another attempt. Internal fleet bookings keep their existing process.</p>
+ return <section className="quotation-panel"><h3>Outsourcing quotation & Management approval</h3><p>Every new outsourced booking requires an unexpired Management-approved quotation for this saved plan. A used quotation cannot book another attempt. Project / Event own-fleet costs have their own Management approval section.</p>
   {user.role==='LOGISTICS'&&draft?.details.transport_mode==='OUTSOURCED'&&<QueryState query={latest}>{latest.data&&<QuoteForm key={`${draft.id}:${draft.version}:${latest.data.quotes[0]?.id??'none'}`} api={api} request={request} draft={draft} latestId={latest.data.quotes[0]?.id??null} onSubmitted={id=>{setOpenQuoteId(id);setRevision(v=>v+1);latest.reload()}}/>}</QueryState>}
   {!draft&&<p className="hint">Save an outsourced allocation draft first to submit a quotation. Earlier booking quotations remain in the history below.</p>}
   {user.role!=='LOGISTICS'&&<p className="hint">Logistics submits the quotation and confirms the booking. Only Management may approve or reject the quotation; Admin cannot bypass this step.</p>}

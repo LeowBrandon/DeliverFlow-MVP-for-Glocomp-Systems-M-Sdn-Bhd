@@ -4,9 +4,11 @@ import { Empty, Feedback, Field, PageHeading } from './components'
 import { reportPreset, reportValue } from './managementReportModel'
 import './managementReports.css'
 import OutsourcingReport from './OutsourcingReport'
+import DeliveryPerformance from './DeliveryPerformance'
 
 export default function ManagementReports({api}) {
   const [period, setPeriod] = useState(() => reportPreset('month'))
+  const [region, setRegion] = useState('')
   const [result, setResult] = useState(null), [busy, setBusy] = useState('')
   const [error, setError] = useState(''), [notice, setNotice] = useState('')
   const sequence = useRef(0)
@@ -29,7 +31,8 @@ export default function ManagementReports({api}) {
   function load(generate = false) {
     setResult(null)
     perform(generate ? 'Preparing insights' : 'Loading report', async () => {
-      const data = await api.request(generate ? '/reports/management/insights' : `/reports/management?${new URLSearchParams(period)}`, generate ? {method: 'POST', body: period, timeoutMs: 45000} : {})
+      const scope = region.trim() ? {...period, region: region.trim()} : period
+      const data = await api.request(generate ? '/reports/management/insights' : `/reports/management?${new URLSearchParams(scope)}`, generate ? {method: 'POST', body: scope, timeoutMs: 45000} : {})
       return () => setResult(data)
     })
   }
@@ -47,21 +50,22 @@ export default function ManagementReports({api}) {
   }
   const report = result?.report, insight = result?.insight
   return <div className="management-reports">
-    <PageHeading eyebrow="MANAGEMENT" title="Management reports">Review delivery figures and the topics that need your attention.</PageHeading>
+    <PageHeading eyebrow="MANAGEMENT" title="Delivery Reports">Review delivery figures and the topics that need your attention.</PageHeading>
     <Feedback error={error} notice={notice}/>
     <form className="panel form-panel report-filter" onSubmit={event => {event.preventDefault(); load()}}>
       <div className="report-presets" aria-label="Report period presets">{[['today', 'Today'], ['week', 'Last 7 days'], ['month', 'Month to date']].map(([key, label]) => <button className="secondary compact" type="button" key={key} disabled={!!busy} onClick={() => changePeriod(reportPreset(key))}>{label}</button>)}</div>
       <div className="report-dates">
         <Field label="From"><input type="date" value={period.from} max={period.to || undefined} required disabled={!!busy} onChange={event => changePeriod({...period, from: event.target.value})}/></Field>
         <Field label="To"><input type="date" value={period.to} min={period.from || undefined} required disabled={!!busy} onChange={event => changePeriod({...period, to: event.target.value})}/></Field>
+        <Field label="State / region"><input value={region} placeholder="All regions" maxLength={100} disabled={!!busy} onChange={event => {setRegion(event.target.value); changePeriod(period)}}/></Field>
         <button className="primary" disabled={!!busy}>Load report</button>
       </div>
-      <p className="hint">Request metrics: requested dates. Outsourcing: scheduled start dates. Inclusive Malaysia dates · Maximum 366 days / 10,000 schedules.</p>
+      <p className="hint">Enter a state or region name as recorded on the request, such as Johor. Request metrics use requested dates. Scheduled deliveries use scheduled start dates. Dates are inclusive in Malaysia time.</p>
     </form>
     <p className="report-progress" role="status" aria-live="polite">{busy ? `${busy}…` : ''}</p>
     {!report && !busy && <div className="panel"><Empty title="Choose a period to start">Load the report to see recorded figures and a standard summary. AI-assisted insights are available when a model service is connected.</Empty></div>}
     {report && <>
-      <div className="report-snapshot"><h2>{report.period.from} – {report.period.to}</h2><p className="hint">Updated {new Date(report.generated_at).toLocaleString('en-MY', {timeZone: 'Asia/Kuala_Lumpur'})} MYT</p></div>
+      <div className="report-snapshot"><h2>{report.period.from} – {report.period.to}</h2><p className="hint">{report.period.region ?? 'All regions'} · Updated {new Date(report.generated_at).toLocaleString('en-MY', {timeZone: 'Asia/Kuala_Lumpur'})} MYT</p></div>
       <div className="allocation-actions"><button type="button" className="secondary" disabled={!!busy} onClick={()=>exportReport('pdf')}>Export PDF</button><button type="button" className="secondary" disabled={!!busy} onClick={()=>exportReport('xlsx')}>Export Excel</button></div>
       <div className="stat-grid">{['eligible_requests', 'pending_approval', 'approved_unscheduled', 'estimated_cost_rm'].map(id => {
         const metric = report.metrics.find(item => item.id === id)
@@ -70,6 +74,7 @@ export default function ManagementReports({api}) {
       {report.metrics.find(metric => metric.id === 'eligible_requests').value === 0 && <div className="info-strip">No eligible requests with a requested date in this period. Outsourcing uses scheduled start dates and may show different totals. Draft, rejected and cancelled requests remain visible in the evidence table.</div>}
       {report.costs&&<CostReport data={report.costs}/>}
       {report.outsourcing&&<OutsourcingReport key={report.snapshot_id} data={report.outsourcing}/>}
+      {report.performance&&<DeliveryPerformance key={report.snapshot_id} data={report.performance}/>}
       <section className="panel form-panel report-review" aria-labelledby="management-review-title">
         <div className="report-review-heading"><div><span className="eyebrow">{insight.source === 'ai' ? 'AI-ASSISTED INSIGHTS' : 'STANDARD SUMMARY'}</span><h2 id="management-review-title">Topics to review</h2></div><button className="primary" disabled={!!busy} onClick={() => load(true)}>Generate AI insights</button></div>
         <p className="hint">{insight.message}{insight.cached ? ' Reused for this same report snapshot.' : ''}</p>

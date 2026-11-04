@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import OwnFleetRates from './OwnFleetRates'
 import { useAction, useQuery } from './hooks'
 import { Badge, Empty, Feedback, Field, Icon, PageHeading, QueryState, Refresh } from './components'
 import { buildConditions, conditionDraft, conditionFields, money, operatorNames, roleNames, timeLabel } from './model'
@@ -64,7 +65,7 @@ function PricingCard({api, type, initial, onSaved}) {
 }
 export function Pricing({api}) {
   const query = useQuery(api, '/config/pricing')
-  return <><PageHeading eyebrow="MANAGEMENT" title="Delivery pricing" action={<Refresh onClick={query.reload}/>}>Configure approved rates used by the server to calculate delivery estimates.</PageHeading><div className="info-strip"><Icon name="lock"/><p>Estimate = base cost + cost per kilogram × declared shipment weight. Pricing changes do not alter existing requests or approval snapshots.</p></div><QueryState query={query}><div className="pricing-grid">{['NORMAL', 'PROJECT'].map(type => <PricingCard key={`${type}:${query.data?.find(r => r.delivery_type === type)?.updated_at ?? 'new'}`} api={api} type={type} initial={query.data?.find(r => r.delivery_type === type)} onSaved={query.reload}/>)}</div></QueryState></>
+  return <><PageHeading eyebrow="MANAGEMENT" title="Delivery pricing" action={<Refresh onClick={query.reload}/>}>Configure approved rates used by the server to calculate delivery estimates.</PageHeading><div className="info-strip"><Icon name="lock"/><p>Estimate = base cost + cost per kilogram × declared shipment weight. Pricing changes do not alter existing requests or approval snapshots.</p></div><OwnFleetRates api={api}/><h2>Request submission pricing</h2><QueryState query={query}><div className="pricing-grid">{['NORMAL', 'PROJECT'].map(type => <PricingCard key={`${type}:${query.data?.find(r => r.delivery_type === type)?.updated_at ?? 'new'}`} api={api} type={type} initial={query.data?.find(r => r.delivery_type === type)} onSaved={query.reload}/>)}</div></QueryState></>
 }
 
 export function ConfigurationAudit({api}) {

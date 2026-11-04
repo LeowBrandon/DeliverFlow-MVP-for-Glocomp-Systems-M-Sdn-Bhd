@@ -16,6 +16,8 @@ test('manual departure labels: publication, privacy, stale plans and scheduling 
     db=new pg.Pool({...pool.options,password:pool.options.password,options:`-c search_path=${schema}`});
     const dir=new URL('../../database/migrations/',import.meta.url);
     for(const file of (await readdir(dir)).filter(f=>/^\d{3}_.+\.sql$/.test(f)).sort())await db.query(await readFile(new URL(file,dir),'utf8'));
+  // Existing scheduling regressions exercise pre-039 approval requirements.
+  await db.query('ALTER TABLE delivery_requests ALTER COLUMN requires_project_cost_approval SET DEFAULT FALSE');
     const users={},tokens={};
     for(const role of ['SALES','PROCUREMENT','PRODUCT','LOGISTICS','MANAGEMENT','ADMIN','DRIVER']) {
       users[role]=(await db.query('INSERT INTO app_users(full_name,email,role) VALUES($1,$2,$1) RETURNING id',[role,role+'@departure.test.invalid'])).rows[0].id;

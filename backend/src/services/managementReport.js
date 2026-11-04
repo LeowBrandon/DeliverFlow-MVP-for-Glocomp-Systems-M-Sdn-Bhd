@@ -1,43 +1,71 @@
 import {costReport} from './costReport.js';
 import { createHash } from 'node:crypto';
 import { check } from '../errors.js';
-import { bodyObject, date } from '../validation.js';
+import { bodyObject, date, text } from '../validation.js';
 import {completedRequestSql} from './batches.js';
 import {outsourcingReport} from './outsourcingReport.js';
+import {deliveryPerformance} from './deliveryPerformance.js';
 
 export function reportPeriod(input) {
-  bodyObject(input, ['from', 'to']);
+  bodyObject(input, ['from', 'to', 'region']);
   const from = date(input.from), to = date(input.to);
   const days = (Date.parse(to) - Date.parse(from)) / 86400000 + 1;
   check(days >= 1 && days <= 366, 400, 'Choose an inclusive period of 1–366 days');
-  return { from, to };
+  const region = input.region === undefined ? null : text(input.region, 'Destination region', 100, false);
+  return region ? { from, to, region } : { from, to };
 }
 
 // One statement gives a consistent snapshot. EXISTS avoids counting a request
 // more than once when it has historical cancelled schedules.
-export const REPORT_SQL = `WITH scoped AS (
+export const REPORT_SQL = `WITH regional_requests AS (
+ SELECT * FROM delivery_requests WHERE $4::text IS NULL OR lower(destination_region)=lower($4)
+), scoped AS (
   SELECT r.status, r.requested_date, r.estimated_cost_rm,
     r.status IN ('PENDING','APPROVED') AS eligible,
     ${completedRequestSql('r')} AS completed,
     EXISTS (SELECT 1 FROM delivery_schedules s WHERE s.delivery_request_id=r.id AND s.status<>'CANCELLED') AS scheduled
-  FROM delivery_requests r WHERE r.requested_date BETWEEN $1::date AND $2::date
+  FROM regional_requests r WHERE r.requested_date BETWEEN $1::date AND $2::date
 ), schedule_rows AS (
  SELECT s.id::text AS schedule_id,r.id::text AS request_id,b.batch_number,b.do_number,
  r.customer_name,r.delivery_address,r.destination_region,r.delivery_zone,r.so_number,r.po_number,r.po_numbers,r.status AS request_status,
  to_char(s.scheduled_start AT TIME ZONE 'Asia/Kuala_Lumpur','YYYY-MM-DD HH24:MI') AS scheduled_myt,
+ to_char(s.scheduled_end AT TIME ZONE 'Asia/Kuala_Lumpur','YYYY-MM-DD HH24:MI') AS scheduled_end_myt,
+ s.scheduled_end < $5::timestamptz AS past_end,
+ EXISTS (SELECT 1 FROM pod_submissions p WHERE p.schedule_id=s.id AND p.outcome='COMPLETED') AS has_successful_pod,
+ s.trip_id::text, v.id::text AS vehicle_id, d.id::text AS driver_id, v.plate_number, d.full_name AS driver_name,
+ trip_state.completed AS trip_completed,
  s.status,s.transport_mode,s.provider_name,a.details->>'external_kind' AS external_kind,
  a.details->>'outsourcing_reason_category' AS reason_category,a.details->>'outsourcing_reason' AS outsourcing_reason
- FROM delivery_schedules s JOIN delivery_requests r ON r.id=s.delivery_request_id
+ FROM delivery_schedules s JOIN regional_requests r ON r.id=s.delivery_request_id
+ LEFT JOIN delivery_trips trip ON trip.id=s.trip_id
+ LEFT JOIN vehicles v ON v.id=coalesce(trip.vehicle_id,s.vehicle_id)
+ LEFT JOIN app_users d ON d.id=coalesce(trip.driver_id,s.driver_id)
+ LEFT JOIN LATERAL (
+   SELECT bool_and(stop.status='COMPLETED') AS completed
+   FROM delivery_schedules stop JOIN delivery_requests parent ON parent.id=stop.delivery_request_id
+   WHERE stop.trip_id=trip.id AND stop.status<>'CANCELLED' AND parent.status='APPROVED'
+ ) trip_state ON trip.id IS NOT NULL
  LEFT JOIN delivery_batches b ON b.id=s.batch_id
  LEFT JOIN logistics_allocations a ON a.schedule_id=s.id AND a.status='CONFIRMED'
  WHERE s.scheduled_start >= ($1::date::timestamp AT TIME ZONE 'Asia/Kuala_Lumpur')
  AND s.scheduled_start < (($2::date+1)::timestamp AT TIME ZONE 'Asia/Kuala_Lumpur')
  ORDER BY s.scheduled_start,s.id LIMIT 10001
+), unscheduled AS (
+ SELECT r.id::text AS request_id, b.batch_number, b.do_number, r.customer_name, r.destination_region,
+ to_char(coalesce(b.requested_date,r.requested_date),'YYYY-MM-DD') AS requested_date
+ FROM regional_requests r LEFT JOIN delivery_batches b ON b.delivery_request_id=r.id
+ WHERE r.status='APPROVED' AND (b.id IS NULL OR b.status='OPEN')
+ AND coalesce(b.requested_date,r.requested_date) BETWEEN $1::date AND $2::date
+ AND NOT EXISTS (
+   SELECT 1 FROM delivery_schedules s WHERE s.delivery_request_id=r.id
+   AND s.batch_id IS NOT DISTINCT FROM b.id AND s.status<>'CANCELLED'
+ )
+ ORDER BY r.id,b.batch_number LIMIT 10001
 ), cost_requests AS (
  SELECT r.id::text AS request_id,r.customer_name,r.so_number,r.po_number,r.po_numbers,r.status,
  to_char(r.requested_date,'YYYY-MM-DD') AS requested_date,r.estimated_cost_rm::text AS estimated_cost_rm,
  r.status IN ('PENDING','APPROVED') AS eligible,${completedRequestSql('r')} AS completed
- FROM delivery_requests r WHERE r.requested_date BETWEEN $1::date AND $2::date
+ FROM regional_requests r WHERE r.requested_date BETWEEN $1::date AND $2::date
  AND (r.status IN ('PENDING','APPROVED') OR EXISTS(SELECT 1 FROM delivery_schedules s JOIN delivery_actual_costs c ON c.schedule_id=s.id WHERE s.delivery_request_id=r.id))
  ORDER BY r.id LIMIT 10001
 ), cost_attempts AS (
@@ -61,6 +89,7 @@ SELECT COUNT(*)::text AS total_requests,
  COUNT(*) FILTER (WHERE status='REJECTED')::text AS rejected_requests,
  COUNT(*) FILTER (WHERE status='CANCELLED')::text AS cancelled_requests,
  (SELECT coalesce(jsonb_agg(to_jsonb(sr) ORDER BY scheduled_myt,schedule_id),'[]'::jsonb) FROM schedule_rows sr) AS outsourcing_rows,
+ (SELECT coalesce(jsonb_agg(to_jsonb(u) ORDER BY request_id,batch_number),'[]'::jsonb) FROM unscheduled u) AS unscheduled_rows,
  (SELECT coalesce(jsonb_agg(to_jsonb(cr) ORDER BY request_id),'[]'::jsonb) FROM cost_requests cr) AS cost_request_rows,
  (SELECT coalesce(jsonb_agg(to_jsonb(ca) ORDER BY schedule_id),'[]'::jsonb) FROM cost_attempts ca) AS cost_attempt_rows
 FROM scoped`;
@@ -83,10 +112,12 @@ const definitions = [
 
 export async function managementReport(db, period, now = new Date()) {
   const today = new Date(+now + 8 * 3600000).toISOString().slice(0, 10);
-  const row = (await db.query(REPORT_SQL, [period.from, period.to, today])).rows[0];
+  const row = (await db.query(REPORT_SQL, [period.from, period.to, today, period.region??null, now.toISOString()])).rows[0];
   const values = {};
   check((row.outsourcing_rows??[]).length<=10000,422,'More than 10,000 schedule records. Choose a shorter reporting period.');
-  const outsourcing=outsourcingReport(row.outsourcing_rows??[]);
+  check((row.unscheduled_rows??[]).length<=10000,422,'More than 10,000 unscheduled deliveries. Choose a shorter reporting period.');
+  const {performance, scheduleRows}=deliveryPerformance(row.outsourcing_rows??[],row.unscheduled_rows??[]);
+  const outsourcing=outsourcingReport(scheduleRows);
   check((row.cost_request_rows??[]).length<=10000&&(row.cost_attempt_rows??[]).length<=10000,422,'More than 10,000 cost requests or attempts. Choose a shorter reporting period.');
   const costs=costReport(row.cost_request_rows??[],row.cost_attempt_rows??[]);
   for (const [key] of definitions) {
@@ -97,7 +128,7 @@ export async function managementReport(db, period, now = new Date()) {
   values.completion_rate = values.eligible_requests === 0 ? null : Math.round(values.completed_requests * 1000 / values.eligible_requests) / 10;
   const report = {
     version: 'management-report-v3', period, timezone: 'Asia/Kuala_Lumpur', as_of_date: today,
-    outsourcing,costs,
+    outsourcing,costs,performance,
     metrics: definitions.map(([id, label, unit, definition]) => ({ id, label, value: values[id], unit, definition })),
     limitations: [
       'Current recorded state for the requested-date cohort, not a historical end-of-period snapshot.',
@@ -109,6 +140,9 @@ export async function managementReport(db, period, now = new Date()) {
       costs.comparison_basis,
       'Recorded costs on cancelled/rejected/draft parent requests are shown separately and excluded from the eligible-request cost comparison. Cancelled attempts on eligible requests remain included.',
       'Past requested date is a review flag. It does not establish a cause or prove a delivery was late.',
+      performance.basis,
+      performance.resource_basis,
+      'Overdue deliveries are approved open schedules past their scheduled end. POD coverage counts successful POD records on completed schedules.',
     ],
   };
   report.metrics.push({id:'outsourced_arrangements',label:'Outsourced arrangements',value:outsourcing.outsourced,unit:'arrangements',definition:outsourcing.basis},

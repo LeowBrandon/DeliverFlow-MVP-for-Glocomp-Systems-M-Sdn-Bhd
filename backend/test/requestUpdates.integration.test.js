@@ -89,5 +89,91 @@ test('request amendments notify only the original requester atomically, without 
    await correct(r,{project_details:changed,customer_contact_name:'Amended site PIC'});const current=await detail(r);assert.equal(current.request.project_details.site_name,changed.site_name);assert.equal(current.previous_approvals.find(a=>a.id===old.approval_instance.id).request_snapshot.project_details.site_name,input.project_details.site_name);
    const notice=(await feed('SALES')).find(n=>n.delivery_request_id===r.id);assert.ok(notice.changes.some(c=>c.field==='project_details'&&c.after.site_name===changed.site_name));assert.ok(notice.changes.some(c=>c.field==='customer_contact_name'&&c.after==='Amended site PIC'));
   });
+  await t.test('Logistics breakdown alerts group open bookings by requester and preserve assignments',async()=>{
+   const sales=await create(), procurement=await create('PROCUREMENT'), finished=await create('OTHER_SALES');
+   await db.query("UPDATE delivery_requests SET status='APPROVED' WHERE id=ANY($1::bigint[])",[[sales.id,procurement.id,finished.id]]);
+   const vehicle=(await db.query("INSERT INTO vehicles(plate_number,vehicle_type,max_load_kg) VALUES('BREAKDOWN-UAT','VAN',1000) RETURNING id")).rows[0].id;
+   async function booking(requestId,batch,start,status) {
+    const end=new Date(Date.parse(start)+3600000).toISOString();
+    return (await db.query(`INSERT INTO delivery_schedules(delivery_request_id,batch_id,vehicle_id,scheduled_start,scheduled_end,status,scheduled_by)
+      VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id`,[requestId,batch,vehicle,start,end,status,users.LOGISTICS])).rows[0].id;
+   }
+   const batches=[];
+   for(const i of [1,2]) batches.push((await db.query(`INSERT INTO delivery_batches(delivery_request_id,batch_number,do_number,weight_kg,packages,requested_date,created_by)
+    VALUES($1,$2,$3,1,'[{"unit":"BX","quantity":1,"gross_weight_kg":1}]','2036-01-02',$4) RETURNING id`,[sales.id,i,'DO-BREAK-'+i,users.LOGISTICS])).rows[0].id);
+   const first=await booking(sales.id,batches[0],'2036-01-02T02:00Z','PLANNED');
+   const second=await booking(sales.id,batches[1],'2036-01-02T04:00Z','IN_PROGRESS');
+   const third=await booking(procurement.id,null,'2036-01-02T06:00Z','PLANNED');
+   await booking(finished.id,null,'2036-01-02T08:00Z','COMPLETED');
+   await booking(sales.id,batches[0],'2036-01-01T06:00Z','CANCELLED');
+   const path=`/config/vehicles/${vehicle}/breakdowns`, body={reason:'Tyre damaged'};
+   for(const role of ['SALES','MANAGEMENT','ADMIN','DRIVER']) await call(role,'POST',path,body,403);
+   await call('LOGISTICS','POST',path,{reason:' '},400);
+   const before=await count();
+   const saved=await call('LOGISTICS','POST',path,body,201);
+   assert.equal(saved.affected_requests,2);
+   assert.deepEqual(saved.affected_schedules.map(row=>row.schedule_id),[first,second,third]);
+   assert.equal(await count(),before+2);
+   const notice=(await feed('SALES')).find(n=>n.amendment_type==='VEHICLE_BREAKDOWN');
+   assert.equal(notice.reason,body.reason);
+   assert.deepEqual(notice.order_snapshot.affected_schedules.map(s=>s.do_number),['DO-BREAK-1','DO-BREAK-2']);
+   assert.equal((await feed('PROCUREMENT')).find(n=>n.amendment_type==='VEHICLE_BREAKDOWN').delivery_request_id,procurement.id);
+   assert.ok(!(await feed('OTHER_SALES')).some(n=>n.amendment_type==='VEHICLE_BREAKDOWN'));
+   const statuses=(await db.query('SELECT status,vehicle_id FROM delivery_schedules WHERE id=ANY($1::bigint[]) ORDER BY id',[[first,second,third]])).rows;
+   assert.deepEqual(statuses.map(s=>s.status),['PLANNED','IN_PROGRESS','PLANNED']);
+   assert.ok(statuses.every(s=>s.vehicle_id===vehicle));
+   const audits=async()=>Number((await db.query("SELECT count(*) FROM configuration_audit_records WHERE entity_type='vehicle_breakdown'")).rows[0].count);
+   assert.equal(await audits(),1);
+   await db.query('CREATE TRIGGER reject_notice BEFORE INSERT ON request_amendment_notifications FOR EACH ROW EXECUTE FUNCTION fail_update_notice()');
+   await call('LOGISTICS','POST',path,body,500);
+   assert.equal(await count(),before+2);
+   assert.equal(await audits(),1);
+   await db.query('DROP TRIGGER reject_notice ON request_amendment_notifications');
+  });
+  await t.test('final request decisions notify only their requester; notification failure rolls back the decision and replay does not duplicate',async()=>{
+   const r=await create();
+   await priority(r);
+   await packaging(r,[{unit:'BX',quantity:1,gross_weight_kg:10}]);
+   const notices=async role=>(await call(role,'GET','/status-notifications')).filter(n=>n.delivery_request_id===r.id);
+   for(let i=0;i<10;i++){
+    const view=await detail(r),step=view.steps.find(s=>s.status==='READY');
+    if(!step)break;
+    const remaining=view.steps.filter(s=>s.is_required&&s.status!=='APPROVED').length;
+    const path=`/requests/${r.id}/approvals/${step.id}`;
+    if(remaining===1){
+     await db.query(`CREATE FUNCTION fail_status_notice() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN RAISE EXCEPTION 'Injected status notification failure'; END $$;
+      CREATE TRIGGER reject_status_notice BEFORE INSERT ON request_status_notifications
+      FOR EACH ROW EXECUTE FUNCTION fail_status_notice()`);
+     await call(step.approver_role,'POST',path,{decision:'APPROVED',remarks:'Final review'},500);
+     assert.equal((await detail(r)).request.status,'PENDING');
+     assert.equal((await notices('SALES')).length,0);
+     await db.query('DROP TRIGGER reject_status_notice ON request_status_notifications');
+    }
+    await call(step.approver_role,'POST',path,{decision:'APPROVED',remarks:'Final review'});
+    if(remaining===1){
+     await call(step.approver_role,'POST',path,{decision:'APPROVED',remarks:'Replay'},409);
+     break;
+    }
+    assert.equal((await notices('SALES')).length,0);
+   }
+   const notice=(await notices('SALES'))[0];
+   assert.equal(notice.event_type,'REQUEST_APPROVED');
+   assert.equal(notice.order_snapshot.so_number,'SO-NOTIFY');
+   assert.deepEqual(notice.order_snapshot.po_numbers,['PO-NOTIFY']);
+   assert.equal(notice.details.remarks,'Final review');
+   for(const role of ['OTHER_SALES','PROCUREMENT','PRODUCT','LOGISTICS','MANAGEMENT','ADMIN'])assert.equal((await notices(role)).length,0);
+   await call(null,'GET','/status-notifications',undefined,401);
+   await call('DRIVER','GET','/status-notifications',undefined,403);
+   await call('OTHER_SALES','GET',`/status-notifications?recipient_id=${users.SALES}`,undefined,400);
+   const rejected=await create('PROCUREMENT'),step=(await detail(rejected)).steps.find(s=>s.status==='READY');
+   await call(step.approver_role,'POST',`/requests/${rejected.id}/approvals/${step.id}`,{decision:'REJECTED',remarks:'Missing site details'});
+   const rows=await call('PROCUREMENT','GET','/status-notifications');
+   const rejection=rows.find(n=>n.delivery_request_id===rejected.id);
+   assert.equal(rejection.event_type,'REQUEST_REJECTED');
+   assert.equal(rejection.details.remarks,'Missing site details');
+   await assert.rejects(db.query('DELETE FROM request_status_notifications WHERE id=$1',[notice.id]),/immutable/);
+   await assert.rejects(db.query("UPDATE request_status_notifications SET details='{}' WHERE id=$1",[notice.id]),/immutable/);
+  });
  } finally {if(server)await new Promise(r=>server.close(r));if(db)await db.end();await pool.end();}
 });

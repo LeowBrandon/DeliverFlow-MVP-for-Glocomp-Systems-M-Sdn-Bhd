@@ -9,6 +9,7 @@ import {createApp} from '../server.js';
 import {hashToken} from '../src/auth.js';
 import {allocationInput} from '../src/services/allocations.js';
 import {managementReport} from '../src/services/managementReport.js';
+import {notifyOverdueDeliveries} from '../src/services/overdueNotifications.js';
 
 test('outsourcing: Malaysia schedule cohort, batches, cancellation, reasons and protected PDF/XLSX exports',{timeout:90000},async t=>{
  const schema=`df_demo_${Date.now()}_${randomBytes(4).toString('hex')}`;let db,server;
@@ -37,7 +38,7 @@ test('outsourcing: Malaysia schedule cohort, batches, cancellation, reasons and 
     VALUES($1,$2,$3,'CONFIRMED',$4,$5,$6)`,[req,batch,approval.id,s.id,JSON.stringify({external_kind:kind,outsourcing_reason_category:reason,outsourcing_reason:notes,external_driver_phone:'+60199999999'}),users.LOGISTICS]);
    return s;
   }
-  await schedule(batchIds[0],'2035-02-01T00:00:00+08:00','INTERNAL','PLANNED');
+  const internal=await schedule(batchIds[0],'2035-02-01T00:00:00+08:00','INTERNAL','PLANNED');
   const active=await schedule(batchIds[1],'2035-02-01T10:00:00+08:00','OUTSOURCED','PLANNED','DRIVER','VEHICLE_UNAVAILABLE');
   await schedule(batchIds[1],'2035-02-01T09:00:00+08:00','OUTSOURCED','CANCELLED','DRIVER','DRIVER_UNAVAILABLE');
   await schedule(batchIds[2],'2035-02-02T10:00:00+08:00','OUTSOURCED','COMPLETED','COURIER','OTHER');
@@ -64,6 +65,10 @@ test('outsourcing: Malaysia schedule cohort, batches, cancellation, reasons and 
    assert.deepEqual(o.monthly,[{period:'2035-02',total:4,outsourced:3,rate:75}]);
    assert.ok(!JSON.stringify(report).includes('+60199999999'));assert.ok(o.details.some(r=>r.do_number==='DO-REPORT-2'));
    assert.ok(o.details.some(r=>!r.included&&r.status==='CANCELLED'));
+   assert.equal(report.performance.pod.rate,0);
+   assert.equal(report.performance.pod.missing[0].do_number,'DO-REPORT-3');
+   assert.equal(report.performance.vehicle_shortages,1);
+   assert.equal(report.performance.driver_shortages,0);
   });
   await t.test('empty denominator and invalid categories are explicit',async()=>{
    const empty=await managementReport(db,{from:'2040-01-01',to:'2040-01-02'});assert.equal(empty.outsourcing.rate,null);
@@ -83,6 +88,8 @@ test('outsourcing: Malaysia schedule cohort, batches, cancellation, reasons and 
    const detail=book.getWorksheet('Delivery details');assert.equal(detail.rowCount,11);assert.equal(detail.getCell('E6').value,'=HYPERLINK("https://example.invalid","客户")');
    assert.equal(detail.getCell('E6').formula,undefined);assert.equal(detail.getCell('P7').value,notes);
    assert.equal(book.getWorksheet('Summary').getCell('B4').value,report.snapshot_id);
+   assert.equal(book.getWorksheet('Missing POD').getCell('B6').value,'DO-REPORT-3');
+   assert.equal(book.getWorksheet('Vehicle usage').getCell('B6').value,1);
    const output=new URL('../../tmp/report-export-uat/',import.meta.url);await mkdir(output,{recursive:true});await writeFile(new URL('management.xlsx',output),bytes);
   });
   await t.test('real PDF is downloadable and uses the same snapshot',async()=>{
@@ -93,6 +100,81 @@ test('outsourcing: Malaysia schedule cohort, batches, cancellation, reasons and 
   await t.test('changed evidence rejects stale exports instead of mixing report versions',async()=>{
    await db.query("UPDATE delivery_schedules SET status='CANCELLED' WHERE id=$1",[active.id]);
    await call('MANAGEMENT','/export/xlsx',payload,409);await call('ADMIN','/export/pdf',payload,409);
+  });
+  await t.test('reports overdue stops, unscheduled batches, successful PODs and deduplicated trips under a shared region filter',async()=>{
+   const trip=(await db.query(`INSERT INTO delivery_trips(vehicle_id,driver_id,delivery_zone,scheduled_start,scheduled_end,max_stops,created_by)
+    VALUES($1,$2,'South','2035-01-31T16:00Z','2035-01-31T17:00Z',4,$3) RETURNING id`,[vehicle.id,users.DRIVER,users.LOGISTICS])).rows[0];
+   await db.query('UPDATE delivery_schedules SET trip_id=$1,driver_id=$2 WHERE id=$3',[trip.id,users.DRIVER,internal.id]);
+   const second=await schedule(batchIds[1],'2035-02-01T00:00:00+08:00','INTERNAL','COMPLETED');
+   await db.query('UPDATE delivery_schedules SET trip_id=$1,driver_id=$2 WHERE id=$3',[trip.id,users.DRIVER,second.id]);
+   await db.query("INSERT INTO pod_submissions(schedule_id,driver_id,outcome) VALUES($1,$2,'COMPLETED')",[second.id,users.DRIVER]);
+   const scope={...period,region:'johor'}, now=new Date('2035-01-31T17:00:01Z');
+   const before=await managementReport(db,scope,now);
+   assert.deepEqual(before.performance.overdue.map(r=>r.schedule_id),[String(internal.id)]);
+   assert.equal(before.performance.pod.rate,50);
+   assert.equal(before.performance.drivers[0].scheduled,1);
+   assert.equal(before.performance.vehicles[0].completed,0);
+   await db.query("UPDATE delivery_schedules SET status='COMPLETED' WHERE id=$1",[internal.id]);
+   await db.query("UPDATE delivery_schedules SET status='CANCELLED' WHERE batch_id=$1",[batchIds[3]]);
+   const after=await managementReport(db,scope,now);
+   assert.equal(after.performance.overdue.length,0);
+   assert.deepEqual(after.performance.unscheduled.map(r=>r.do_number),['DO-REPORT-4']);
+   assert.equal(after.performance.pod.completed,3);
+   assert.equal(after.performance.vehicles[0].completed,1);
+   assert.equal(after.performance.drivers[0].completed,1);
+   const filtered=(await (await call('MANAGEMENT','?'+new URLSearchParams({...period,region:'Perak'}))).json()).report;
+   assert.equal(filtered.outsourcing.total,0);
+   assert.equal(filtered.performance.pod.rate,null);
+   await call('MANAGEMENT','/export/xlsx',{...filtered.period,snapshot_id:filtered.snapshot_id});
+   await call('MANAGEMENT','/export/xlsx',{...scope,snapshot_id:filtered.snapshot_id},409);
+  });
+  await t.test('overdue notifications use the exact end-time boundary, once per attempt, with concurrent checks and rollback',async()=>{
+   async function makeRequest(status='APPROVED') {
+    return (await db.query(`INSERT INTO delivery_requests
+      (requested_by,customer_name,delivery_address,delivery_type,requested_date,status,so_number,po_number,po_numbers)
+      VALUES($1,'Overdue synthetic customer','Synthetic site','PROJECT','2042-01-01',$2,'SO-OVERDUE','PO-A',ARRAY['PO-A','PO-B'])
+      RETURNING *`,[users.SALES,status])).rows[0];
+   }
+   async function makeSchedule(r,status='PLANNED',end='2042-01-01T04:00:00Z',batch=null){
+    return (await db.query(`INSERT INTO delivery_schedules
+      (delivery_request_id,vehicle_id,scheduled_start,scheduled_end,status,scheduled_by,batch_id)
+      VALUES($1,$2,$3::timestamptz-INTERVAL '1 hour',$3,$4,$5,$6) RETURNING id`,
+    [r.id,vehicle.id,end,status,users.LOGISTICS,batch])).rows[0].id;
+   }
+   const r=await makeRequest();
+   const batch=(await db.query(`INSERT INTO delivery_batches(delivery_request_id,batch_number,do_number,weight_kg,packages,requested_date,created_by)
+    VALUES($1,1,'DO-OVERDUE',1,'[{"unit":"BX","quantity":1,"gross_weight_kg":1}]','2042-01-01',$2) RETURNING id`,[r.id,users.LOGISTICS])).rows[0];
+   const attempt=await makeSchedule(r,'IN_PROGRESS','2042-01-01T04:00:00Z',batch.id);
+   await makeSchedule(await makeRequest(),'COMPLETED','2042-01-01T03:00:00Z');
+   await makeSchedule(await makeRequest(),'CANCELLED','2042-01-01T03:00:00Z');
+   await makeSchedule(await makeRequest(),'PLANNED','2042-01-02T04:00:00Z');
+   await makeSchedule(await makeRequest('PENDING'));
+   // Earlier reporting fixtures would otherwise be overdue under this later test clock.
+   await db.query("UPDATE delivery_schedules SET status='CANCELLED' WHERE delivery_request_id IN (SELECT id FROM delivery_requests WHERE requested_date<'2042-01-01')");
+   const count=async s=>Number((await db.query('SELECT count(*) n FROM request_status_notifications WHERE event_key=$1',['delivery-overdue:'+s])).rows[0].n);
+   assert.equal(await notifyOverdueDeliveries(db,new Date('2042-01-01T04:00:00Z')),0);
+   const checks=await Promise.all([0,1].map(()=>notifyOverdueDeliveries(db,new Date('2042-01-01T04:00:00.001Z'))));
+   assert.deepEqual(checks.sort(),[0,1]);
+   assert.equal(await count(attempt),2);
+   const notices=(await db.query('SELECT * FROM request_status_notifications WHERE event_key=$1 ORDER BY recipient_id',['delivery-overdue:'+attempt])).rows;
+   assert.deepEqual(notices.map(n=>n.recipient_id).sort(),[users.SALES,users.LOGISTICS].sort());
+   assert.equal(notices[0].event_type,'DELIVERY_OVERDUE');
+   assert.equal(notices[0].order_snapshot.do_number,'DO-OVERDUE');
+   assert.deepEqual(notices[0].order_snapshot.po_numbers,['PO-A','PO-B']);
+   assert.equal(notices[0].details.customer_name,'Overdue synthetic customer');
+   assert.equal(new Date(notices[0].details.scheduled_end).toISOString(),'2042-01-01T04:00:00.000Z');
+   assert.equal(notices[0].details.message,'This delivery has passed its scheduled end time and is still recorded as incomplete. Please confirm the delivery status with Logistics.');
+   assert.equal(await notifyOverdueDeliveries(db,new Date('2042-01-01T05:00:00Z')),0);
+   await db.query("UPDATE delivery_schedules SET status='CANCELLED' WHERE id=$1",[attempt]);
+   const retry=await makeSchedule(r,'PLANNED','2042-01-01T06:00:00Z',batch.id);
+   await db.query(`CREATE FUNCTION fail_overdue_notice() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN IF NEW.event_type='DELIVERY_OVERDUE' THEN RAISE EXCEPTION 'Injected overdue notice failure'; END IF; RETURN NEW; END $$;
+    CREATE TRIGGER reject_overdue_notice BEFORE INSERT ON request_status_notifications FOR EACH ROW EXECUTE FUNCTION fail_overdue_notice()`);
+   await assert.rejects(notifyOverdueDeliveries(db,new Date('2042-01-01T07:00:00Z')),/Injected/);
+   assert.equal(await count(retry),0);
+   await db.query('DROP TRIGGER reject_overdue_notice ON request_status_notifications');
+   assert.equal(await notifyOverdueDeliveries(db,new Date('2042-01-01T07:00:00Z')),1);
+   assert.equal(await count(retry),2);
   });
   await t.test('oversized reports fail explicitly instead of silently truncating evidence',async()=>{
    await db.query(`INSERT INTO delivery_schedules(delivery_request_id,vehicle_id,scheduled_start,scheduled_end,status,scheduled_by)

@@ -29,6 +29,8 @@ test('PostgreSQL + HTTP critical workflows in an isolated schema', {timeout: 120
     await db.query(await readFile(new URL('../../database/seeds/001_demo_approval_workflows.sql', import.meta.url), 'utf8'));
     // Legacy-flow regression fixtures: new-request requirements have their own batch suite.
   await db.query('ALTER TABLE delivery_requests ALTER COLUMN requires_batch_plan SET DEFAULT FALSE');
+  // Existing scheduling regressions exercise pre-039 approval requirements.
+  await db.query('ALTER TABLE delivery_requests ALTER COLUMN requires_project_cost_approval SET DEFAULT FALSE');
   const users = {}, tokens = {};
     for (const role of ['SALES', 'PROCUREMENT', 'PRODUCT', 'LOGISTICS', 'MANAGEMENT', 'ADMIN', 'DRIVER']) {
       users[role] = (await db.query('INSERT INTO app_users(full_name,email,role) VALUES ($1,$2,$3) RETURNING *', [role, `${role.toLowerCase()}@test.invalid`, role])).rows[0];
@@ -112,6 +114,33 @@ test('PostgreSQL + HTTP critical workflows in an isolated schema', {timeout: 120
       assert.equal(records[0].after_value.email,'new.driver@example.test');assert.equal(records[0].after_value.phone_number,'+60123456789');
       const concurrent=await Promise.all(['ADMIN','MANAGEMENT'].map(role=>call(role,'POST','/config/drivers',{full_name:'Concurrent Driver',email:'concurrent-driver@example.test',phone_number:'+60123456789'})));
       assert.deepEqual(concurrent.map(r=>r.status).sort(),[201,409]);
+    });
+    await t.test('Logistics maintains audited weekly driver hours with stale-write protection', async () => {
+      const driver = users.DRIVER.id;
+      const path = `/config/drivers/${driver}/working-hours`;
+      const hours = [{day: 5, start: '08:30', end: '16:00'}, {day: 1, start: '09:00', end: '17:00'}];
+      const payload = {working_hours: hours, expected_working_hours: null};
+      await call(null,'PUT',path,payload,401);
+      for (const role of ['SALES','MANAGEMENT','ADMIN','DRIVER']) await call(role,'PUT',path,payload,403);
+      await call('LOGISTICS','PUT',`/config/drivers/${users.SALES.id}/working-hours`,payload,404);
+      for (const invalid of [[hours[0], hours[0]], [{day:0,start:'09:00',end:'17:00'}],
+        [{day:1,start:'22:00',end:'06:00'}], [{day:1,start:'09:00',end:'24:00'}]]) {
+        await call('LOGISTICS','PUT',path,{...payload,working_hours:invalid},400);
+      }
+      const first = (await call('LOGISTICS','PUT',path,payload,200)).data;
+      assert.deepEqual(first.working_hours,[hours[1],hours[0]]);
+      const listed = (await call('MANAGEMENT','GET','/config/drivers',undefined,200)).data;
+      assert.deepEqual(listed.find(row=>row.id===driver).driver_working_hours,first.working_hours);
+      await call('LOGISTICS','PUT',path,payload,409);
+      await call('LOGISTICS','PUT',path,{working_hours:hours,expected_working_hours:hours},200);
+      await call('LOGISTICS','PUT',path,{working_hours:[],expected_working_hours:hours},200);
+      await call('LOGISTICS','PUT',path,{working_hours:null,expected_working_hours:[]},200);
+      const audits = (await db.query("SELECT actor_id,before_value,after_value FROM configuration_audit_records WHERE entity_type='driver_working_hours' ORDER BY id")).rows;
+      assert.equal(audits.length,3);
+      assert.equal(audits[0].actor_id,users.LOGISTICS.id);
+      assert.deepEqual(audits[0].before_value,{working_hours:null});
+      assert.deepEqual(audits[1].after_value,{working_hours:[]});
+      assert.deepEqual(audits[2].after_value,{working_hours:null});
     });
     await t.test('missing trusted pricing fails closed without partial inserts', async () => {
       await call('SALES', 'POST', '/requests', input, 422);

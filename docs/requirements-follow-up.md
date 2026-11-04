@@ -160,3 +160,107 @@ numbers remain supported; this change does not introduce a new numbering format.
 UAT: attempt a new submission without a phone, enter a phone and submit, then
 attempt to clear the phone during correction. Verify the missing-phone cases
 are rejected and the entered contact is visible in request details.
+## R038 / R039 — Own-fleet reference rates
+
+Implemented locally from Local Transporter Rate (3).xlsx with the client's
+confirmation of own-fleet use, RM, 4 November 2026 effectiveness, Klang Valley
+mapping, 6% SST, extra address and attendant charges. See
+own-fleet-rates.md. Migration 038 seeds the 11 destinations. Management/Admin
+maintain versioned configuration; allocations preserve server-calculated
+breakdowns. Equipment/outskirts/dimensional adjustments still need confirmed
+rules. Original submission estimates retain their own approval meaning.
+
+## R043 / R044 — Project / Event own-fleet cost approval
+
+User confirmed inclusion. Migration 039 requires Management approval of the
+saved Internal allocation cost for newly submitted Project/Event requests.
+Earlier requests preserve their original requirements. Logistics submits and
+books, Management decides, Admin reads. Costs and scope are snapshotted,
+changes require a new approval, and one approval covers one booking / DO.
+See project-fleet-cost-approval.md for UAT and the remaining unpriced-extras boundary.
+
+## R073 — Additional in-app progress notifications
+
+Approved scope implemented locally in migration 040. Final request decisions
+notify the original requester; outsourcing and own-fleet cost decisions notify
+their Logistics submitter; failed attempts notify the requester and all active
+Logistics users. These recipient-scoped snapshots commit with their originating
+events. See request-status-notifications.md. Real email delivery still requires
+Glocomp's email service configuration.
+
+The agreed English overdue follow-up alert is also implemented locally in
+migration 041. The API/demo server checks open approved schedules at startup
+and every minute. One reminder per attempt goes to its requester and active
+Logistics users. See overdue-delivery-alerts.md for operations and UAT.
+
+## R088 / R090 — Waiting for Glocomp IT information
+
+Status confirmed by the user on 4 November 2026 — 等待 Glocomp IT 资料.
+
+R088 company-account authentication and R090 MFA await IT confirmation of
+the identity provider (Entra ID / AD / Google Workspace), application
+registration and integration settings, account-to-role mapping, and MFA
+coverage for staff and driver access.
+
+Current employee access uses development tokens / demo sessions. Corporate
+sign-in and MFA remain implementation and verification work before production
+release once the required IT information is available.
+
+## R071 / R076 — Waiting for Glocomp messaging information
+
+Status confirmed by the user on 4 November 2026 — 等待 Glocomp 提供资料.
+
+R071 requires authorised WABA/API integration details, the sending number and
+approved message templates. R076 requires the approved email service, sender
+address, connection settings and authorisation details.
+
+In-app notifications are implemented locally. WhatsApp delivery is currently
+UAT-simulated and email sending awaits integration. Real sending, failure
+feedback, retries and manual fallback verification remain work after Glocomp
+provides the required information.
+
+## R065 — Post-submission POD corrections assigned to driver teammate
+
+On 4 November 2026, the user assigned the remaining post-submission evidence
+correction / supplementation work to the driver teammate. Pending uploads
+already support removal and replacement. The completed-evidence correction
+workflow remains pending in that teammate's scope.
+
+## R085 — Local 50-user API baseline recorded
+
+The user resumed performance testing on 4 November 2026. The completed local
+baseline used 50 authenticated virtual users and 2,000 seeded requests, with
+zero HTTP failures in the final measured run. All 100 new requests completed
+both approval levels and produced exactly one final approval notice each.
+See performance-baseline-2026-11-04.md for observed latency, resources,
+preparatory corrections and the reproducible runner.
+
+Status remains partially verified. Target-VM acceptance, media-transfer load,
+longer-duration tests and an agreed response-time SLA remain outstanding.
+
+## R029 / R045 / R046 / R075 — Local MVP additions
+
+Resources now holds Logistics-maintained weekly driver working hours in
+Malaysia time, with stale-write protection and audit history (037). This
+stage provides a planning reference in Resources.
+
+Delivery Reports now includes overdue schedules, approved unscheduled
+deliveries, successful-POD coverage and missing-POD details. Vehicle and driver
+usage counts shared trips once per resource. Outsourcing rates/reasons remain
+visible with the same period and optional region filter. PDF and Excel exports
+use the same report snapshot.
+
+Logistics can record vehicle breakdowns and see affected open bookings (036).
+The original requester receives one notice per affected request, listing its
+bookings. Resource reassignment/rebooking follows the existing controls.
+
+## Confirmed scope decisions — 4 November 2026
+
+R006 automatic booking cut-off is excluded from this MVP by user decision;
+business teams judge submission timing manually.
+
+R022/R023 retain existing Permit status and notes. Pending permits block
+confirmation. Additional permit fields, automated site lead times and driver
+vetting workflows are deferred.
+
+R108 user-manual consolidation is deferred until the final handover stage.

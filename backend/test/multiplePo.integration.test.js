@@ -37,6 +37,8 @@ test('multiple Glocomp supplier POs: migration, requests, search, reports and im
       (SELECT order_snapshot FROM pod_submissions WHERE id=$2) AS pod,(SELECT order_snapshot FROM completion_notifications WHERE pod_submission_id=$2) AS notice`,[legacy.id,oldPod.id])).rows[0];}
     const before=await oldSnapshots();
     for(const file of files.filter(f=>f>='028'))await db.query(await readFile(new URL(file,dir),'utf8'));
+    // Existing scheduling regressions exercise pre-039 approval requirements.
+    await db.query('ALTER TABLE delivery_requests ALTER COLUMN requires_project_cost_approval SET DEFAULT FALSE');
     await db.query('ALTER TABLE delivery_requests ALTER COLUMN requires_batch_plan SET DEFAULT FALSE');
     await db.query("INSERT INTO driver_contacts(driver_id,phone_e164,updated_by) VALUES($1,'+60123456789',$2)",[users.DRIVER,users.LOGISTICS]);
     await db.query("INSERT INTO delivery_pricing(delivery_type,base_cost_rm,per_kg_rm,updated_by) VALUES('PROJECT',300,0,$1),('NORMAL',100,0,$1)",[users.MANAGEMENT]);

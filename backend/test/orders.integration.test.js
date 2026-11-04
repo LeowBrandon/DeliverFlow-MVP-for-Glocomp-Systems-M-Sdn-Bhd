@@ -19,6 +19,8 @@ test('order traceability: request, search, driver, immutable POD and completion 
   await db.query(await readFile(new URL('../../database/seeds/001_demo_approval_workflows.sql',import.meta.url),'utf8'));
   // Legacy-flow regression fixtures: new-request requirements have their own batch suite.
   await db.query('ALTER TABLE delivery_requests ALTER COLUMN requires_batch_plan SET DEFAULT FALSE');
+  // Existing scheduling regressions exercise pre-039 approval requirements.
+  await db.query('ALTER TABLE delivery_requests ALTER COLUMN requires_project_cost_approval SET DEFAULT FALSE');
   const users={},tokens={};
   for(const role of ['SALES','PROCUREMENT','PRODUCT','LOGISTICS','MANAGEMENT','DRIVER']) {
    users[role]=(await db.query('INSERT INTO app_users(full_name,email,role) VALUES($1,$2,$3) RETURNING id',[role,`${role}@order.test.invalid`,role])).rows[0].id;

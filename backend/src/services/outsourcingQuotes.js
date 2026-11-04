@@ -6,6 +6,7 @@ import {SCHEDULING_LOCK} from './trips.js';
 import {audit} from './configuration.js';
 import {getObject,putObject,removeObject} from './podStorage.js';
 import {detectMedia} from './podUploads.js';
+import {notifyCostDecision} from './statusNotifications.js';
 
 export const QUOTE_FILE_BYTES=10*1024*1024;
 const checksum=bytes=>createHash('sha256').update(bytes).digest('hex');
@@ -91,7 +92,9 @@ export async function decideQuote(pool,actor,quoteId,body) {
  return transaction(pool,async db=>{
   await locked(db,actor,['MANAGEMENT']);const q=await quoteRow(db,quoteId,true);check(q.status==='PENDING'&&q.revision===expected,409,'Quotation changed or was already decided. Refresh and review it');check(q.created_by!==String(actor.id),403,'Self approval is forbidden');
   if(body.decision==='APPROVED'){const current=await quoteContext(db,q.allocation_id);check(!q.expired,409,'Expired quotations cannot be approved');check(current.available&&current.fingerprint===q.scope_fingerprint,409,'Quotation scope changed. Logistics must submit a fresh quotation');await verifyFiles(db,quoteId);}
-  const saved=(await db.query(`UPDATE outsourcing_quotations SET status=$2,decided_by=$3,decided_at=clock_timestamp(),decision_remarks=$4,revision=revision+1 WHERE id=$1 AND (NOT $5::boolean OR valid_until>=(clock_timestamp() AT TIME ZONE 'Asia/Kuala_Lumpur')::date) RETURNING id,status`,[quoteId,body.decision,actor.id,remarks,body.decision==='APPROVED'])).rows[0];check(saved,409,'Quotation expired before the decision was saved');await audit(db,actor,'outsourcing_quote',quoteId,{status:q.status,revision:q.revision},{...saved,remarks});return saved;
+  const saved=(await db.query(`UPDATE outsourcing_quotations SET status=$2,decided_by=$3,decided_at=clock_timestamp(),decision_remarks=$4,revision=revision+1 WHERE id=$1 AND (NOT $5::boolean OR valid_until>=(clock_timestamp() AT TIME ZONE 'Asia/Kuala_Lumpur')::date) RETURNING id,status`,[quoteId,body.decision,actor.id,remarks,body.decision==='APPROVED'])).rows[0];check(saved,409,'Quotation expired before the decision was saved');await audit(db,actor,'outsourcing_quote',quoteId,{status:q.status,revision:q.revision},{...saved,remarks});
+  const name=(await db.query('SELECT full_name FROM app_users WHERE id=$1',[actor.id])).rows[0].full_name;
+  await notifyCostDecision(db,q,name,body.decision,remarks,'outsourcing-quote');return saved;
  });
 }
 // Called with the shared scheduling lock, before any external reservation/link.

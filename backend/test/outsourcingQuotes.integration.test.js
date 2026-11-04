@@ -57,6 +57,13 @@ test('Outsourcing quotations: Management gate, snapshots, expiry, attachments an
    const q=await proposal(f.d);for(const role of ['LOGISTICS','ADMIN','SALES','PROCUREMENT','PRODUCT','DRIVER'])await decision(q.id,'APPROVED',{},403,role);
    await db.query("UPDATE app_users SET role='MANAGEMENT' WHERE id=$1",[users.LOGISTICS]);await assert.rejects(decideQuote(db,{id:users.LOGISTICS,role:'MANAGEMENT'},q.id,{decision:'APPROVED',expected_revision:1}),e=>e.status===403);await db.query("UPDATE app_users SET role='LOGISTICS' WHERE id=$1",[users.LOGISTICS]);
    await decision(q.id);await book(f.d,403,'ADMIN');await book(f.d,403,'MANAGEMENT');assert.equal(await schedules(f.r),0);
+   const notice=(await call('LOGISTICS','GET','/status-notifications')).find(n=>n.delivery_request_id===f.r.id);
+   assert.equal(notice.event_type,'COST_APPROVED');assert.equal(notice.details.amount_rm,'123.45');
+   assert.equal(notice.details.cost_kind,'outsourcing-quote');
+   for(const role of ['SALES','MANAGEMENT','ADMIN'])assert.ok(!(await call(role,'GET','/status-notifications')).some(n=>n.delivery_request_id===f.r.id));
+   await db.query("UPDATE app_users SET role='SALES' WHERE id=$1",[users.LOGISTICS]);
+   assert.ok(!(await call('LOGISTICS','GET','/status-notifications')).some(n=>n.delivery_request_id===f.r.id));
+   await db.query("UPDATE app_users SET role='LOGISTICS' WHERE id=$1",[users.LOGISTICS]);
    for(const role of ['LOGISTICS','MANAGEMENT','ADMIN'])assert.equal((await call(role,'GET',`/outsourcing-quotes/${q.id}`)).id,q.id);
   });
   await t.test('missing or pending quotation blocks reservation; approved optional-file quotation binds exactly one booking',async()=>{

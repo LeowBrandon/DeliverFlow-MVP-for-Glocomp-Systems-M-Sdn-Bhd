@@ -1,4 +1,6 @@
 import OutsourcingQuotes from './OutsourcingQuotes'
+import ProjectFleetCosts from './ProjectFleetCosts'
+import {FleetPricingFields,FleetEstimateSummary} from './OwnFleetRates'
 import {reportValue} from './managementReportModel'
 import {SharedTripAssignment} from './Availability'
 import {useState} from 'react'
@@ -24,6 +26,10 @@ function AllocationForm({api,user,detail,draft,onSaved,onConfirmed,batchId}) {
     const value=name=>f.get(name)||null
     const details={transport_mode:mode,external_kind:kind,vehicle_id:value('vehicle_id'),driver_id:value('driver_id'),provider_code:value('provider_code'),provider_confirmed:f.has('provider_confirmed'),outsourcing_reason:value('outsourcing_reason'),outsourcing_reason_category:value('outsourcing_reason_category'),tracking_number:value('tracking_number'),external_driver_name:value('external_driver_name'),external_driver_phone:value('external_driver_phone'),equipment_notes:value('equipment_notes'),permit_status:value('permit_status'),buffer_minutes:Number(f.get('buffer_minutes')),scheduled_start:value('scheduled_start')?timestamp(value('scheduled_start')):null,work_end:value('work_end')?timestamp(value('work_end')):null,confirmed_arrival:value('confirmed_arrival')?timestamp(value('confirmed_arrival')):null}
     if(!normal)details.manpower_count=value('manpower_count')==null?null:Number(value('manpower_count'))
+    if(internal&&f.has('fleet_enabled')) details.fleet_pricing={
+      origin:'Subang',rate_version:Number(f.get('fleet_rate_version')),tonnage:value('fleet_tonnage'),
+      additional_addresses:Number(f.get('fleet_addresses')),attendants:Number(f.get('fleet_attendants')),
+    }
     await action.run(async notify=>{
       const saved=await api.request(`/requests/${request.id}/allocation`,{method:'PUT',body:{version:draft?.version ?? 0,approval_instance_id:detail.approval_instance.id,details,...(batchId?{batch_id:batchId}:{})}})
       // Keep the latest version after a failed confirmation, so retry is possible without a stale draft.
@@ -54,7 +60,10 @@ function AllocationForm({api,user,detail,draft,onSaved,onConfirmed,batchId}) {
       {!normal&&<><p className="hint">Requested manpower: {request.project_details?.requested_manpower??'Not specified'} · Requested equipment: {request.project_details?.requested_equipment??'Not specified'}. Review the site's access window above; the request does not reserve staff or equipment.</p><Field label="Confirmed manpower (people)" hint="Staffing arranged by Logistics. Leave blank if not confirmed."><input name="manpower_count" type="number" min="0" max="9999" step="1" defaultValue={d.manpower_count??''}/></Field></>}
       <Field label="Permit status"><select name="permit_status" defaultValue={d.permit_status ?? 'NOT_REQUIRED'}><option value="NOT_REQUIRED">Not required</option><option value="PENDING">Pending</option><option value="APPROVED">Approved</option></select></Field>
       <Field label="Equipment / handling notes" hint="Record arrangements here. Equipment inventory is not reserved by this field." wide><textarea name="equipment_notes" maxLength={1000} defaultValue={d.equipment_notes ?? ''}/></Field>
-    </div><div className="form-footer"><span>{request.status==='APPROVED'?'Ready for final checks.':'Waiting for required approvals; you can save a draft.'}</span><div className="allocation-actions"><button className="secondary" type="submit" value="draft" disabled={action.busy}>Save draft</button><button className="primary" type="submit" value="confirm" disabled={action.busy || request.status!=='APPROVED' || (!internal&&user.role!=='LOGISTICS')}>Confirm booking</button></div></div>
+    </div>
+    {internal&&<FleetPricingFields api={api} requestId={request.id} initial={d.fleet_pricing}/>}
+    {d.fleet_estimate&&<><p className="hint">Saved allocation estimate</p><FleetEstimateSummary estimate={d.fleet_estimate}/></>}
+    <div className="form-footer"><span>{request.status==='APPROVED'?'Ready for final checks.':'Waiting for required approvals; you can save a draft.'}</span><div className="allocation-actions"><button className="secondary" type="submit" value="draft" disabled={action.busy}>Save draft</button><button className="primary" type="submit" value="confirm" disabled={action.busy || request.status!=='APPROVED' || (!internal&&user.role!=='LOGISTICS')}>Confirm booking</button></div></div>
   </form>
 }
 
@@ -67,9 +76,10 @@ export default function AllocationPanel({api,user,detail,reload,preview,onPrevie
     {!active.length && ['PENDING','APPROVED'].includes(detail.request.status) && <AllocationForm api={api} user={user} batchId={batchId} detail={detail} draft={draft} onSaved={setSaved} onConfirmed={result=>{setSaved(null);query.reload();onPreview(result.notification);reload()}}/>}
     {batchId&&!active.length&&detail.request.delivery_type==='NORMAL'&&<SharedTripAssignment api={api} request={detail.request} batchId={batchId} reload={reload} onConfirmed={result=>{setSaved(null);query.reload();onPreview(result.notification)}}/>}
     <OutsourcingQuotes api={api} user={user} request={detail.request} draft={draft} batchId={batchId}/>
+    {detail.request.delivery_type==='PROJECT'&&<ProjectFleetCosts key={`${draft?.id}:${draft?.version}`} api={api} user={user} request={detail.request} draft={draft} batchId={batchId}/>}
     {currentPreview && <Notification preview={currentPreview}/>}
     {active.map(s=><div key={s.id} className="allocation-booked"><h3>{s.transport_mode==='OUTSOURCED'?`Outsourced · ${s.provider_name}`:`Internal · Schedule #${s.id}`}</h3><p>{s.external_driver_name || (s.driver_id?`Driver #${s.driver_id}`:'Driver not assigned')}{s.tracking_number && ` · Tracking: ${s.tracking_number}`}</p>
-      {query.data?.allocations.filter(a=>String(a.schedule_id)===String(s.id)).map(a=><div key={a.id}><p>Arrival: {timeLabel(a.details.confirmed_arrival)} · Return buffer: {a.details.buffer_minutes} min · Permit: {a.details.permit_status}</p>{a.details.approved_quote&&<p>Approved quotation #{a.details.approved_quote.id} · {reportValue({unit:'RM',value:a.details.approved_quote.amount_rm})} · Valid until {a.details.approved_quote.valid_until}</p>}{a.details.manpower_count!=null&&<p>Confirmed manpower: {a.details.manpower_count} people</p>}{a.details.equipment_notes && <p>Equipment / handling: {a.details.equipment_notes}</p>}</div>)}
+      {query.data?.allocations.filter(a=>String(a.schedule_id)===String(s.id)).map(a=><div key={a.id}><FleetEstimateSummary estimate={a.details.fleet_estimate}/><p>Arrival: {timeLabel(a.details.confirmed_arrival)} · Return buffer: {a.details.buffer_minutes} min · Permit: {a.details.permit_status}</p>{a.details.approved_quote&&<p>Approved quotation #{a.details.approved_quote.id} · {reportValue({unit:'RM',value:a.details.approved_quote.amount_rm})} · Valid until {a.details.approved_quote.valid_until}</p>}{a.details.manpower_count!=null&&<p>Confirmed manpower: {a.details.manpower_count} people</p>}{a.details.equipment_notes && <p>Equipment / handling: {a.details.equipment_notes}</p>}</div>)}
       {['PLANNED','IN_PROGRESS'].includes(s.status) && (s.driver_id || s.external_driver_phone) && <><p className="hint">{query.data?.notifications.some(n=>String(n.schedule_id)===String(s.id))?'UAT simulated notification recorded. No real WhatsApp message sent.':'No UAT notification preview recorded.'} Generating a replacement invalidates the previous driver link.</p><button type="button" className="secondary" disabled={action.busy} onClick={()=>action.run(async()=>{const result=await api.request(`/schedules/${s.id}/notification-preview`,{method:'POST',body:{replace_link:true}});onPreview(result);query.reload()})}>Generate replacement POD link & UAT preview</button></>}
       {s.transport_mode==='OUTSOURCED' && !s.external_driver_phone && <p className="hint">Courier / freight booking: tracking only; no driver POD link or notification.</p>}
     </div>)}

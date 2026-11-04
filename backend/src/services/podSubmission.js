@@ -5,6 +5,7 @@ import { bodyObject, id, number, text } from '../validation.js';
 import { SCHEDULING_LOCK } from './trips.js';
 import {completedRequestSql} from './batches.js';
 import {audit} from './configuration.js';
+import {notifyStatus} from './statusNotifications.js';
 
 // The delivery details a driver sees on the POD page. Costs and configuration are excluded.
 async function readDelivery(pool,scheduleId,driverId=null) {
@@ -64,10 +65,12 @@ async function submitWithin(pool, access, body) {
     const {schedule,linkId}=await podAccess(db,access,{lock:true});
     check(['PLANNED','IN_PROGRESS'].includes(schedule.status),409,'This attempt is already closed');
     if(outcome==='COMPLETED') check((await db.query("SELECT 1 FROM pod_photos WHERE schedule_id=$1 AND pod_submission_id IS NULL AND media_kind='PHOTO' AND mime_type IN ('image/jpeg','image/png') AND byte_size>0 LIMIT 1",[schedule.id])).rowCount,422,'Upload at least one POD photo before completing this delivery');
+    let failureReason;
     if (outcome === 'CANCELLED') {
       const reason = (await db.query('SELECT * FROM delivery_failure_reasons WHERE id=$1 AND is_active=TRUE FOR SHARE',[reasonId])).rows[0];
       check(reason,400,'Choose an active failure reason');
       check(!reason.requires_remarks || notes,400,'This failure reason requires remarks');
+      failureReason=reason.label;
     }
 
     const order=(await db.query('SELECT id,requested_by,so_number,po_number,po_numbers,status FROM delivery_requests WHERE id=$1 FOR SHARE',[schedule.delivery_request_id])).rows[0];
@@ -100,6 +103,13 @@ async function submitWithin(pool, access, body) {
       const complete=(await db.query(`SELECT ${completedRequestSql('r')} AS complete FROM delivery_requests r WHERE r.id=$1`,[order.id])).rows[0].complete;
       const notice=schedule.batch_id?{...snapshot,fulfilment_status:complete?'COMPLETED':'PARTIALLY_COMPLETED'}:snapshot;
       await db.query('INSERT INTO completion_notifications(recipient_id,delivery_request_id,pod_submission_id,order_snapshot) VALUES($1,$2,$3,$4)',[order.requested_by,order.id,submission.id,JSON.stringify(notice)]);
+    }else{
+      const logistics=(await db.query("SELECT id FROM app_users WHERE role='LOGISTICS' AND is_active ORDER BY id")).rows;
+      await notifyStatus(db,[order.requested_by,...logistics.map(user=>user.id)],order.id,
+        `delivery-failure:${submission.id}`,'DELIVERY_FAILED',snapshot,{
+          schedule_id:schedule.id,pod_submission_id:submission.id,failure_reason:failureReason,remarks:notes,
+          message:'Delivery attempt failed. Logistics will review the booking and arrange follow-up.',
+        });
     }
     // The delivery request stays APPROVED so logistics can book a retry.
     return {submission_id: submission.id, schedule_id: schedule.id, schedule_status: status, outcome,order_snapshot:snapshot};

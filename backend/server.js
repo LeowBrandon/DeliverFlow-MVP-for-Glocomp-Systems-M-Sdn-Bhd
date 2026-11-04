@@ -4,6 +4,7 @@ import pool from './src/config/db.js';
 import { apiRouter } from './src/routes.js';
 import { pathToFileURL } from 'node:url';
 import {podPageRouter} from './src/podRoutes.js';
+import {startOverdueNotifier} from './src/services/overdueNotifications.js';
 
 export function createApp(database = pool, insightService) {
 const app = express();
@@ -71,7 +72,8 @@ const PORT = Number(process.env.PORT) || 3001;
 const server = app.listen(PORT, '127.0.0.1', () => {
   console.log(`DeliverFlow API: http://127.0.0.1:${PORT}`);
 });
+const stopOverdue=startOverdueNotifier(pool);
 for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => {
-  server.close(() => pool.end().then(() => process.exit(0)));
+  server.close(() => stopOverdue().then(()=>pool.end()).then(() => process.exit(0)));
 });
 }

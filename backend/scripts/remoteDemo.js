@@ -1,4 +1,5 @@
 import {reviewPriority} from '../src/services/priorityReview.js';
+import {startOverdueNotifier} from '../src/services/overdueNotifications.js';
 // Explicit opt-in demo. Runs static React + API in an isolated schema, never the public business schema.
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
@@ -23,10 +24,11 @@ const schema=previous?.schema ?? `df_demo_${Date.now()}_${randomBytes(4).toStrin
 const expiresAt=new Date(previous?.expires_at ?? Date.now()+48*3600000);
 assert.ok(Number.isFinite(+expiresAt) && +expiresAt>Date.now(),'The saved demo has expired');
 const db=new pg.Pool({...pool.options,password:pool.options.password,options:`-c search_path=${schema} -c statement_timeout=15000 -c lock_timeout=5000`});
-let server,stopping=false;
+let server,stopping=false,stopOverdue;
 async function stop() {
   if(stopping)return;stopping=true;
   if(server) await new Promise(resolve=>server.close(resolve));
+  if(stopOverdue)await stopOverdue();
   await db.query('UPDATE api_access_tokens SET revoked_at=NOW() WHERE revoked_at IS NULL').catch(()=>{});
   await db.end();await pool.end();process.exit();
 }
@@ -71,6 +73,7 @@ try {
   for(let i=0;i<recipients.length;i++) await writeFile(new URL(`reviewer-${i+1}-login-private.txt`,privateDir),[`DeliverFlow temporary demo login`,`Username: ${recipients[i].email}`,`Password: ${recipients[i].key}`,`Demo URL: ${previous?.public_url ?? "http://127.0.0.1:3201/demo"}`,`Roles: ${demoRoles.join(', ')}`,`Expires: ${new Intl.DateTimeFormat('en-MY',{timeZone:'Asia/Kuala_Lumpur',dateStyle:'medium',timeStyle:'short'}).format(expiresAt)} Malaysia time`,`Synthetic test data only. Driver opens an assigned POD delivery.`,`This local address works only on the host computer. Remote access still needs the protected HTTPS link.`].join('\r\n'));
   server=createDemoApp({db,recipients,expiresAt,distPath,driverApp:true}).listen(3201,'127.0.0.1');
   await new Promise((resolve,reject)=>{server.once('listening',resolve);server.once('error',reject)});
+  stopOverdue=startOverdueNotifier(db);
   console.log(`Isolated demo ready on 127.0.0.1:3201; schema ${schema}; expires ${expiresAt.toISOString()}. Private credentials saved under database/private-imports/remote-demo/.`);
   for(const signal of ['SIGINT','SIGTERM']) process.on(signal,()=>void stop());
   const timer=setInterval(()=>{if(Date.now()>=+expiresAt)void stop()},60000);timer.unref();

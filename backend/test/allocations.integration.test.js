@@ -18,6 +18,8 @@ test('allocation handoff: approvals, reservations, external drivers and UAT noti
     db=new pg.Pool({...pool.options,password:pool.options.password,options:`-c search_path=${schema} -c lock_timeout=5000`,max:10});
     const dir=new URL('../../database/migrations/',import.meta.url);
     for(const file of (await readdir(dir)).filter(n=>/^\d{3}_.+\.sql$/.test(n)).sort()) await db.query(await readFile(new URL(file,dir),'utf8'));
+  // Existing scheduling regressions exercise pre-039 approval requirements.
+  await db.query('ALTER TABLE delivery_requests ALTER COLUMN requires_project_cost_approval SET DEFAULT FALSE');
     await db.query(await readFile(new URL('../../database/seeds/001_demo_approval_workflows.sql',import.meta.url),'utf8'));
   // Legacy-flow regression fixtures: new-request requirements have their own batch suite.
   await db.query('ALTER TABLE delivery_requests ALTER COLUMN requires_batch_plan SET DEFAULT FALSE');
@@ -36,10 +38,10 @@ test('allocation handoff: approvals, reservations, external drivers and UAT noti
     }
     async function create(patch={}) {return (await call('SALES','POST','/requests',requestFixture({so_number:'UAT-SO-001',customer_contact_phone:'+60000000000',customer_name:'Synthetic allocation UAT',delivery_address:'Test destination',delivery_type:'PROJECT',requested_date:'2026-11-10',shipment_weight_kg:10,...patch}),201)).request;}
     const get=async r=>call('LOGISTICS','GET',`/requests/${r.id}`);
-    async function approve(r) {
+    async function approve(r,packages=[{unit:'BX',quantity:1,gross_weight_kg:10}]) {
       let view=await get(r);
       if(view.request.priority_review_required){await call('LOGISTICS','PUT',`/requests/${r.id}/priority`,{priority:view.request.priority,urgency:view.request.urgency,approval_instance_id:view.approval_instance.id,reason:'Synthetic review'});view=await get(r)}
-      await call('LOGISTICS','PUT',`/requests/${r.id}/packaging`,{packages:[{unit:'BX',quantity:1,gross_weight_kg:10}],expected_packages:[],approval_instance_id:view.approval_instance.id});
+      await call('LOGISTICS','PUT',`/requests/${r.id}/packaging`,{packages,expected_packages:[],approval_instance_id:view.approval_instance.id});
       for(let i=0;i<5;i++) {const v=await get(r),step=v.steps.find(s=>s.status==='READY');if(!step){assert.equal(v.request.status,'APPROVED');return;}await call(step.approver_role,'POST',`/requests/${r.id}/approvals/${step.id}`,{decision:'APPROVED'});}
       assert.fail('Approval did not finish');
     }
@@ -161,6 +163,139 @@ test('allocation handoff: approvals, reservations, external drivers and UAT noti
       await approve(r);plan=await save(r,times,plan.version);const booked=await confirm(r,plan);assert.equal(booked.allocation.details.manpower_count,3);assert.equal(booked.allocation.details.equipment_notes,'Logistics arranged a trolley');
       const secret=booked.notification.url.split('/').at(-1),view=await call(null,'GET','/pod/'+secret);assert.equal(view.delivery.project_details.site_name,'<script>Synthetic venue</script>');assert.equal(view.delivery.customer_contact_name,'Synthetic site PIC');
       const html=await (await fetch(root+'/pod/'+secret)).text();assert.match(html,/Site access window/);assert.match(html,/&lt;script&gt;Synthetic venue/);assert.ok(!html.includes('<script>Synthetic venue</script>'));
+    });
+    await t.test('own-fleet rates use the approved workbook, RM extras and SST; preserve allocation snapshots and request approvals',async()=>{
+      const record=await call('LOGISTICS','GET','/fleet-rates');
+      assert.equal(record.card.destinations.length,11);
+      assert.equal(record.card.effective_from,'2026-11-04');
+      const r=await create({destination_region:'Johor',delivery_zone:'South',requested_date:'2039-02-02'});
+      const pricing={origin:'Subang',rate_version:record.version,tonnage:'3',additional_addresses:1,attendants:1};
+      const path=`/requests/${r.id}/fleet-estimate`;
+      const estimate=await call('LOGISTICS','POST',path,pricing);
+      assert.equal(estimate.base_rm,'1750.00');
+      assert.equal(estimate.subtotal_rm,'1950.00');
+      assert.equal(estimate.sst_rm,'117.00');
+      assert.equal(estimate.total_rm,'2067.00');
+      for(const role of [null,'SALES','DRIVER'])await call(role,'POST',path,pricing,role?403:401);
+      for(const patch of [{tonnage:'10'},{origin:'Klang'},{attendants:-1},{additional_addresses:0.5},{total_rm:'1.00'}])
+        await call('LOGISTICS','POST',path,{...pricing,...patch},400);
+      for(const region of ['Selangor','Kuala Lumpur','Putrajaya','Cyberjaya']){
+        const local=await create({destination_region:region});
+        const value=await call('LOGISTICS','POST',`/requests/${local.id}/fleet-estimate`,{...pricing,tonnage:'1',additional_addresses:0,attendants:0});
+        assert.equal(value.total_rm,'371.00');
+      }
+      const unmapped=await create({destination_region:'Sabah'});
+      await call('LOGISTICS','POST',`/requests/${unmapped.id}/fleet-estimate`,pricing,422);
+      const times={...input,scheduled_start:'2039-02-02T10:00:00+08:00',work_end:'2039-02-02T12:00:00+08:00',confirmed_arrival:'2039-02-02T11:00:00+08:00',fleet_pricing:pricing};
+      await save(r,{...times,fleet_estimate:{total_rm:'0.01'}},0,400);
+      await approve(r);
+      const before=await get(r),draft=await save(r,times);
+      assert.equal(draft.details.fleet_estimate.total_rm,'2067.00');
+      const changed=structuredClone(record.card);
+      changed.additional_address_rm='200.00';
+      for(const role of ['LOGISTICS','SALES','DRIVER'])await call(role,'PUT','/config/fleet-rates',{version:record.version,card:changed},403);
+      await call('MANAGEMENT','PUT','/config/fleet-rates',{version:record.version,card:{...changed,sst_percent:'101'}},400);
+      const updated=await call('MANAGEMENT','PUT','/config/fleet-rates',{version:record.version,card:changed});
+      await call('ADMIN','PUT','/config/fleet-rates',{version:record.version,card:changed},409);
+      await call('LOGISTICS','POST',path,pricing,409);
+      await save(r,times,draft.version,409);
+      const booking=await confirm(r,draft);
+      assert.equal(booking.allocation.details.fleet_estimate.total_rm,'2067.00');
+      assert.equal(booking.allocation.details.fleet_estimate.rate_version,record.version);
+      const after=await get(r);
+      assert.equal(after.request.estimated_cost_rm,before.request.estimated_cost_rm);
+      assert.deepEqual(after.approval_instance.request_snapshot,before.approval_instance.request_snapshot);
+      const fresh=await call('LOGISTICS','POST',path,{...pricing,rate_version:updated.version});
+      assert.equal(fresh.total_rm,'2173.00');
+      assert.equal((await db.query("SELECT count(*) FROM configuration_audit_records WHERE entity_type='own_fleet_rates'")).rows[0].count,'1');
+    });
+    await t.test('new Project own-fleet deliveries require independent Management cost approval per DO with immutable decisions and atomic consumption',async()=>{
+      await db.query('ALTER TABLE delivery_requests ALTER COLUMN requires_project_cost_approval SET DEFAULT TRUE');
+      await db.query('ALTER TABLE delivery_requests ALTER COLUMN requires_batch_plan SET DEFAULT TRUE');
+      const r=await create({destination_region:'Johor',requested_date:'2040-02-02',shipment_weight_kg:10});
+      assert.equal(r.requires_project_cost_approval,true);
+      await approve(r,[{unit:'BX',quantity:2,gross_weight_kg:5}]);
+      const view=await get(r);
+      const batches=await call('LOGISTICS','PUT',`/requests/${r.id}/batches`,{
+        approval_instance_id:view.approval_instance.id,expected_batch_ids:[],reason:'Synthetic project batches',
+        batches:[1,2].map(i=>({do_number:'PROJECT-COST-DO-'+i,weight_kg:5,requested_date:'2040-02-02',quantities:[1]})),
+      });
+      const rates=await call('LOGISTICS','GET','/fleet-rates');
+      const details={...input,scheduled_start:'2040-02-02T10:00:00+08:00',work_end:'2040-02-02T12:00:00+08:00',confirmed_arrival:'2040-02-02T11:00:00+08:00',
+        fleet_pricing:{origin:'Subang',rate_version:rates.version,tonnage:'3',additional_addresses:1,attendants:1}};
+      const savePlan=(body,version=0,batch=batches.batches[0])=>call('LOGISTICS','PUT',`/requests/${r.id}/allocation`,
+        {version,approval_instance_id:view.approval_instance.id,batch_id:batch.id,details:body});
+      let d=await savePlan(details);
+      const submitCost=(draft=d,expected=201)=>call('LOGISTICS','POST',`/requests/${r.id}/project-fleet-costs`,
+        {allocation_id:draft.id,allocation_version:draft.version},expected);
+      const decideCost=(cost,decision='APPROVED',remarks='Reviewed fleet cost',role='MANAGEMENT',expected=200)=>
+        call(role,'POST',`/project-fleet-costs/${cost.id}/decision`,{decision,remarks},expected);
+      const book=(draft=d,expected=201)=>call('LOGISTICS','POST',`/requests/${r.id}/allocation/confirm`,
+        {allocation_id:draft.id,version:draft.version},expected);
+      await book(d,409);
+      await call('ADMIN','POST',`/requests/${r.id}/schedule`,{vehicle_id:vehicle,driver_id:users.DRIVER,batch_id:batches.batches[0].id,
+        scheduled_start:details.scheduled_start,scheduled_end:details.work_end},409);
+      await call('LOGISTICS','POST',`/requests/${r.id}/schedule`,{vehicle_id:vehicle,driver_id:users.DRIVER,batch_id:batches.batches[0].id,
+        scheduled_start:details.scheduled_start,scheduled_end:details.work_end},409);
+      let cost=await submitCost();
+      await submitCost(d,409);
+      await decideCost(cost,'APPROVED','Forged role','LOGISTICS',403);
+      await decideCost(cost,'APPROVED','Admin cannot bypass','ADMIN',403);
+      await decideCost(cost,'REJECTED','','MANAGEMENT',400);
+      await decideCost(cost,'REJECTED','Check staffing charge');
+      const rejectedNotice=(await call('LOGISTICS','GET','/status-notifications')).find(n=>String(n.details.cost_id)===String(cost.id));
+      assert.equal(rejectedNotice.event_type,'COST_REJECTED');
+      assert.equal(rejectedNotice.details.remarks,'Check staffing charge');
+      assert.equal(rejectedNotice.details.cost_kind,'project-fleet-cost');
+      await book(d,409);
+      cost=await submitCost();
+      await db.query("UPDATE app_users SET role='MANAGEMENT' WHERE id=$1",[users.LOGISTICS]);
+      await decideCost(cost,'APPROVED','Self approval','LOGISTICS',403);
+      await db.query("UPDATE app_users SET role='LOGISTICS' WHERE id=$1",[users.LOGISTICS]);
+      await decideCost(cost);
+      d=await savePlan(details,d.version);
+      const list=()=>call('MANAGEMENT','GET',`/project-fleet-costs?request_id=${r.id}`);
+      assert.equal((await list()).approvals[0].status,'APPROVED');
+      const amended={...details,equipment_notes:'Add confirmed handling arrangements'};
+      d=await savePlan(amended,d.version);
+      assert.equal((await list()).approvals[0].status,'SUPERSEDED');
+      assert.equal((await list()).approvals[0].decided_by,users.MANAGEMENT);
+      await book(d,409);
+      cost=await submitCost();
+      await decideCost(cost);
+      const repriced={...amended,fleet_pricing:{...details.fleet_pricing,attendants:2}};
+      const previousAmount=d.details.fleet_estimate.total_rm;
+      d=await savePlan(repriced,d.version);
+      assert.notEqual(d.details.fleet_estimate.total_rm,previousAmount);
+      assert.equal((await list()).approvals[0].status,'SUPERSEDED');
+      await book(d,409);
+      cost=await submitCost();
+      await decideCost(cost);
+      await db.query(`CREATE FUNCTION fail_project_cost_audit() RETURNS trigger LANGUAGE plpgsql AS $$
+        BEGIN IF NEW.entity_type='project_fleet_cost' AND NEW.after_value->>'status'='USED' THEN
+        RAISE EXCEPTION 'Injected cost consumption audit failure'; END IF; RETURN NEW; END $$;
+        CREATE TRIGGER reject_project_cost_audit BEFORE INSERT ON configuration_audit_records
+        FOR EACH ROW EXECUTE FUNCTION fail_project_cost_audit()`);
+      await book(d,500);
+      assert.equal((await list()).approvals[0].status,'APPROVED');
+      assert.equal((await db.query('SELECT count(*) FROM delivery_schedules WHERE delivery_request_id=$1',[r.id])).rows[0].count,'0');
+      await db.query('DROP TRIGGER reject_project_cost_audit ON configuration_audit_records');
+      const results=await Promise.all([0,1].map(()=>fetch(root+`/api/requests/${r.id}/allocation/confirm`,{
+        method:'POST',headers:{Authorization:`Bearer ${tokens.LOGISTICS}`,'Content-Type':'application/json'},
+        body:JSON.stringify({allocation_id:d.id,version:d.version}),
+      })));
+      assert.deepEqual(results.map(result=>result.status).sort(),[201,409]);
+      const used=(await list()).approvals[0];
+      assert.equal(used.status,'USED');
+      const approvedNotice=(await call('LOGISTICS','GET','/status-notifications')).find(n=>String(n.details.cost_id)===String(cost.id));
+      assert.equal(approvedNotice.event_type,'COST_APPROVED');
+      assert.equal(approvedNotice.details.amount_rm,used.amount_rm);
+      assert.equal(used.amount_rm,d.details.fleet_estimate.total_rm);
+      assert.equal((await db.query('SELECT project_cost_approval_id FROM delivery_schedules WHERE id=$1',[used.used_schedule_id])).rows[0].project_cost_approval_id,cost.id);
+      const second=await savePlan({...details,scheduled_start:'2040-02-03T10:00:00+08:00',work_end:'2040-02-03T12:00:00+08:00',confirmed_arrival:'2040-02-03T11:00:00+08:00'},0,batches.batches[1]);
+      await book(second,409);
+      await assert.rejects(db.query("UPDATE project_fleet_cost_approvals SET amount_rm=0 WHERE id=$1",[cost.id]),/immutable/);
+      await assert.rejects(db.query('DELETE FROM project_fleet_cost_approvals WHERE id=$1',[cost.id]),/immutable/);
     });
   } finally {if(server) await new Promise(r=>server.close(r));if(db) await db.end();await pool.end();}
 });

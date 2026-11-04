@@ -89,6 +89,27 @@ test('Logistics POD reuses driver uploads, UI, failure handling and atomic submi
    await complete(f.s,{outcome:'CANCELLED'},400);await complete(f.s,{outcome:'CANCELLED',failure_reason_id:reason.id},400);
    const result=await complete(f.s,{outcome:'CANCELLED',failure_reason_id:reason.id,notes:'Customer site closed'});assert.equal(result.schedule_status,'CANCELLED');assert.equal((await db.query('SELECT count(*)::int n FROM pod_failure_records WHERE pod_submission_id=$1',[result.submission_id])).rows[0].n,1);assert.equal((await db.query('SELECT count(*)::int n FROM completion_notifications WHERE delivery_request_id=$1',[f.request.id])).rows[0].n,0);
    assert.equal((await db.query('SELECT remarks FROM carrier_pod_confirmations WHERE schedule_id=$1',[f.s.id])).rows[0].remarks,'Customer site closed');await complete(f.s,{outcome:'CANCELLED',failure_reason_id:reason.id},409);
+   for(const role of ['SALES','LOGISTICS']){
+    const rows=await call(role,'GET','/status-notifications');
+    const notices=rows.filter(n=>n.delivery_request_id===f.request.id);
+    assert.equal(notices.length,1);
+    assert.equal(notices[0].event_type,'DELIVERY_FAILED');
+    assert.equal(notices[0].details.failure_reason,'Synthetic other');
+    assert.equal(notices[0].details.remarks,'Customer site closed');
+    assert.deepEqual(notices[0].order_snapshot.po_numbers,['PO-CARRIER-A','PO-CARRIER-B']);
+   }
+   for(const role of ['PROCUREMENT','MANAGEMENT','ADMIN'])assert.ok(!(await call(role,'GET','/status-notifications')).some(n=>n.delivery_request_id===f.request.id));
+  });
+  await t.test('failed-attempt notice failure rolls back the POD and schedule closure',async()=>{
+   const f=await fixture(),reason=(await db.query("SELECT id FROM delivery_failure_reasons WHERE is_active AND NOT requires_remarks LIMIT 1")).rows[0];
+   await db.query(`CREATE FUNCTION reject_failure_status() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN RAISE EXCEPTION 'Injected failure notice error'; END $$;
+    CREATE TRIGGER reject_failure_status BEFORE INSERT ON request_status_notifications
+    FOR EACH ROW EXECUTE FUNCTION reject_failure_status()`);
+   await complete(f.s,{outcome:'CANCELLED',failure_reason_id:reason.id},500);
+   assert.equal((await db.query('SELECT status FROM delivery_schedules WHERE id=$1',[f.s.id])).rows[0].status,'PLANNED');
+   assert.equal((await db.query('SELECT count(*) n FROM pod_submissions WHERE schedule_id=$1',[f.s.id])).rows[0].n,'0');
+   await db.query('DROP TRIGGER reject_failure_status ON request_status_notifications');
   });
   await t.test('internal and outsourced approved attempts work without driver impersonation; pending approvals cannot be bypassed',async()=>{
    for(const mode of ['INTERNAL','OUTSOURCED']){const f=await fixture({mode});await upload(f.s);await complete(f.s);assert.equal(await state(f.s),'COMPLETED');assert.equal((await db.query('SELECT driver_id FROM pod_submissions WHERE schedule_id=$1',[f.s.id])).rows[0].driver_id,null)}

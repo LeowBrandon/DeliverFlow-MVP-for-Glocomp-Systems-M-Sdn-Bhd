@@ -9,8 +9,11 @@ import {createLinkInTransaction} from './podLinks.js';
 import {readDriverPhone} from './driverContacts.js';
 import {audit} from './configuration.js';
 import {outsourcingReasons} from './outsourcingReport.js';
+import {fleetPricingInput,estimateOwnFleet} from './ownFleetRates.js';
+import {CONFIG_LOCK} from './deliveries.js';
+import {invalidateProjectFleetCosts} from './projectFleetCosts.js';
 
-const fields=['transport_mode','external_kind','vehicle_id','driver_id','provider_code','provider_confirmed','outsourcing_reason','outsourcing_reason_category','tracking_number','external_driver_name','external_driver_phone','scheduled_start','work_end','confirmed_arrival','buffer_minutes','equipment_notes','permit_status','manpower_count'];
+const fields=['transport_mode','external_kind','vehicle_id','driver_id','provider_code','provider_confirmed','outsourcing_reason','outsourcing_reason_category','tracking_number','external_driver_name','external_driver_phone','scheduled_start','work_end','confirmed_arrival','buffer_minutes','equipment_notes','permit_status','manpower_count','fleet_pricing'];
 const optionalText=(value,name,max)=>value==null || value==='' ? null : text(value,name,max);
 const iso=(value,name)=>{
   const v=optionalText(value,name,40);
@@ -32,6 +35,10 @@ export function allocationInput(body) {
     scheduled_start:iso(body.scheduled_start,'Allocation start'),work_end:iso(body.work_end,'Work end'),confirmed_arrival:iso(body.confirmed_arrival,'Confirmed arrival'),
     buffer_minutes:number(body.buffer_minutes ?? 0,'Return buffer',0,1440,0),permit_status:body.permit_status ?? 'NOT_REQUIRED'};
   if(Object.hasOwn(body,'manpower_count'))input.manpower_count=body.manpower_count==null?null:number(body.manpower_count,'Confirmed manpower',0,9999,0);
+  if(body.fleet_pricing!=null) {
+    check(input.transport_mode==='INTERNAL',400,'Own-fleet pricing requires Internal transport');
+    input.fleet_pricing=fleetPricingInput(body.fleet_pricing);
+  }
   check(['NOT_REQUIRED','PENDING','APPROVED'].includes(input.permit_status),400,'Invalid permit status');
   check(input.outsourcing_reason_category===null || Object.hasOwn(outsourcingReasons,input.outsourcing_reason_category),400,'Choose a supported outsourcing reason category');
   // Hidden fields cannot carry an old assignment into the other transport mode.
@@ -65,10 +72,12 @@ export async function saveAllocation(pool,actor,requestId,body) {
   const version=number(body.version,'Draft version',0,2147483646,0),instanceId=id(String(body.approval_instance_id ?? ''));
   const input=allocationInput(body.details);
   return transaction(pool,async db=>{
+    await db.query('SELECT pg_advisory_xact_lock_shared($1)',[CONFIG_LOCK]);
     await db.query('SELECT pg_advisory_xact_lock($1)',[SCHEDULING_LOCK]);
     const request=(await db.query('SELECT * FROM delivery_requests WHERE id=$1 FOR UPDATE',[requestId])).rows[0];
     check(request,404,'Request not found');check(['PENDING','APPROVED'].includes(request.status),409,'Only pending or approved requests can be planned');
     const batch=await batchContext(db,request,body.batch_id);
+    if(input.fleet_pricing) input.fleet_estimate=await estimateOwnFleet(db,request.destination_region,input.fleet_pricing);
     const instance=(await db.query('SELECT id FROM delivery_approval_instances WHERE delivery_request_id=$1 AND superseded_at IS NULL',[requestId])).rows[0];
     check(String(instance?.id)===instanceId,409,'Request changed. Refresh and review the current approval requirements');
     const before=(await db.query("SELECT * FROM logistics_allocations WHERE delivery_request_id=$1 AND batch_id IS NOT DISTINCT FROM $2::bigint AND status='DRAFT' FOR UPDATE",[requestId,batch?.id ?? null])).rows[0];
@@ -76,6 +85,7 @@ export async function saveAllocation(pool,actor,requestId,body) {
     const saved=before ? (await db.query('UPDATE logistics_allocations SET details=$2,approval_instance_id=$3,version=version+1,updated_by=$4,updated_at=NOW() WHERE id=$1 RETURNING *',[before.id,JSON.stringify(input),instanceId,actor.id])).rows[0] :
       (await db.query('INSERT INTO logistics_allocations(delivery_request_id,approval_instance_id,details,updated_by,batch_id) VALUES($1,$2,$3,$4,$5) RETURNING *',[requestId,instanceId,JSON.stringify(input),actor.id,batch?.id ?? null])).rows[0];
     await invalidateQuotes(db,actor,saved);
+    await invalidateProjectFleetCosts(db,actor,saved.id);
     await audit(db,actor,'allocation',saved.id,before ?? null,{...saved,reason:'Saved allocation draft; no resources reserved'});
     return saved;
   });
@@ -135,7 +145,9 @@ export async function confirmAllocation(pool,actor,requestId,body) {
     check(instance?.status==='APPROVED' && String(instance.id)===String(draft.approval_instance_id),409,'Request changed. Save a reviewed draft against the current approval');
     check(!(await db.query("SELECT 1 FROM delivery_approval_instance_steps WHERE approval_instance_id=$1 AND is_required AND status<>'APPROVED'",[instance.id])).rowCount,409,'Required approvals are incomplete');
     const batch=await batchContext(db,request,draft.batch_id);
-    const input=allocationInput(draft.details);
+    const {fleet_estimate,...storedDetails}=draft.details;
+    const input=allocationInput(storedDetails);
+    if(fleet_estimate&&input.transport_mode==='INTERNAL')input.fleet_estimate=fleet_estimate;
     check(input.scheduled_start && input.work_end && input.confirmed_arrival,422,'Enter allocation start, work end and confirmed arrival');
     check(input.permit_status!=='PENDING',422,'Resolve the pending permit before confirming');
     check(+new Date(input.work_end)>+new Date(input.scheduled_start),422,'Work end must be after allocation start');
@@ -145,7 +157,7 @@ export async function confirmAllocation(pool,actor,requestId,body) {
     if(input.transport_mode==='INTERNAL') {
       check(input.driver_id && input.vehicle_id,422,'Choose a driver and vehicle before confirming');
       await checkDriverPhoneAvailable(db,await readDriverPhone(db,input.driver_id),input.scheduled_start,end);
-      schedule=await scheduleInTransaction(db,actor,requestId,{vehicle_id:input.vehicle_id,driver_id:input.driver_id,scheduled_start:input.scheduled_start,scheduled_end:end,batch_id:batch?.id});
+      schedule=await scheduleInTransaction(db,actor,requestId,{vehicle_id:input.vehicle_id,driver_id:input.driver_id,scheduled_start:input.scheduled_start,scheduled_end:end,batch_id:batch?.id},draft);
     } else {
       check(input.provider_confirmed && input.outsourcing_reason,422,'Confirm provider availability and enter the outsourcing reason');
       check(input.outsourcing_reason_category,422,'Choose an outsourcing reason category before confirming');

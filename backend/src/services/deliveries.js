@@ -6,6 +6,8 @@ import { SCHEDULING_LOCK, resourceConflict } from './trips.js';
 import { resolveBusinessDetails, rememberLocality } from './businessDetails.js';
 import {notifyRequestAmendment} from './requestUpdates.js';
 import {batchList,batchProgress,batchContext,batchRequest,notifyBatchSchedule} from './batches.js';
+import {approvedProjectFleetCost} from './projectFleetCosts.js';
+import {notifyStatus,orderReferences} from './statusNotifications.js';
 
 export async function transaction(pool, work) {
   const db = await pool.connect();
@@ -193,6 +195,14 @@ export async function decide(pool, actor, requestId, stepId, body) {
     }
     await db.query("UPDATE delivery_approval_instances SET status=$2::varchar,completed_at=CASE WHEN $2::varchar='PENDING' THEN NULL ELSE NOW() END WHERE id=$1", [instance.id, status]);
     await db.query('UPDATE delivery_requests SET status=$2,updated_at=NOW() WHERE id=$1', [requestId, status]);
+    if(status!=='PENDING'){
+      const name=(await db.query('SELECT full_name FROM app_users WHERE id=$1',[actor.id])).rows[0].full_name;
+      await notifyStatus(db,[request.requested_by],request.id,`request-decision:${instance.id}`,
+        status==='APPROVED'?'REQUEST_APPROVED':'REQUEST_REJECTED',orderReferences(request),{
+          decided_by:name,remarks,
+          message:status==='APPROVED'?'Request approved. Awaiting Logistics scheduling.':'Request rejected. Review the rejection reason.',
+        });
+    }
     return {request_id: requestId, status};
   });
 }
@@ -202,7 +212,7 @@ export async function schedule(pool, actor, requestId, body) {
 }
 
 // Booking, allocation and link can share one transaction.
-export async function scheduleInTransaction(db, actor, requestId, body) {
+export async function scheduleInTransaction(db, actor, requestId, body, allocation = null) {
     await db.query('SELECT pg_advisory_xact_lock($1)', [SCHEDULING_LOCK]);
     let request = (await db.query("SELECT *,to_char(requested_date,'YYYY-MM-DD') AS requested_date FROM delivery_requests WHERE id=$1 FOR UPDATE", [requestId])).rows[0];
     check(request, 404, 'Request not found');
@@ -213,6 +223,17 @@ export async function scheduleInTransaction(db, actor, requestId, body) {
     request=batchRequest(request,batch,body.scheduled_start);
     const {batch_id,...scheduleBody}=body;
     const input = scheduleInput(scheduleBody, request);
+    let approvedCost=null;
+    if(request.delivery_type==='PROJECT'&&request.requires_project_cost_approval){
+      check(allocation&&String(allocation.delivery_request_id)===String(requestId)
+        &&String(allocation.batch_id??'')===String(batch?.id??''),409,'Use Allocate resources and obtain Management cost approval before booking this Project / Event delivery');
+      approvedCost=await approvedProjectFleetCost(db,actor,allocation);
+      const plan=approvedCost.scope_snapshot.plan;
+      const approvedEnd=+new Date(plan.work_end)+plan.buffer_minutes*60000;
+      check(String(plan.vehicle_id)===String(input.vehicle)&&String(plan.driver_id)===String(input.driver)
+        &&+new Date(plan.scheduled_start)===+new Date(input.start)&&approvedEnd===+new Date(input.end),
+        409,'Booking must match the Management-approved cost scope');
+    }
     // Every scheduler locks the resource rows before checking overlaps.
     const vehicle = (await db.query('SELECT * FROM vehicles WHERE id=$1 FOR UPDATE', [input.vehicle])).rows[0];
     check(vehicle?.is_active, 422, 'Vehicle is unavailable');
@@ -232,8 +253,13 @@ export async function scheduleInTransaction(db, actor, requestId, body) {
       throw new HttpError(409,`${resource} is booked for DF-${String(conflict.delivery_request_id).padStart(4,'0')}, ${format(conflict.scheduled_start)} to ${format(conflict.scheduled_end)} (Malaysia time). Choose available resources, or request Management approval to release the existing booking`);
     }
     check(!await resourceConflict(db, input.vehicle, input.driver, input.start, input.end), 409, 'Vehicle or driver is reserved for a trip or schedule');
-    const saved=(await db.query(`INSERT INTO delivery_schedules(delivery_request_id,vehicle_id,driver_id,scheduled_start,scheduled_end,scheduled_by,batch_id)
-      VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *`, [requestId, input.vehicle, input.driver, input.start, input.end, actor.id,batch?.id ?? null])).rows[0];
+    const saved=(await db.query(`INSERT INTO delivery_schedules(delivery_request_id,vehicle_id,driver_id,scheduled_start,scheduled_end,scheduled_by,batch_id,project_cost_approval_id)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`, [requestId, input.vehicle, input.driver, input.start, input.end, actor.id,batch?.id ?? null,approvedCost?.id??null])).rows[0];
+    if(approvedCost){
+      await db.query("UPDATE project_fleet_cost_approvals SET status='USED',used_schedule_id=$2 WHERE id=$1",[approvedCost.id,saved.id]);
+      await db.query(`INSERT INTO configuration_audit_records(actor_id,entity_type,entity_id,before_value,after_value)
+        VALUES($1,'project_fleet_cost',$2,$3,$4)`,[actor.id,approvedCost.id,JSON.stringify({status:'APPROVED'}),JSON.stringify({status:'USED',schedule_id:saved.id})]);
+    }
     await notifyBatchSchedule(db,actor,saved);return saved;
 }
 

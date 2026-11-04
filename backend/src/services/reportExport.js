@@ -8,6 +8,15 @@ const na=v=>v===null||v===undefined?'Not available':v;
 export const exportMime={pdf:'application/pdf',xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'};
 const time=value=>new Date(value).toLocaleString('en-MY',{timeZone:'Asia/Kuala_Lumpur',hour12:false});
 const requestMetrics=report=>report.metrics.filter(m=>!['outsourced_arrangements','outsourcing_rate'].includes(m.id));
+const performanceSummary=p=>[
+ ['Overdue deliveries',p.overdue.length],['Awaiting scheduling',p.unscheduled.length],
+ ['Completed deliveries',p.pod.completed],['With successful POD',p.pod.with_pod],
+ ['POD coverage',p.pod.rate===null?'Not available':`${p.pod.rate}%`],
+ ['Outsourced due to vehicle shortage',p.vehicle_shortages],['Outsourced due to driver shortage',p.driver_shortages],
+];
+const resourceHeaders=['Resource','Scheduled trips','Completed trips'];
+const resourceRows=rows=>rows.map(r=>[r.name,r.scheduled,r.completed]);
+const reportScope=period=>`${period.from} to ${period.to} | ${period.region??'All regions'}`;
 
 const costSummary=c=>[
  ['Known actual cost (eligible requests)',na(c.known_actual_cost_rm)],['Attempts with recorded cost',c.recorded_attempts],['Attempts with unknown cost',c.missing_attempt_costs],
@@ -30,7 +39,7 @@ export async function excelReport(report) {
  const book=new ExcelJS.Workbook();book.creator='Glocomp Systems - DeliverFlow';book.created=new Date(report.generated_at);
  const add=(name,headers,rows,widths=[])=>{
   const sheet=book.addWorksheet(name,{views:[{state:'frozen',ySplit:5}]});
-  sheet.addRow(['DeliverFlow | Glocomp Systems']);sheet.addRow([`${report.period.from} to ${report.period.to} | Asia/Kuala_Lumpur`]);
+  sheet.addRow(['DeliverFlow | Glocomp Systems']);sheet.addRow([`${reportScope(report.period)} | Asia/Kuala_Lumpur`]);
   sheet.addRow(['Generated (MYT)',time(report.generated_at)]);sheet.addRow(['Report reference',report.snapshot_id]);
   const head=sheet.addRow(headers);head.font={bold:true,color:{argb:'FFFFFFFF'}};head.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF'+teal}};
   for(const row of rows)sheet.addRow(row.map(v=>v??''));
@@ -58,6 +67,17 @@ export async function excelReport(report) {
   r.schedule_id,`DF-${r.request_id.padStart(4,'0')}`,r.batch_number??'Legacy',r.scheduled_myt,r.customer_name,r.delivery_address,r.destination_region,r.delivery_zone,r.so_number,purchaseOrderText(r),r.do_number,
   r.transport_mode,r.external_kind,r.provider_name,r.reason_label,r.outsourcing_reason,r.status,r.request_status,r.included?'Yes':'No',
  ]),[18,18,12,24,35,60,24,22,25,25,25,18,18,30,30,70,20,20,22]);
+ if(report.performance){
+  const p=report.performance;
+  const deliveryRow=r=>[`DF-${r.request_id.padStart(4,'0')}`,r.do_number,r.batch_number,r.customer_name,r.destination_region];
+  const deliveryHeaders=['Request','DO','Batch','Customer','State / region'];
+  add('Delivery performance',['Metric','Value'],performanceSummary(p));
+  add('Overdue deliveries',[...deliveryHeaders,'Scheduled end (MYT)'],p.overdue.map(r=>[...deliveryRow(r),r.scheduled_end_myt]));
+  add('Awaiting scheduling',[...deliveryHeaders,'Requested date'],p.unscheduled.map(r=>[...deliveryRow(r),r.requested_date]));
+  add('Missing POD',deliveryHeaders,p.pod.missing.map(deliveryRow));
+  add('Vehicle usage',resourceHeaders,resourceRows(p.vehicles));
+  add('Driver usage',resourceHeaders,resourceRows(p.drivers));
+ }
  if(report.costs){const c=report.costs;
   add('Cost summary',['Metric','Value'],costSummary(c),[55,40]);
   add('Costs by request',['Request','Customer','SO','Glocomp POs','Requested date','Request status','Included','Estimated (RM)','Known actual (RM)','Recorded attempts','All attempts','Comparable','Actual minus estimate (RM)'],c.requests.map(r=>[
@@ -96,8 +116,8 @@ export function pdfReport(report) {
     for(const row of rows){doc.fontSize(8.5);const h=Math.max(25,...row.map((v,i)=>doc.heightOfString(String(v??''),{width:widths[i]-12})+12));if(doc.y+h>doc.page.height-54){doc.addPage();draw(headers,true);}draw(row);}
     if(!rows.length)paragraph('No matching records.');
    };
-   doc.fillColor('#'+teal).fontSize(23).text('DeliverFlow');doc.fillColor('#222222').fontSize(17).text('Management report');
-   paragraph(`Glocomp Systems | ${report.period.from} to ${report.period.to}`);paragraph(`Generated: ${time(report.generated_at)} MYT | Time zone: Asia/Kuala_Lumpur`);
+   doc.fillColor('#'+teal).fontSize(23).text('DeliverFlow');doc.fillColor('#222222').fontSize(17).text('Delivery report');
+   paragraph(`Glocomp Systems | ${reportScope(report.period)}`);paragraph(`Generated: ${time(report.generated_at)} MYT | Time zone: Asia/Kuala_Lumpur`);
    const o=report.outsourcing;
    heading('Outsourcing overview');
    table(['Metric','Value'],[['Valid delivery arrangements',o.total],['Internal / own fleet',o.internal],['Outsourced arrangements',o.outsourced],['Outsourcing rate',o.rate===null?'Not available':`${o.rate}%`],['External driver / Courier / Unclassified',`${o.external_drivers} / ${o.couriers} / ${o.unclassified_type}`],['Cancelled attempts / all excluded',`${o.cancelled} / ${o.excluded}`]],[0.74,0.26]);
@@ -110,6 +130,15 @@ export function pdfReport(report) {
    }
    heading('Request-date evidence');paragraph('These request metrics use requested delivery dates, not the scheduled-start denominator above.');
    table(['Metric','Value'],requestMetrics(report).map(m=>[m.label,m.value===null?'Not available':`${m.unit==='RM'?'RM ':''}${m.value}${m.unit==='%'?'%':''}`]),[0.74,0.26]);
+   if(report.performance){
+    const p=report.performance;
+    heading('Delivery performance');table(['Metric','Value'],performanceSummary(p),[0.74,0.26]);paragraph(p.basis);
+    heading('Resource usage');paragraph(p.resource_basis);
+    for(const [label,rows] of [['Vehicles',p.vehicles],['Drivers',p.drivers]]){
+     heading(label+' (top 20 by scheduled trips)');table(resourceHeaders,resourceRows(rows.slice(0,20)),[0.52,0.24,0.24]);
+    }
+    paragraph('Excel contains all resource rows and the delivery lists for overdue, awaiting scheduling and missing POD.');
+   }
    if(report.costs){heading('Estimated and actual costs');paragraph(report.costs.basis);table(['Metric','Value'],costSummary(report.costs),[0.72,0.28]);paragraph(report.costs.comparison_basis);paragraph('Missing cost is unknown, not zero. Complete request and DO-level cost details, invoice references and attribution are included in the Excel export.');}
    room(260);heading('Definitions and limitations');for(const line of report.limitations)paragraph(line);
    paragraph('Reasons use recorded categories. Historical missing categories are Unclassified / legacy. Actual costs are staff-recorded billed amounts, not verified payments. A variance is not a savings measure. The Excel export includes complete delivery and cost details.');

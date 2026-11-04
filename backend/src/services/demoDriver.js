@@ -1,7 +1,10 @@
 import {reviewPriority} from './priorityReview.js';
 import {randomBytes} from 'node:crypto';
 import {check} from '../errors.js';
-import {submit,savePackaging,decide,schedule} from './deliveries.js';
+import {submit,savePackaging,decide} from './deliveries.js';
+import {saveAllocation,confirmAllocation} from './allocations.js';
+import {fleetRateCard} from './ownFleetRates.js';
+import {submitProjectFleetCost,decideProjectFleetCost} from './projectFleetCosts.js';
 import {createLink,resolveLink} from './podLinks.js';
 import {saveBatchPlan} from './batches.js';
 import {createLoginLink} from './driverLogin.js';
@@ -30,7 +33,7 @@ export async function demoDriverLink(db,users,expiresAt,cached,now=Date.now()) {
       const start=new Date(Math.max(now+3600000,latest?+new Date(latest)+900000:0));
       const end=new Date(+start+3600000);
       const date=new Date(+start+8*3600000).toISOString().slice(0,10);
-      let result=await submit(db,await actor('SALES'),{so_number:'UAT-SO-001',customer_contact_phone:'+60000000000',customer_contact_name:'Synthetic demo site PIC',project_details:{site_name:'Synthetic demo site',access_start:start.toISOString(),access_end:end.toISOString(),requested_manpower:null,requested_equipment:null},customer_name:'Demo POD attempt — synthetic',delivery_address:'Synthetic demo destination',delivery_type:'PROJECT',requested_date:date,shipment_weight_kg:10,delivery_zone:'Local'});
+      let result=await submit(db,await actor('SALES'),{so_number:'UAT-SO-001',customer_contact_phone:'+60000000000',customer_contact_name:'Synthetic demo site PIC',project_details:{site_name:'Synthetic demo site',access_start:start.toISOString(),access_end:end.toISOString(),requested_manpower:null,requested_equipment:null},customer_name:'Demo POD attempt — synthetic',delivery_address:'Synthetic demo destination',delivery_type:'PROJECT',requested_date:date,shipment_weight_kg:10,destination_region:'Selangor',delivery_zone:'Local'});
       result=await reviewPriority(db,logistics,String(result.request.id),{priority:'NORMAL',urgency:'NORMAL',approval_instance_id:String(result.approval_instance.id),reason:'Synthetic driver demo review'});
       await savePackaging(db,logistics,String(result.request.id),{packages:[{unit:'BX',quantity:1,gross_weight_kg:10}],expected_packages:[],approval_instance_id:String(result.approval_instance.id)});
       for(let count=0;count<100;count++) {
@@ -40,7 +43,18 @@ export async function demoDriverLink(db,users,expiresAt,cached,now=Date.now()) {
       }
       const vehicle=(await db.query("INSERT INTO vehicles(plate_number,vehicle_type,max_load_kg) VALUES($1,'VAN',1000) RETURNING id",[`DEMO-POD-${randomBytes(5).toString('hex')}`])).rows[0];
       const plan=await saveBatchPlan(db,logistics,String(result.request.id),{approval_instance_id:result.approval_instance.id,reason:'Synthetic driver demo delivery',batches:[{do_number:'UAT-DO-'+randomBytes(6).toString('hex'),weight_kg:10,requested_date:date,quantities:[1]}]});
-      assigned=await schedule(db,logistics,String(result.request.id),{batch_id:plan.batches[0].id,vehicle_id:vehicle.id,driver_id:driver.id,scheduled_start:start.toISOString(),scheduled_end:end.toISOString()});
+      await db.query(`INSERT INTO driver_contacts(driver_id,phone_e164,updated_by) VALUES($1,$3,$2)
+        ON CONFLICT(driver_id) DO UPDATE SET phone_e164=coalesce(driver_contacts.phone_e164,EXCLUDED.phone_e164)`,[driver.id,logistics.id,'+6000'+String(driver.id).padStart(8,'0')]);
+      const rates=await fleetRateCard(db);
+      const allocation=await saveAllocation(db,logistics,String(result.request.id),{
+        version:0,approval_instance_id:result.approval_instance.id,batch_id:plan.batches[0].id,
+        details:{transport_mode:'INTERNAL',vehicle_id:vehicle.id,driver_id:driver.id,scheduled_start:start.toISOString(),
+          work_end:end.toISOString(),confirmed_arrival:start.toISOString(),buffer_minutes:0,permit_status:'NOT_REQUIRED',
+          fleet_pricing:{origin:'Subang',rate_version:rates.version,tonnage:'1',additional_addresses:0,attendants:0}},
+      });
+      const cost=await submitProjectFleetCost(db,logistics,String(result.request.id),{allocation_id:allocation.id,allocation_version:allocation.version});
+      await decideProjectFleetCost(db,await actor('MANAGEMENT'),String(cost.id),{decision:'APPROVED',remarks:'Synthetic driver demo cost approval'});
+      assigned=(await confirmAllocation(db,logistics,String(result.request.id),{allocation_id:allocation.id,version:allocation.version})).schedule;
     }
     const link=await createLink(db,logistics,String(assigned.id));
     await db.query('UPDATE pod_links SET expires_at=LEAST(expires_at,$2) WHERE id=$1',[link.id,expiresAt]);
@@ -54,8 +68,8 @@ export async function demoDriverLink(db,users,expiresAt,cached,now=Date.now()) {
 export async function demoDriverAppLink(db,users,expiresAt,cached,now=Date.now()) {
   // Reuse the isolated fixture builder; never reset an earlier completed attempt.
   await demoDriverLink(db,users,expiresAt,cached,now);
-  await db.query(`INSERT INTO driver_contacts(driver_id,phone_e164,updated_by) VALUES($1,'+60000000000',$2)
-    ON CONFLICT(driver_id) DO UPDATE SET phone_e164=coalesce(driver_contacts.phone_e164,EXCLUDED.phone_e164)`,[users.DRIVER,users.LOGISTICS]);
+  await db.query(`INSERT INTO driver_contacts(driver_id,phone_e164,updated_by) VALUES($1,$3,$2)
+    ON CONFLICT(driver_id) DO UPDATE SET phone_e164=coalesce(driver_contacts.phone_e164,EXCLUDED.phone_e164)`,[users.DRIVER,users.LOGISTICS,'+6000'+String(users.DRIVER).padStart(8,'0')]);
   const link=await createLoginLink(db,{id:users.LOGISTICS,role:'LOGISTICS'},String(users.DRIVER));
   const secret=new URL(link.url).pathname.split('/').at(-1);
   const {hashToken}=await import('../auth.js');
