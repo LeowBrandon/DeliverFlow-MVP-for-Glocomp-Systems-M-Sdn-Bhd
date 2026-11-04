@@ -1,8 +1,8 @@
 import { check } from '../errors.js';
 import { transaction } from './deliveries.js';
 import { resolveLink } from './podLinks.js';
-import { bodyObject, id, number, text } from '../validation.js';
 import { SCHEDULING_LOCK } from './trips.js';
+import { bodyObject, id, number, text, driverPhone } from '../validation.js';
 
 // The delivery details a driver sees on the POD page. Costs and configuration are excluded.
 async function readDelivery(pool, scheduleId) {
@@ -37,11 +37,18 @@ export async function podViewForSchedule(pool, scheduleId) {
 // Final submission. The POD rows and the schedule status change happen in one
 // transaction, so the records can never disagree about what happened.
 async function submitWithin(pool, {scheduleId, linkId, driverId}, body) {
-  bodyObject(body, ['outcome','notes','recipient_name','latitude','longitude','gps_accuracy_m','failure_reason_id']);
+    bodyObject(body, ['outcome','notes','recipient_name','recipient_phone','latitude','longitude','gps_accuracy_m','failure_reason_id']);
   const outcome = body?.outcome;
   check(['COMPLETED', 'CANCELLED'].includes(outcome), 400, 'outcome must be COMPLETED or CANCELLED');
   const notes = text(body.notes, 'notes', 2000, false);
   const recipient = text(body.recipient_name, 'recipient_name', 150, false);
+    // A completed delivery must name a reachable recipient. A failed attempt has none.
+  const recipientPhone = body.recipient_phone ? driverPhone(body.recipient_phone) : null;
+  if (outcome === 'COMPLETED') {
+    check(recipient, 400, 'Recipient name is required');
+    check(recipientPhone, 400, 'Recipient phone is required');
+  }
+
   const latitude = body.latitude ?? null;
   const longitude = body.longitude ?? null;
   const accuracy = body.gps_accuracy_m ?? null;
@@ -62,11 +69,12 @@ async function submitWithin(pool, {scheduleId, linkId, driverId}, body) {
       check(!reason.requires_remarks || notes,400,'This failure reason requires remarks');
     }
 
-    const submission = (await db.query(`INSERT INTO pod_submissions
-      (schedule_id,pod_link_id,driver_id,outcome,latitude,longitude,gps_accuracy_m,gps_captured_at,recipient_name,notes)
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id,outcome,submitted_at`,
+        const submission = (await db.query(`INSERT INTO pod_submissions
+      (schedule_id,pod_link_id,driver_id,outcome,latitude,longitude,gps_accuracy_m,gps_captured_at,recipient_name,recipient_phone,notes)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id,outcome,submitted_at`,
       [schedule.id, linkId, schedule.driver_id, outcome, latitude, longitude, accuracy,
-        latitude == null ? null : new Date().toISOString(), recipient, notes])).rows[0];
+        latitude == null ? null : new Date().toISOString(), recipient, recipientPhone, notes])).rows[0];
+
 
     if (outcome === 'CANCELLED') {
       await db.query('INSERT INTO pod_failure_records(pod_submission_id,failure_reason_id,remarks) VALUES ($1,$2,$3)',

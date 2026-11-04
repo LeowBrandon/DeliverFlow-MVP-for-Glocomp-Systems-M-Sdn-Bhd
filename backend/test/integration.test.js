@@ -346,7 +346,10 @@ test('PostgreSQL + HTTP critical workflows in an isolated schema', {timeout: 120
             const cookieA = await driverLogin(users.DRIVER.id);
       // 2026-12-01 is in the future, so it lands in Upcoming, not Today.
       const aList = (await callDriver(cookieA, 'GET', '/driver/deliveries?tab=upcoming', undefined, 200)).data;
-      const assignedCount = (await db.query("SELECT count(*) FROM delivery_schedules WHERE driver_id=$1 AND status<>'CANCELLED'", [users.DRIVER.id])).rows[0].count;
+      const assignedCount = (await db.query(`SELECT count(*) FROM delivery_schedules
+        WHERE driver_id=$1 AND status<>'CANCELLED'
+          AND (scheduled_start AT TIME ZONE 'Asia/Kuala_Lumpur')::date
+              > (clock_timestamp() AT TIME ZONE 'Asia/Kuala_Lumpur')::date`, [users.DRIVER.id])).rows[0].count;
       assert.equal(aList.length, Number(assignedCount));
       const mine = aList.find(row => row.schedule_id === scheduled.id);
       assert.ok(mine, 'assigned delivery missing from list');
@@ -759,14 +762,14 @@ test('PostgreSQL + HTTP critical workflows in an isolated schema', {timeout: 120
 
       // A successful submission completes the schedule and consumes the link in one transaction.
       const done = (await call(null, 'POST', `/pod/${secret}/submit`,
-        {outcome: 'COMPLETED', recipient_name: 'Aminah', latitude: 3.139, longitude: 101.6869, gps_accuracy_m: 12.5}, 200)).data;
+      {outcome: 'COMPLETED', recipient_name: 'Aminah', recipient_phone: '012-3456789', latitude: 3.139, longitude: 101.6869, gps_accuracy_m: 12}, 200)).data;
       assert.equal(done.schedule_status, 'COMPLETED');
       assert.equal((await db.query('SELECT status FROM delivery_schedules WHERE id=$1', [scheduled.id])).rows[0].status, 'COMPLETED');
       const linkRow = (await db.query('SELECT used_at FROM pod_links WHERE id=$1', [link.id])).rows[0];
       assert.ok(linkRow.used_at, 'link was not consumed');
 
       // The same link cannot be used twice, and the closed attempt cannot be reopened.
-      await call(null, 'POST', `/pod/${secret}/submit`, {outcome: 'COMPLETED'}, 404);
+      await call(null, 'POST', `/pod/${secret}/submit`, {outcome: 'COMPLETED', recipient_name: 'UAT Receiver', recipient_phone: '012-3456789'}, 404);
             await call(null, 'GET', `/api/pod/${secret}`, undefined, 404);
       // A second driver's link must not reach this delivery.
       const other = (await call('LOGISTICS', 'POST', `/schedules/${scheduled.id}/pod-link`, undefined, 409));
@@ -823,14 +826,14 @@ test('PostgreSQL + HTTP critical workflows in an isolated schema', {timeout: 120
       const second = await makeSchedule('2026-12-07', '2026-12-07T10:00:00+08:00', '2026-12-07T12:00:00+08:00');
       const linkA = (await call('LOGISTICS', 'POST', `/schedules/${first.id}/pod-link`, undefined, 201)).data;
 
-      await call(null, 'POST', `/pod/${secretOf(linkA)}/submit`, {outcome: 'COMPLETED'}, 200);
+      await call(null, 'POST', `/pod/${secretOf(linkA)}/submit`, {outcome: 'COMPLETED', recipient_name: 'UAT Receiver', recipient_phone: '012-3456789'}, 200);
       // The consumed link cannot be reused, and the second delivery is untouched.
-      await call(null, 'POST', `/pod/${secretOf(linkA)}/submit`, {outcome: 'COMPLETED'}, 404);
+      await call(null, 'POST', `/pod/${secretOf(linkA)}/submit`, {outcome: 'COMPLETED', recipient_name: 'UAT Receiver', recipient_phone: '012-3456789'}, 404);
       assert.equal((await db.query('SELECT status FROM delivery_schedules WHERE id=$1', [second.id])).rows[0].status, 'PLANNED');
 
       // Link B still works for its own delivery.
       const linkB = (await call('LOGISTICS', 'POST', `/schedules/${second.id}/pod-link`, undefined, 201)).data;
-      await call(null, 'POST', `/pod/${secretOf(linkB)}/submit`, {outcome: 'COMPLETED'}, 200);
+      await call(null, 'POST', `/pod/${secretOf(linkB)}/submit`, {outcome: 'COMPLETED', recipient_name: 'UAT Receiver', recipient_phone: '012-3456789'}, 200);
       assert.equal((await db.query('SELECT status FROM delivery_schedules WHERE id=$1', [second.id])).rows[0].status, 'COMPLETED');
     });
 
@@ -880,7 +883,7 @@ test('PostgreSQL + HTTP critical workflows in an isolated schema', {timeout: 120
       await db.query('UPDATE delivery_failure_reasons SET is_active=FALSE WHERE id=$1',[reason]);
       await call(null,'POST',`/pod/${two}/submit`,{outcome:'CANCELLED',failure_reason_id:reason,notes:'test'},400);
       await db.query('UPDATE delivery_failure_reasons SET is_active=TRUE WHERE id=$1',[reason]);
-      const results=await Promise.all([call(null,'POST',`/pod/${one}/submit`,{outcome:'COMPLETED'}),call(null,'POST',`/pod/${one}/submit`,{outcome:'COMPLETED'})]);
+      const results=await Promise.all([call(null,'POST',`/pod/${one}/submit`,{outcome:'COMPLETED',recipient_name:'UAT Receiver',recipient_phone:'012-3456789'}),call(null,'POST',`/pod/${one}/submit`,{outcome:'COMPLETED',recipient_name:'UAT Receiver',recipient_phone:'012-3456789'})]);
       assert.deepEqual(results.map(r=>r.status).sort(),[200,404]);
       await call(null,'POST',`/pod/${two}/submit`,{outcome:'CANCELLED',failure_reason_id:reason,notes:'Customer absent'},200);
       const capacity=(await call('SALES','GET',`/availability?date=${day}&zone=Local`,undefined,200)).data.runs[0].trips.find(t=>t.id===trip.id);
@@ -890,7 +893,7 @@ test('PostgreSQL + HTTP critical workflows in an isolated schema', {timeout: 120
       const blocker=await db.connect();
       try {
         await blocker.query('BEGIN');await blocker.query('SELECT pg_advisory_xact_lock(7512403)');
-        const pending=call(null,'POST',`/pod/${stale}/submit`,{outcome:'COMPLETED'});
+        const pending=call(null,'POST',`/pod/${stale}/submit`,{outcome: 'COMPLETED', recipient_name: 'UAT Receiver', recipient_phone: '012-3456789'});
         await blocker.query('UPDATE pod_links SET revoked_at=NOW() WHERE schedule_id=$1 AND used_at IS NULL AND revoked_at IS NULL',[retry.id]);
         await blocker.query('COMMIT');
         assert.equal((await pending).status,404);
@@ -1064,7 +1067,7 @@ test('PostgreSQL + HTTP critical workflows in an isolated schema', {timeout: 120
       assert.deepEqual(rows, [{media_kind: 'PHOTO', n: 5}, {media_kind: 'VIDEO', n: 2}]);
 
       // Submitting binds every uploaded file to the closed attempt and spends the link.
-      await call(null, 'POST', `/pod/${secret}/submit`, {outcome: 'COMPLETED'}, 200);
+      await call(null, 'POST', `/pod/${secret}/submit`, {outcome: 'COMPLETED', recipient_name: 'UAT Receiver', recipient_phone: '012-3456789'}, 200);
       const bound = (await db.query('SELECT count(*)::int AS n FROM pod_photos WHERE schedule_id=$1 AND pod_submission_id IS NOT NULL', [scheduled.id])).rows[0].n;
       assert.equal(bound, 7);
       assert.equal(await resolveLink(db, secret), null);
