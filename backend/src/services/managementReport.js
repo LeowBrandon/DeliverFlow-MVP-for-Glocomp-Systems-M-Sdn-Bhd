@@ -1,3 +1,4 @@
+import {costReport} from './costReport.js';
 import { createHash } from 'node:crypto';
 import { check } from '../errors.js';
 import { bodyObject, date } from '../validation.js';
@@ -22,7 +23,7 @@ export const REPORT_SQL = `WITH scoped AS (
   FROM delivery_requests r WHERE r.requested_date BETWEEN $1::date AND $2::date
 ), schedule_rows AS (
  SELECT s.id::text AS schedule_id,r.id::text AS request_id,b.batch_number,b.do_number,
- r.customer_name,r.delivery_address,r.destination_region,r.delivery_zone,r.so_number,r.po_number,r.status AS request_status,
+ r.customer_name,r.delivery_address,r.destination_region,r.delivery_zone,r.so_number,r.po_number,r.po_numbers,r.status AS request_status,
  to_char(s.scheduled_start AT TIME ZONE 'Asia/Kuala_Lumpur','YYYY-MM-DD HH24:MI') AS scheduled_myt,
  s.status,s.transport_mode,s.provider_name,a.details->>'external_kind' AS external_kind,
  a.details->>'outsourcing_reason_category' AS reason_category,a.details->>'outsourcing_reason' AS outsourcing_reason
@@ -32,6 +33,20 @@ export const REPORT_SQL = `WITH scoped AS (
  WHERE s.scheduled_start >= ($1::date::timestamp AT TIME ZONE 'Asia/Kuala_Lumpur')
  AND s.scheduled_start < (($2::date+1)::timestamp AT TIME ZONE 'Asia/Kuala_Lumpur')
  ORDER BY s.scheduled_start,s.id LIMIT 10001
+), cost_requests AS (
+ SELECT r.id::text AS request_id,r.customer_name,r.so_number,r.po_number,r.po_numbers,r.status,
+ to_char(r.requested_date,'YYYY-MM-DD') AS requested_date,r.estimated_cost_rm::text AS estimated_cost_rm,
+ r.status IN ('PENDING','APPROVED') AS eligible,${completedRequestSql('r')} AS completed
+ FROM delivery_requests r WHERE r.requested_date BETWEEN $1::date AND $2::date
+ AND (r.status IN ('PENDING','APPROVED') OR EXISTS(SELECT 1 FROM delivery_schedules s JOIN delivery_actual_costs c ON c.schedule_id=s.id WHERE s.delivery_request_id=r.id))
+ ORDER BY r.id LIMIT 10001
+), cost_attempts AS (
+ SELECT s.id::text AS schedule_id,s.delivery_request_id::text AS request_id,b.do_number,b.batch_number,s.status,s.transport_mode,s.provider_name,
+ to_char(s.scheduled_start AT TIME ZONE 'Asia/Kuala_Lumpur','YYYY-MM-DD HH24:MI') AS scheduled_myt,
+ c.actual_cost_rm::text AS actual_cost_rm,c.invoice_reference,c.notes,c.version,c.updated_at,c.updated_by::text AS updated_by,u.full_name AS recorder_name
+ FROM delivery_schedules s JOIN cost_requests r ON r.request_id=s.delivery_request_id::text
+ LEFT JOIN delivery_batches b ON b.id=s.batch_id LEFT JOIN delivery_actual_costs c ON c.schedule_id=s.id LEFT JOIN app_users u ON u.id=c.updated_by
+ ORDER BY s.id LIMIT 10001
 )
 SELECT COUNT(*)::text AS total_requests,
  COUNT(*) FILTER (WHERE eligible)::text AS eligible_requests,
@@ -45,7 +60,9 @@ SELECT COUNT(*)::text AS total_requests,
  COUNT(*) FILTER (WHERE status='DRAFT')::text AS draft_requests,
  COUNT(*) FILTER (WHERE status='REJECTED')::text AS rejected_requests,
  COUNT(*) FILTER (WHERE status='CANCELLED')::text AS cancelled_requests,
- (SELECT coalesce(jsonb_agg(to_jsonb(sr) ORDER BY scheduled_myt,schedule_id),'[]'::jsonb) FROM schedule_rows sr) AS outsourcing_rows
+ (SELECT coalesce(jsonb_agg(to_jsonb(sr) ORDER BY scheduled_myt,schedule_id),'[]'::jsonb) FROM schedule_rows sr) AS outsourcing_rows,
+ (SELECT coalesce(jsonb_agg(to_jsonb(cr) ORDER BY request_id),'[]'::jsonb) FROM cost_requests cr) AS cost_request_rows,
+ (SELECT coalesce(jsonb_agg(to_jsonb(ca) ORDER BY schedule_id),'[]'::jsonb) FROM cost_attempts ca) AS cost_attempt_rows
 FROM scoped`;
 
 const definitions = [
@@ -70,6 +87,8 @@ export async function managementReport(db, period, now = new Date()) {
   const values = {};
   check((row.outsourcing_rows??[]).length<=10000,422,'More than 10,000 schedule records. Choose a shorter reporting period.');
   const outsourcing=outsourcingReport(row.outsourcing_rows??[]);
+  check((row.cost_request_rows??[]).length<=10000&&(row.cost_attempt_rows??[]).length<=10000,422,'More than 10,000 cost requests or attempts. Choose a shorter reporting period.');
+  const costs=costReport(row.cost_request_rows??[],row.cost_attempt_rows??[]);
   for (const [key] of definitions) {
     if (key === 'completion_rate') continue;
     values[key] = key === 'estimated_cost_rm' ? row[key] : Number(row[key]);
@@ -77,14 +96,18 @@ export async function managementReport(db, period, now = new Date()) {
   }
   values.completion_rate = values.eligible_requests === 0 ? null : Math.round(values.completed_requests * 1000 / values.eligible_requests) / 10;
   const report = {
-    version: 'management-report-v2', period, timezone: 'Asia/Kuala_Lumpur', as_of_date: today,
-    outsourcing,
+    version: 'management-report-v3', period, timezone: 'Asia/Kuala_Lumpur', as_of_date: today,
+    outsourcing,costs,
     metrics: definitions.map(([id, label, unit, definition]) => ({ id, label, value: values[id], unit, definition })),
     limitations: [
       'Current recorded state for the requested-date cohort, not a historical end-of-period snapshot.',
       'Completion figures use recorded schedule status. Confirm driver completion data quality before using the recorded completion rate.',
       'Request metrics use requested delivery dates; outsourcing analysis uses scheduled start dates. These denominators differ.',
       'Outsourcing reflects current recorded arrangements, not actual spending or carrier performance. Weekly / monthly groups include only dates inside the selected period; gaps mean no valid arrangements.',
+      'Actual costs are manually recorded RM amounts, not verified payments. Missing costs remain unknown; explicitly recorded zero is distinct. Shared-trip costs must be allocated per delivery and not repeated as a full trip charge.',
+      costs.basis,
+      costs.comparison_basis,
+      'Recorded costs on cancelled/rejected/draft parent requests are shown separately and excluded from the eligible-request cost comparison. Cancelled attempts on eligible requests remain included.',
       'Past requested date is a review flag. It does not establish a cause or prove a delivery was late.',
     ],
   };

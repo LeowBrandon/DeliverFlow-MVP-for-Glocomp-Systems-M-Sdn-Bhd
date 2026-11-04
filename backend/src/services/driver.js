@@ -4,11 +4,11 @@ import { check } from '../errors.js';
 const DRIVER_FIELDS = `
   s.id AS schedule_id, s.status, s.scheduled_start, s.scheduled_end,
   v.plate_number, v.vehicle_type,
-  r.id AS request_id, r.so_number, r.po_number, r.customer_name, r.delivery_address, r.delivery_zone,
+  r.id AS request_id, r.so_number, r.po_number, r.po_numbers, r.customer_name, r.delivery_address, r.delivery_zone,
   r.customer_contact_name, r.customer_contact_phone,
   r.delivery_type, to_char(r.requested_date,'YYYY-MM-DD') AS requested_date,
   r.preferred_run, r.priority, r.urgency,
-  r.shipment_size, coalesce(b.weight_kg,r.shipment_weight_kg) AS shipment_weight_kg, r.requirements,b.batch_number,b.do_number,b.packages`;
+  r.project_details,r.shipment_size, coalesce(b.weight_kg,r.shipment_weight_kg) AS shipment_weight_kg, r.requirements,b.batch_number,b.do_number,b.packages`;
 
 // Only schedules assigned to this driver. The driver id comes from the token, never from the browser.
 export async function listAssigned(pool, actor, tab=null) {

@@ -1,4 +1,9 @@
+import {outsourcingQuoteRouter} from './outsourcingQuoteRoutes.js';
+import {deliveryRecords} from './services/deliveryRecords.js';
+import {actualCostDetail,saveActualCost} from './services/actualCosts.js';
 import {driverAppRouter} from './driverAppRoutes.js';
+import {carrierPodRouter} from './carrierPodRoutes.js';
+import {requestImportRouter} from './requestImportRoutes.js';
 import {publishDepartureStatus,departureStatusHistory} from './services/departureStatus.js';
 import { Router } from 'express';
 import {correctScheduleResources,requestScheduleRelease,scheduleChangeList,decideScheduleRelease} from './services/scheduleChanges.js';
@@ -26,6 +31,11 @@ export function apiRouter(pool, insightService) {
   router.use('/pod',podApiRouter(pool));
   router.use(driverAppRouter(pool));
   router.use(authenticate(pool));
+  router.use(carrierPodRouter(pool));
+  router.use(outsourcingQuoteRouter(pool));
+  router.get('/schedules/:id/actual-cost',allow('LOGISTICS','MANAGEMENT','ADMIN'),async(req,res)=>res.json(await actualCostDetail(pool,req.user,id(req.params.id))));
+  router.put('/schedules/:id/actual-cost',allow('LOGISTICS'),async(req,res)=>res.json(await saveActualCost(pool,req.user,id(req.params.id),req.body)));
+  router.use('/request-imports',requestImportRouter(pool));
   router.get('/driver/deliveries',allow('DRIVER'),async(req,res)=>res.json(await listAssigned(pool,req.user)));
   router.get('/driver/deliveries/:id',allow('DRIVER'),async(req,res)=>res.json(await assignedDetail(pool,req.user,id(req.params.id))));
   router.post('/schedules/:id/pod-link',allow('LOGISTICS','MANAGEMENT','ADMIN'),async(req,res)=>res.status(201).json(await createLink(pool,req.user,id(req.params.id))));
@@ -65,14 +75,15 @@ export function apiRouter(pool, insightService) {
     const {pricing_snapshot, policy_snapshot, ...request} = result.request;
     res.status(201).json({...result, request});
   });
+  router.get('/delivery-records',allow('SALES','PROCUREMENT','PRODUCT','LOGISTICS','MANAGEMENT','ADMIN'),async(req,res)=>res.json(await deliveryRecords(pool,req.user,req.query)));
   router.get('/requests', allow('SALES', 'PROCUREMENT', 'PRODUCT', 'LOGISTICS', 'MANAGEMENT', 'ADMIN'), async (req, res) => {
     const after = req.query.after === undefined ? '0' : id(req.query.after);
     const limit = req.query.limit === undefined ? 50 : Number(req.query.limit);
     number(limit, 'limit', 1, 100, 0);
     const search=req.query.q==null || req.query.q==='' ? '' : text(req.query.q,'Search',100);
     const own = ['SALES', 'PROCUREMENT', 'PRODUCT'].includes(req.user.role);
-    const rows = (await pool.query(`SELECT id,requested_by,so_number,po_number,customer_name,delivery_address,delivery_zone,delivery_type,to_char(requested_date,'YYYY-MM-DD') AS requested_date,preferred_run,status,priority,urgency,estimated_cost_rm,created_at
-      FROM delivery_requests WHERE id>$1 AND ($2::bigint IS NULL OR requested_by=$2) AND ($4='' OR strpos(lower(concat_ws(' ',customer_name,delivery_address,delivery_zone,so_number,po_number,id::text,'DF-'||lpad(id::text,4,'0'))),lower($4))>0 OR EXISTS(SELECT 1 FROM delivery_batches b WHERE b.delivery_request_id=delivery_requests.id AND b.status='OPEN' AND strpos(lower(b.do_number),lower($4))>0)) ORDER BY id LIMIT $3`, [after, own ? req.user.id : null, limit,search])).rows;
+    const rows = (await pool.query(`SELECT id,requested_by,so_number,po_number,po_numbers,customer_name,delivery_address,delivery_zone,delivery_type,to_char(requested_date,'YYYY-MM-DD') AS requested_date,preferred_run,status,priority,urgency,estimated_cost_rm,created_at
+      FROM delivery_requests WHERE id>$1 AND ($2::bigint IS NULL OR requested_by=$2) AND ($4='' OR strpos(lower(concat_ws(' ',customer_name,delivery_address,delivery_zone,so_number,po_number,array_to_string(po_numbers,' '),id::text,'DF-'||lpad(id::text,4,'0'))),lower($4))>0 OR EXISTS(SELECT 1 FROM delivery_batches b WHERE b.delivery_request_id=delivery_requests.id AND b.status='OPEN' AND strpos(lower(b.do_number),lower($4))>0)) ORDER BY id LIMIT $3`, [after, own ? req.user.id : null, limit,search])).rows;
     res.json({requests: await enrichRequests(pool,rows), next_after: rows.length === limit ? rows.at(-1).id : null});
   });
   router.get('/requests/:id', allow('SALES', 'PROCUREMENT', 'PRODUCT', 'LOGISTICS', 'MANAGEMENT', 'ADMIN'), async (req, res) => res.json(await detail(pool, req.user, id(req.params.id))));

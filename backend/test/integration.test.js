@@ -1,3 +1,4 @@
+import {requestFixture} from './helpers/projectFixture.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
@@ -47,7 +48,7 @@ test('PostgreSQL + HTTP critical workflows in an isolated schema', {timeout: 120
     // Most scenarios start after Logistics has recorded packaging. Scenarios
     // for the new handoff below submit directly to exercise the empty state.
     const create = async (role = 'SALES', patch = {}) => {
-      let saved=(await call(role, 'POST', '/requests', {...input, ...patch}, 201)).data;
+      let saved=(await call(role, 'POST', '/requests', requestFixture({...input, ...patch}), 201)).data;
       saved=(await call('LOGISTICS','PUT',`/requests/${saved.request.id}/priority`,{priority:'NORMAL',urgency:'NORMAL',approval_instance_id:saved.approval_instance.id,reason:'Synthetic test review'},200)).data;
       if ((await db.query("SELECT 1 FROM delivery_approval_instance_steps WHERE approval_instance_id=$1 AND approver_role='LOGISTICS' AND status IN ('READY','WAITING')",[saved.approval_instance.id])).rowCount) {
         await call('LOGISTICS','PUT',`/requests/${saved.request.id}/packaging`,{packages:[{unit:'BX',quantity:1,gross_weight_kg:10}],expected_packages:[],approval_instance_id:saved.approval_instance.id},200);
@@ -229,7 +230,7 @@ test('PostgreSQL + HTTP critical workflows in an isolated schema', {timeout: 120
       assert.equal(view.request.status, 'APPROVED');
       assert.equal(view.history.length, 2);
       assert.equal(view.history[0].decided_by, users.LOGISTICS.id);
-      await call('SALES', 'POST', '/requests', {...input, delivery_type: 'PROJECT'}, 422);
+      await call('SALES', 'POST', '/requests', requestFixture({...input, delivery_type: 'PROJECT'}), 422);
       await call('MANAGEMENT', 'PUT', `/config/workflows/${config.id}`, {...configBody(config), steps: [{step_order: 1, approver_role: 'ADMIN', is_required: true}]}, 200);
       const later = await create('SALES', {delivery_type: 'PROJECT'});
       assert.deepEqual((await get(later)).steps.map(s => s.approver_role), ['ADMIN']);
@@ -732,7 +733,7 @@ test('PostgreSQL + HTTP critical workflows in an isolated schema', {timeout: 120
       const catalog=(await call('SALES','GET','/business-details',undefined,200)).data;
       assert.equal(catalog.localities.filter(l=>l.destination_region==='Johor' && l.name.toLowerCase()==='skudai').length,1);
       assert.equal(a.data.request.delivery_locality,'Skudai');assert.equal(b.data.request.delivery_locality,'skudai');
-      await call('PRODUCT','POST','/requests',{...body,delivery_type:'PROJECT',preferred_run:null,destination_region:'Pahang'},201);
+      await call('PRODUCT','POST','/requests',requestFixture({...body,delivery_type:'PROJECT',preferred_run:null,destination_region:'Pahang'}),201);
       assert.equal((await db.query("SELECT count(*) FROM delivery_localities WHERE lower(name)='skudai'")).rows[0].count,'2');
       await call('SALES','POST','/requests',{...body,delivery_locality:'Must not learn',transport_service_code:'DOES_NOT_EXIST'},422);
       assert.equal((await db.query("SELECT count(*) FROM delivery_localities WHERE name='Must not learn'")).rows[0].count,'0');

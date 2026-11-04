@@ -27,6 +27,17 @@
 .departure-status-editor form{display:grid;gap:14px;margin:14px 0}
 .publication-note{white-space:pre-wrap;overflow-wrap:anywhere}
 .publication-history{padding-left:20px;overflow-wrap:anywhere}
+.purchase-order-editor{border:1px solid #e8e8e8;border-radius:8px;padding:16px;margin:0;min-width:0}
+.purchase-order-editor legend{font-weight:600;padding:0 6px}
+.purchase-order-row{display:flex;gap:12px;align-items:flex-end;margin-bottom:12px}
+.purchase-order-row .field{flex:1;min-width:0}
+.purchase-order-row button{margin-bottom:0;flex-shrink:0}
+.import-guidance{line-height:1.7;padding-left:22px}
+.import-preview,.import-result{margin-top:24px}
+.import-preview td{vertical-align:top;min-width:150px;overflow-wrap:anywhere}
+.import-error{color:#c8102e}
+.carrier-pod{border-top:1px solid #e8e8e8}
+.carrier-pod section{padding:14px 0}
 .availability-explanation{font-size:13px;line-height:1.65;margin-bottom:16px}
 .departure-details{margin:16px 0}.departure-details>summary{color:#007c93}
 .correction-actions{display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:22px}
@@ -187,3 +198,18 @@ tbody tr:hover { background: var(--brand-soft); }
 .allocation-booked { padding: 16px 0; border-top: 1px solid #e7e7e7; }
 .allocation-check { display: flex; align-items: center; gap: 10px; min-height: 44px; }
 .allocation-check input { width: auto; flex: 0 0 auto; }
+
+.actual-cost{border-top:1px solid #e8e8e8}
+.actual-cost-form{display:grid;gap:14px;padding:16px 0}
+
+.records-filters{margin-bottom:20px}
+.records-more{padding:16px 0;border-top:1px solid #e8e8e8;margin-top:16px}
+.records-more .form-grid{margin-top:14px}
+.record-attempts table{min-width:1100px}
+.record-attempts td{vertical-align:top}
+.record-attempts .cell-note{margin-top:6px;overflow-wrap:anywhere}
+
+.quotation-panel{padding-top:20px;margin-top:20px;border-top:1px solid #e8e8e8}
+.quotation-form,.quotation-file-form,.quotation-decision{display:grid;gap:14px;margin:18px 0}
+.quotation-review{padding:12px 0;overflow-wrap:anywhere}
+.quotation-review .alert{padding:12px;border:1px solid #c8102e;border-radius:6px}

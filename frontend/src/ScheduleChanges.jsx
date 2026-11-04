@@ -1,3 +1,4 @@
+import {purchaseOrderText} from './model'
 import {useAction,useQuery} from './hooks'
 import {Badge,Feedback,Field,QueryState} from './components'
 import {timeLabel} from './model'
@@ -16,7 +17,7 @@ function Decision({api,user,change,reload}) {
 export function ScheduleChangeQueue({api,user,onOpen,requestId,onChanged}) {
   const query=useQuery(api,`/schedule-changes${requestId?`?request_id=${requestId}`:''}`)
   const reload=()=>{query.reload();onChanged?.()}
-  return <section className="panel form-panel"><h2>{requestId?'Schedule adjustment history':'Schedule adjustments awaiting Management'}</h2><QueryState query={query}>{query.data?.length?query.data.map(c=><article className="history-entry" key={c.id}><h3>Schedule #{c.schedule_id} · {c.customer_name}</h3><p>SO: {c.so_number??'Not recorded'} · PO: {c.po_number??'Not provided'} · <Badge value={c.status}/></p><p>Original: {timeLabel(c.schedule_snapshot.scheduled_start)} – {timeLabel(c.schedule_snapshot.scheduled_end)}</p><p className="preserve-lines"><strong>Reason:</strong> {c.reason}</p><p className="preserve-lines"><strong>Proposed replacement:</strong> {c.proposed_plan}</p><p>Requested by {c.requester_name}{c.decision_remarks&&` · Decision: ${c.decision_remarks}`}</p>{onOpen&&<button className="text-button" onClick={()=>onOpen(c.delivery_request_id)}>Open delivery request</button>}<Decision api={api} user={user} change={c} reload={reload}/></article>):<p className="hint">No schedule adjustments{requestId?' recorded':' awaiting approval'}.</p>}</QueryState></section>
+  return <section className="panel form-panel"><h2>{requestId?'Schedule adjustment history':'Schedule adjustments awaiting Management'}</h2><QueryState query={query}>{query.data?.length?query.data.map(c=><article className="history-entry" key={c.id}><h3>Schedule #{c.schedule_id} · {c.customer_name}</h3><p>SO: {c.so_number??'Not recorded'} · Glocomp PO: {purchaseOrderText(c)} · <Badge value={c.status}/></p><p>Original: {timeLabel(c.schedule_snapshot.scheduled_start)} – {timeLabel(c.schedule_snapshot.scheduled_end)}</p><p className="preserve-lines"><strong>Reason:</strong> {c.reason}</p><p className="preserve-lines"><strong>Proposed replacement:</strong> {c.proposed_plan}</p><p>Requested by {c.requester_name}{c.decision_remarks&&` · Decision: ${c.decision_remarks}`}</p>{onOpen&&<button className="text-button" onClick={()=>onOpen(c.delivery_request_id)}>Open delivery request</button>}<Decision api={api} user={user} change={c} reload={reload}/></article>):<p className="hint">No schedule adjustments{requestId?' recorded':' awaiting approval'}.</p>}</QueryState></section>
 }
 
 function CorrectResources({api,schedule,reload}) {

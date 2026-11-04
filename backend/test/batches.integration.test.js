@@ -1,3 +1,4 @@
+import {approveQuotationFixture} from './helpers/quotationFixture.js';
 import {uploadPodPhoto} from './helpers/podEvidence.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -27,7 +28,7 @@ test('new requests split by DO, conserve quantities, reserve partial load and co
   const vehicle=(await db.query("INSERT INTO vehicles(plate_number,vehicle_type,max_load_kg) VALUES('BATCH-6KG','VAN',6) RETURNING id")).rows[0].id;
   server=createApp(db).listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));const root=`http://127.0.0.1:${server.address().port}`;
   async function call(role,method,path,body,expected=200){const r=await fetch(root+'/api'+path,{method,headers:{...(role?{Authorization:`Bearer ${tokens[role]}`} : {}),'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)}),data=await r.json();assert.equal(r.status,expected,`${method} ${path}: ${data.error ?? r.status}`);return data;}
-  const input={so_number:'SO-BATCH-001',customer_contact_phone:'+60000000000',po_number:'PO-BATCH-001',customer_name:'Split delivery customer',delivery_address:'Test address, Kuala Lumpur',delivery_zone:'KV',delivery_type:'NORMAL',preferred_run:'MORNING',requested_date:'2026-11-22',shipment_weight_kg:10};
+  const input={so_number:'SO-BATCH-001',customer_contact_phone:'+60000000000',po_numbers:['PO-BATCH-001','PO-BATCH-002'],customer_name:'Split delivery customer',delivery_address:'Test address, Kuala Lumpur',delivery_zone:'KV',delivery_type:'NORMAL',preferred_run:'MORNING',requested_date:'2026-11-22',shipment_weight_kg:10};
   const r=(await call('SALES','POST','/requests',input,201)).request;
   const view=()=>call('LOGISTICS','GET',`/requests/${r.id}`);
   async function approve(target=r){const current=()=>call('LOGISTICS','GET',`/requests/${target.id}`);let d=await current();await call('LOGISTICS','PUT',`/requests/${target.id}/priority`,{priority:'NORMAL',urgency:'NORMAL',approval_instance_id:d.approval_instance.id,reason:'Batch review'});d=await current();await call('LOGISTICS','PUT',`/requests/${target.id}/packaging`,{packages:[{unit:'BX',quantity:10,gross_weight_kg:1}],expected_packages:[],approval_instance_id:d.approval_instance.id});for(let i=0;i<10;i++){d=await current();const step=d.steps.find(s=>s.status==='READY');if(!step)return;await call(step.approver_role,'POST',`/requests/${target.id}/approvals/${step.id}`,{decision:'APPROVED'});}}
@@ -73,6 +74,7 @@ test('new requests split by DO, conserve quantities, reserve partial load and co
   await t.test('first POD records its DO and packages but the whole request remains partially complete',async()=>{
    await uploadPodPhoto(root,firstSecret);
    const done=await call(null,'POST',`/pod/${firstSecret}/submit`,{outcome:'COMPLETED',recipient_name:'First batch receiver'});assert.equal(done.order_snapshot.do_number,'DO-6BOX');assert.equal(done.order_snapshot.packages[0].quantity,6);
+   assert.deepEqual(done.order_snapshot.po_numbers,input.po_numbers);
    assert.equal((await view()).fulfilment_status,'PARTIALLY_COMPLETED');
    const n=(await call('SALES','GET','/notifications')).at(-1);assert.equal(n.order_snapshot.fulfilment_status,'PARTIALLY_COMPLETED');
    const report=await managementReport(db,{from:'2026-11-22',to:'2026-11-24'});assert.equal(report.metrics.find(m=>m.id==='completed_requests').value,0);
@@ -92,6 +94,7 @@ test('new requests split by DO, conserve quantities, reserve partial load and co
    const provider=(await db.query("SELECT code FROM transport_services WHERE code<>'OWN' AND is_active=TRUE LIMIT 1")).rows[0];
    const details={transport_mode:'OUTSOURCED',external_kind:'DRIVER',provider_code:provider.code,provider_confirmed:true,outsourcing_reason_category:'VEHICLE_UNAVAILABLE',outsourcing_reason:'Own vehicle unavailable',external_driver_name:'External batch driver',external_driver_phone:'+60198765432',scheduled_start:'2026-11-25T15:00:00+08:00',work_end:'2026-11-25T17:00:00+08:00',confirmed_arrival:'2026-11-25T16:00:00+08:00'};
    const draft=await call('LOGISTICS','PUT',`/requests/${r.id}/allocation`,{batch_id:batches[1].id,version:0,approval_instance_id:(await view()).approval_instance.id,details});
+   await approveQuotationFixture(db,root,tokens,r.id,draft);
    const retry=await call('LOGISTICS','POST',`/requests/${r.id}/allocation/confirm`,{allocation_id:draft.id,version:draft.version},201);
    assert.notEqual(retry.schedule.id,second.schedule.id);assert.equal(retry.schedule.batch_id,batches[1].id);
    const secret=retry.notification.url.split('/').at(-1);assert.equal((await call(null,'GET','/pod/'+secret)).delivery.do_number,'DO-4BOX');
@@ -99,6 +102,7 @@ test('new requests split by DO, conserve quantities, reserve partial load and co
    await call(null,'POST',`/pod/${secret}/submit`,{outcome:'COMPLETED'});
    const d=await view();assert.equal(d.fulfilment_status,'COMPLETED');assert.equal(d.schedules.length,3);assert.equal(d.batches.length,2);
    assert.equal((await call('SALES','GET','/notifications')).at(-1).order_snapshot.fulfilment_status,'COMPLETED');
+   assert.deepEqual((await call('SALES','GET','/notifications')).at(-1).order_snapshot.po_numbers,input.po_numbers);
    const report=await managementReport(db,{from:'2026-11-22',to:'2026-11-24'});assert.equal(report.metrics.find(m=>m.id==='completed_requests').value,1);
    await call('LOGISTICS','POST',`/requests/${r.id}/trip-allocation`,{trip_id:'1',batch_id:batches[1].id},409);
   });

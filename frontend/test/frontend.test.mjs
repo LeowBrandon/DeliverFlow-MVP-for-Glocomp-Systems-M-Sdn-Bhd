@@ -4,6 +4,27 @@ import {createApi} from '../src/api.js'
 import {reportPreset, reportValue} from '../src/managementReportModel.js'
 import {amendmentValue} from '../src/requestUpdates.js'
 
+test('Logistics shared POD transport keeps bearer identity in memory and restricts its route prefix',async()=>{
+ const file=new File(['synthetic MP4'], 'video.mp4',{type:'video/mp4'})
+ const api=createApi('staff-token',()=>{},async(url,options)=>{assert.equal(url,'/api/schedules/7/carrier-pod/media');assert.equal(options.headers.Authorization,'Bearer staff-token');assert.equal(options.body,file);assert.equal(options.headers['Content-Type'],'application/octet-stream');return new Response(JSON.stringify({id:'9',media_kind:'VIDEO'}),{status:201})})
+ const response=await api.logisticsPodTransport('7','/api/schedules/7/carrier-pod/media',{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:file});assert.equal(response.status,201);assert.equal((await response.json()).media_kind,'VIDEO')
+ for(const url of ['/api/schedules/8/carrier-pod/media','/api/schedules/7/carrier-pod/../users','/api/schedules/7/carrier-pod/media/0'])await assert.rejects(api.logisticsPodTransport('7',url),/Invalid POD operation/)
+ let expired=false;const denied=createApi('x',()=>{expired=true},async()=>new Response(JSON.stringify({error:'Access denied'}),{status:401}));assert.equal((await denied.logisticsPodTransport('7','/api/schedules/7/carrier-pod/submit')).status,401);assert.equal(expired,true)
+})
+
+test('import upload sends raw bytes with bearer identity and templates enforce file types',async()=>{
+  const file=new File(['import_reference'], 'orders 中文.csv',{type:'text/csv'})
+  let expired=false
+  const api=createApi('import-token',()=>{expired=true},async(url,options)=>{
+    assert.equal(options.headers.Authorization,'Bearer import-token')
+    if(url.includes('/preview')){assert.equal(options.body,file);assert.equal(options.headers['Content-Type'],'application/octet-stream');assert.equal(decodeURIComponent(options.headers['X-File-Name']),file.name);return new Response(JSON.stringify({can_import:false,rows:[]}))}
+    assert.equal(url,'/api/request-imports/template?format=csv');return new Response('headers',{headers:{'Content-Type':'text/csv; charset=utf-8'}})
+  })
+  assert.equal((await api.previewUpload(file)).can_import,false);assert.equal((await api.importTemplate('csv')).type,'text/csv;charset=utf-8')
+  const denied=createApi('x',()=>{expired=true},async()=>new Response(JSON.stringify({error:'Access denied'}),{status:401}));await assert.rejects(denied.previewUpload(file),/Access denied/);assert.equal(expired,true)
+  const wrong=createApi('x',()=>{},async()=>new Response('<html>',{headers:{'Content-Type':'text/html'}}));await assert.rejects(wrong.importTemplate('xlsx'),/Unexpected template file type/)
+})
+
 test('report downloads authenticate, validate file types and reject stale snapshots',async()=>{
   const body={from:'2035-02-01',to:'2035-02-02',snapshot_id:'a'.repeat(64)}
   const api=createApi('report-token',()=>{},async(url,options)=>{
@@ -57,18 +78,31 @@ test('requester payload never includes Logistics priority, urgency or review aut
   const {deliveryPayload}=await import('../src/model.js')
   const form=new FormData();form.set('shipment_weight_kg','10')
   for(const field of ['priority','urgency','priority_review_required','priority_reviewed_by'])form.set(field,'FORGED')
-  const payload=deliveryPayload(form,'PROJECT')
+  const payload=deliveryPayload(projectForm(form),'PROJECT')
   for(const field of ['priority','urgency','priority_review_required','priority_reviewed_by'])assert.equal(Object.hasOwn(payload,field),false)
 })
 
 test('SO/PO payload and search support split deliveries while intersecting other filters',async()=>{
   const {deliveryPayload,filterRequests}=await import('../src/model.js')
   const f=new FormData();f.set('so_number',' SO-SPLIT-001 ');f.set('po_number',' PO-CLIENT-001 ');f.set('shipment_weight_kg','10')
-  const payload=deliveryPayload(f,'PROJECT');assert.equal(payload.so_number,'SO-SPLIT-001');assert.equal(payload.po_number,'PO-CLIENT-001')
+  const payload=deliveryPayload(projectForm(f),'PROJECT');assert.equal(payload.so_number,'SO-SPLIT-001');assert.equal(payload.po_number,'PO-CLIENT-001')
   const rows=[{id:1,so_number:'SO-SPLIT-001',po_number:'PO-CLIENT-001',status:'APPROVED'},{id:2,so_number:'SO-SPLIT-001',status:'PENDING'}]
   assert.equal(filterRequests(rows,{search:'so-split-001'}).length,2)
   assert.deepEqual(filterRequests(rows,{search:'po-client',status:'APPROVED'}).map(r=>r.id),[1])
   assert.equal(filterRequests(rows,{search:'DF-0002'})[0].id,2)
+})
+
+test('multiple supplier POs round-trip form rows, search secondary numbers and retain legacy snapshots',async()=>{
+  const {deliveryPayload,purchaseOrders,purchaseOrderText,filterRequests}=await import('../src/model.js')
+  const form=new FormData();form.set('shipment_weight_kg','10')
+  for(const value of [' PO 1061443 ','PO 1061445','po 1061443','  '])form.append('po_numbers',value)
+  const body=deliveryPayload(projectForm(form),'PROJECT');assert.deepEqual(body.po_numbers,['PO 1061443','PO 1061445']);assert.equal(Object.hasOwn(body,'po_number'),false)
+  assert.deepEqual(purchaseOrders({po_number:'PO-LEGACY'}),['PO-LEGACY']);assert.equal(purchaseOrderText({po_number:'PO-LEGACY'}),'PO-LEGACY')
+  assert.equal(purchaseOrderText({po_numbers:[],po_number:'OLD'}),'Not provided')
+  const row={id:'1',customer_name:'Example',status:'PENDING',po_numbers:body.po_numbers,po_number:body.po_numbers[0]}
+  assert.deepEqual(filterRequests([row],{search:'1061445'}),[row]);assert.equal(filterRequests([row],{search:'1061445',status:'APPROVED'}).length,0)
+  assert.equal(amendmentValue(body.po_numbers,'po_numbers'),'PO 1061443\nPO 1061445');assert.equal(amendmentValue([],'po_numbers'),'Not provided')
+  const empty=new FormData();empty.set('shipment_weight_kg','10');empty.append('po_numbers','');assert.deepEqual(deliveryPayload(empty,'NORMAL').po_numbers,[])
 })
 
 test('POD previews use bearer authorization, reject unexpected media and expire revoked access',async()=>{
@@ -164,7 +198,7 @@ test('submission allowlist excludes client identity, cost and status', () => {
   const body = deliveryPayload(form, 'NORMAL')
   assert.equal(body.customer_name, 'Example'); assert.equal(body.shipment_weight_kg, 10); assert.equal(body.preferred_run, 'AFTERNOON')
   for (const name of ['requested_by', 'role', 'estimated_cost_rm', 'status']) assert.equal(Object.hasOwn(body, name), false)
-  assert.equal(Object.hasOwn(deliveryPayload(form, 'PROJECT'), 'preferred_run'), false)
+  assert.equal(Object.hasOwn(deliveryPayload(projectForm(form), 'PROJECT'), 'preferred_run'), false)
 })
 test('Malaysia date and local schedule conversion preserve timezone across midnight', () => {
   assert.equal(malaysiaDate('2026-10-14T17:00:00Z'), '2026-10-15')
@@ -208,4 +242,38 @@ test('API pagination includes later pages and rejects a repeated cursor', async 
   assert.deepEqual(await api.collection('/requests', 'requests'), [{id: '1'}, {id: '2'}])
   const stuck = createApi('synthetic-token', () => {}, async () => new Response(JSON.stringify({requests: [{id: '1'}], next_after: '1'})))
   await assert.rejects(stuck.collection('/requests', 'requests'), /advance/)
+})
+
+test('cost differences preserve a negative sub-ringgit amount without rounding',()=>{
+ assert.equal(reportValue({unit:'RM',value:'-0.20'}),'RM -0.20')
+ assert.equal(reportValue({unit:'RM',value:'-1234.50'}),'RM -1,234.50')
+ assert.equal(reportValue({unit:'RM',value:'9999999999.99'}),'RM 9,999,999,999.99')
+})
+
+function projectForm(form){form.set('project_site_name','Synthetic site');form.set('project_access_start','2036-02-02T08:00');form.set('project_access_end','2036-02-02T18:00');form.set('customer_contact_name','Synthetic PIC');return form}
+
+test('Project form payload carries MYT access, requested manpower/equipment and shared PIC without altering Normal payload',()=>{
+ const form=projectForm(new FormData());form.set('requested_manpower','0');form.set('requested_equipment',' Tail lift ');form.set('customer_contact_phone','+60123456789');form.set('shipment_weight_kg','10');
+ const project=deliveryPayload(form,'PROJECT');assert.equal(project.project_details.site_name,'Synthetic site');assert.equal(project.project_details.access_start,'2036-02-02T08:00:00+08:00');assert.equal(project.project_details.requested_manpower,0);assert.equal(project.project_details.requested_equipment,'Tail lift');assert.equal(project.customer_contact_name,'Synthetic PIC');
+ assert.equal(Object.hasOwn(deliveryPayload(form,'NORMAL'),'project_details'),false);
+ form.set('requested_manpower','');assert.equal(deliveryPayload(form,'PROJECT').project_details.requested_manpower,null);
+ const message=amendmentValue({site_name:'Venue',access_start:'2036-02-02T00:00:00Z',access_end:'2036-02-02T10:00:00Z',requested_manpower:0,requested_equipment:'Trolley'},'project_details');assert.match(message,/Venue/);assert.match(message,/Requested manpower: 0/);assert.ok(!message.includes('[object Object]'));
+});
+
+test('delivery record filter queries keep date semantics, whitelist fields and omit staff resource filters for requesters',async()=>{
+ const {recordQuery,emptyRecordFilters,recordDateNames,recordProgressNames}=await import('../src/deliveryRecordsModel.js')
+ const filters={...emptyRecordFilters,q:' PO-SAVED-B ',date_type:'POD',from:'2038-05-03',to:'2038-05-04',progress:'PARTIALLY_COMPLETED',pod_status:'FAILED',transport_mode:'OUTSOURCED',zone:'South',driver:'Alice',vehicle:'VAN-A',provider:'Carrier',requested_by:'999',role:'ADMIN'}
+ const requester=new URLSearchParams(recordQuery(filters)),staff=new URLSearchParams(recordQuery(filters,true))
+ assert.equal(requester.get('q'),'PO-SAVED-B');assert.equal(requester.get('date_type'),'POD');assert.equal(requester.get('from'),'2038-05-03');assert.equal(requester.get('to'),'2038-05-04');assert.equal(requester.get('progress'),'PARTIALLY_COMPLETED')
+ for(const key of ['requested_by','role','driver','vehicle','provider'])assert.equal(requester.has(key),false)
+ for(const key of ['driver','vehicle','provider'])assert.equal(staff.get(key),filters[key])
+ assert.equal(recordDateNames.POD,'POD submitted date');assert.equal(recordProgressNames.PARTIALLY_COMPLETED,'Partially completed');assert.equal(new URLSearchParams(recordQuery(emptyRecordFilters)).has('from'),false)
+})
+
+test('quotation attachments carry bearer authorization and review revision, and reject unexpected download types',async()=>{
+ const file=new File(['%PDF-1.7\n%%EOF'],'报价.pdf',{type:'application/pdf'})
+ const api=createApi('quote-token',()=>{},async(url,options)=>{assert.equal(options.headers.Authorization,'Bearer quote-token');if(options.method==='POST'){assert.equal(url,'/api/outsourcing-quotes/7/files');assert.equal(options.body,file);assert.equal(options.headers['X-Quote-Revision'],'3');assert.equal(decodeURIComponent(options.headers['X-File-Name']),file.name);return Response.json({id:'9'},{status:201})}assert.equal(url,'/api/outsourcing-quotes/7/files/9');return new Response('%PDF-synthetic',{headers:{'Content-Type':'application/pdf'}})})
+ assert.equal((await api.uploadQuotationFile('7',3,file)).id,'9');assert.equal((await api.quotationFile('7','9')).type,'application/pdf')
+ const wrong=createApi('x',()=>{},async()=>new Response('<html>',{headers:{'Content-Type':'text/html'}}));await assert.rejects(wrong.quotationFile('7','9'),/Unexpected quotation file type/)
+ let expired=false;const denied=createApi('x',()=>{expired=true},async()=>Response.json({error:'Access denied'},{status:401}));await assert.rejects(denied.uploadQuotationFile('7',3,file),/Access denied/);assert.equal(expired,true)
 })

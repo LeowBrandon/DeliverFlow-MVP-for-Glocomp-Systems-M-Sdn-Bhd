@@ -1,7 +1,10 @@
 # SO / PO and completed POD traceability
 
 Agreed rules: SO Number is required for new delivery requests and corrections;
-PO Number is optional. One request has one SO and at most one PO. A single SO
+Glocomp purchase order references are optional. One request has one SO and can
+reference multiple Glocomp supplier POs. See [multiple-purchase-orders.md](multiple-purchase-orders.md)
+for migration 028, canonical array input and historical snapshot compatibility.
+A single SO
 can appear on multiple requests for split deliveries. This applies to the shared
 Sales / Procurement / Product request form and API. References are trimmed,
 limited to 100 characters, and searched case-insensitively; no unconfirmed order

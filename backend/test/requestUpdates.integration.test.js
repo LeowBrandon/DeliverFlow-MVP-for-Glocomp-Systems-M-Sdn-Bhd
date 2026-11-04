@@ -1,3 +1,4 @@
+import {requestFixture} from './helpers/projectFixture.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomBytes} from 'node:crypto';
@@ -24,7 +25,7 @@ test('request amendments notify only the original requester atomically, without 
   await db.query("INSERT INTO delivery_pricing(delivery_type,base_cost_rm,per_kg_rm,updated_by) VALUES('PROJECT',300,0,$1)",[users.MANAGEMENT]);
   server=createApp(db).listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));const root=`http://127.0.0.1:${server.address().port}`;
   async function call(role,method,path,body,expected=200){const r=await fetch(root+'/api'+path,{method,headers:{...(role?{Authorization:`Bearer ${tokens[role]}`} : {}),'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});const data=await r.json();assert.equal(r.status,expected,`${method} ${path}: ${data.error ?? r.status}`);return data;}
-  const input={so_number:'SO-NOTIFY',customer_contact_phone:'+60000000000',po_number:'PO-NOTIFY',customer_name:'Synthetic amendment',delivery_address:'Original address',delivery_type:'PROJECT',requested_date:'2026-11-22',shipment_weight_kg:10};
+  const input=requestFixture({so_number:'SO-NOTIFY',customer_contact_phone:'+60000000000',po_number:'PO-NOTIFY',customer_name:'Synthetic amendment',delivery_address:'Original address',delivery_type:'PROJECT',requested_date:'2026-11-22',shipment_weight_kg:10});
   const create=async(role='SALES')=>(await call(role,'POST','/requests',input,201)).request;
   const detail=r=>call('LOGISTICS','GET',`/requests/${r.id}`);
   const feed=role=>call(role,'GET','/request-updates');
@@ -81,6 +82,12 @@ test('request amendments notify only the original requester atomically, without 
   await t.test('notification snapshots cannot be changed or deleted',async()=>{
    await assert.rejects(db.query("UPDATE request_amendment_notifications SET reason='overwrite'"),/immutable/);
    await assert.rejects(db.query('DELETE FROM request_amendment_notifications'),/immutable/);
+  });
+
+  await t.test('Logistics site amendments notify the requester and retain the original approval site requirements',async()=>{
+   const r=await create(),old=await detail(r),changed={...input.project_details,site_name:'Amended event site',requested_manpower:4};
+   await correct(r,{project_details:changed,customer_contact_name:'Amended site PIC'});const current=await detail(r);assert.equal(current.request.project_details.site_name,changed.site_name);assert.equal(current.previous_approvals.find(a=>a.id===old.approval_instance.id).request_snapshot.project_details.site_name,input.project_details.site_name);
+   const notice=(await feed('SALES')).find(n=>n.delivery_request_id===r.id);assert.ok(notice.changes.some(c=>c.field==='project_details'&&c.after.site_name===changed.site_name));assert.ok(notice.changes.some(c=>c.field==='customer_contact_name'&&c.after==='Amended site PIC'));
   });
  } finally {if(server)await new Promise(r=>server.close(r));if(db)await db.end();await pool.end();}
 });

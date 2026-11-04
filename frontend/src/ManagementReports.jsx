@@ -1,3 +1,4 @@
+import CostReport from './CostReport'
 import { useEffect, useRef, useState } from 'react'
 import { Empty, Feedback, Field, PageHeading } from './components'
 import { reportPreset, reportValue } from './managementReportModel'
@@ -67,6 +68,7 @@ export default function ManagementReports({api}) {
         return <a className="stat-card report-metric" href={`#metric-${id}`} key={id}><span>{metric.label}</span><strong>{reportValue(metric)}</strong><small>View definition</small></a>
       })}</div>
       {report.metrics.find(metric => metric.id === 'eligible_requests').value === 0 && <div className="info-strip">No eligible requests with a requested date in this period. Outsourcing uses scheduled start dates and may show different totals. Draft, rejected and cancelled requests remain visible in the evidence table.</div>}
+      {report.costs&&<CostReport data={report.costs}/>}
       {report.outsourcing&&<OutsourcingReport key={report.snapshot_id} data={report.outsourcing}/>}
       <section className="panel form-panel report-review" aria-labelledby="management-review-title">
         <div className="report-review-heading"><div><span className="eyebrow">{insight.source === 'ai' ? 'AI-ASSISTED INSIGHTS' : 'STANDARD SUMMARY'}</span><h2 id="management-review-title">Topics to review</h2></div><button className="primary" disabled={!!busy} onClick={() => load(true)}>Generate AI insights</button></div>

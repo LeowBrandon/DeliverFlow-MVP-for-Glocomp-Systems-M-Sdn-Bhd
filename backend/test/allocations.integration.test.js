@@ -1,3 +1,5 @@
+import {approveQuotationFixture} from './helpers/quotationFixture.js';
+import {requestFixture} from './helpers/projectFixture.js';
 import {uploadPodPhoto} from './helpers/podEvidence.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -20,7 +22,7 @@ test('allocation handoff: approvals, reservations, external drivers and UAT noti
   // Legacy-flow regression fixtures: new-request requirements have their own batch suite.
   await db.query('ALTER TABLE delivery_requests ALTER COLUMN requires_batch_plan SET DEFAULT FALSE');
     const tokens={},users={};
-    for(const role of ['SALES','LOGISTICS','MANAGEMENT','ADMIN','DRIVER']) {
+    for(const role of ['SALES','PROCUREMENT','PRODUCT','LOGISTICS','MANAGEMENT','ADMIN','DRIVER']) {
       users[role]=(await db.query('INSERT INTO app_users(full_name,email,role) VALUES($1,$2,$3) RETURNING id',[`Allocation ${role}`,`allocate.${role}@test.invalid`,role])).rows[0].id;
       tokens[role]=randomBytes(32).toString('hex');await db.query("INSERT INTO api_access_tokens(user_id,token_hash,expires_at) VALUES($1,$2,NOW()+INTERVAL '1 hour')",[users[role],hashToken(tokens[role])]);
     }
@@ -32,7 +34,7 @@ test('allocation handoff: approvals, reservations, external drivers and UAT noti
       const r=await fetch(root+'/api'+path,{method,headers:{...(role?{Authorization:`Bearer ${tokens[role]}`} : {}),'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)}),data=await r.json();
       assert.equal(r.status,expected,`${method} ${path}: ${data.error ?? r.status}`);return data;
     }
-    async function create(patch={}) {return (await call('SALES','POST','/requests',{so_number:'UAT-SO-001',customer_contact_phone:'+60000000000',customer_name:'Synthetic allocation UAT',delivery_address:'Test destination',delivery_type:'PROJECT',requested_date:'2026-11-10',shipment_weight_kg:10,...patch},201)).request;}
+    async function create(patch={}) {return (await call('SALES','POST','/requests',requestFixture({so_number:'UAT-SO-001',customer_contact_phone:'+60000000000',customer_name:'Synthetic allocation UAT',delivery_address:'Test destination',delivery_type:'PROJECT',requested_date:'2026-11-10',shipment_weight_kg:10,...patch}),201)).request;}
     const get=async r=>call('LOGISTICS','GET',`/requests/${r.id}`);
     async function approve(r) {
       let view=await get(r);
@@ -43,7 +45,7 @@ test('allocation handoff: approvals, reservations, external drivers and UAT noti
     }
     const input={transport_mode:'INTERNAL',vehicle_id:vehicle,driver_id:users.DRIVER,scheduled_start:'2026-11-10T10:00:00+08:00',work_end:'2026-11-10T12:00:00+08:00',confirmed_arrival:'2026-11-10T11:00:00+08:00',buffer_minutes:30,permit_status:'NOT_REQUIRED'};
     async function save(r,details=input,version=0,expected=200) {return call('LOGISTICS','PUT',`/requests/${r.id}/allocation`,{version,approval_instance_id:(await get(r)).approval_instance.id,details},expected);}
-    const confirm=(r,d,expected=201)=>call('LOGISTICS','POST',`/requests/${r.id}/allocation/confirm`,{allocation_id:d.id,version:d.version},expected);
+    const confirm=async(r,d,expected=201)=>{if(d.details.transport_mode==='OUTSOURCED')await approveQuotationFixture(db,root,tokens,r.id,d);return call('LOGISTICS','POST',`/requests/${r.id}/allocation/confirm`,{allocation_id:d.id,version:d.version},expected);};
     let request,draft,booking;
     await t.test('only planning roles may edit; pending drafts do not reserve or notify',async()=>{
       request=await create();const instance=(await get(request)).approval_instance.id;
@@ -114,10 +116,11 @@ test('allocation handoff: approvals, reservations, external drivers and UAT noti
       const normal=await create({delivery_type:'NORMAL',preferred_run:'MORNING'});await approve(normal);
       let d=await save(normal,{...external,external_kind:'COURIER',scheduled_start:'2026-11-10T11:00:00+08:00',confirmed_arrival:'2026-11-10T11:30:00+08:00'});await confirm(normal,d,422);
       d=await save(normal,{...external,external_kind:'COURIER'},d.version);
+      await approveQuotationFixture(db,root,tokens,normal.id,d);
       const results=await Promise.all([201,409].map(()=>fetch(root+`/api/requests/${normal.id}/allocation/confirm`,{method:'POST',headers:{Authorization:`Bearer ${tokens.LOGISTICS}`,'Content-Type':'application/json'},body:JSON.stringify({allocation_id:d.id,version:d.version})})));
       assert.deepEqual(results.map(r=>r.status).sort(),[201,409]);
       const corrected=await create();const old=await save(corrected),view=await get(corrected);
-      await call('SALES','POST',`/requests/${corrected.id}/correct`,{approval_instance_id:view.approval_instance.id,reason:'Corrected client address',request:{so_number:'UAT-SO-001',customer_contact_phone:'+60000000000',customer_name:'Corrected',delivery_address:'New test address',delivery_type:'PROJECT',requested_date:'2026-11-10',shipment_weight_kg:10}});
+      await call('SALES','POST',`/requests/${corrected.id}/correct`,{approval_instance_id:view.approval_instance.id,reason:'Corrected client address',request:requestFixture({so_number:'UAT-SO-001',customer_contact_phone:'+60000000000',customer_name:'Corrected',delivery_address:'New test address',delivery_type:'PROJECT',requested_date:'2026-11-10',shipment_weight_kg:10})});
       await approve(corrected);await confirm(corrected,old,409);
     });
     await t.test('replacement revokes the previous link; undo cancels and revokes the replacement',async()=>{
@@ -145,6 +148,19 @@ test('allocation handoff: approvals, reservations, external drivers and UAT noti
       const availability=await call('SALES','GET','/availability?date=2026-11-10');
       assert.ok(availability.runs.every(run=>run.reservations.length===0),'Outsourced bookings must not reserve own-fleet availability');
       assert.equal(JSON.stringify(availability).includes('+60187654321'),false);
+    });
+
+    await t.test('Project intake is required for all requester teams, preserved in approval, and Logistics records actual staffing separately',async()=>{
+      const date='2038-02-02',base=requestFixture({so_number:'SITE-UAT',customer_name:'Synthetic site customer',delivery_address:'Synthetic event destination',customer_contact_phone:'+60123456789',delivery_type:'PROJECT',requested_date:date,shipment_weight_kg:10});
+      for(const role of ['SALES','PROCUREMENT','PRODUCT']) {
+        await call(role,'POST','/requests',{...base,project_details:null},400);await call(role,'POST','/requests',{...base,customer_contact_name:''},400);
+        const saved=(await call(role,'POST','/requests',base,201)).request;assert.equal(saved.project_details.site_name,'Synthetic test site');assert.deepEqual((await get(saved)).approval_instance.request_snapshot.project_details,saved.project_details);
+      }
+      const r=await create({...base,project_details:{...base.project_details,site_name:'<script>Synthetic venue</script>'}});const times={...input,scheduled_start:date+'T10:00:00+08:00',work_end:date+'T12:00:00+08:00',confirmed_arrival:date+'T11:00:00+08:00',manpower_count:3,equipment_notes:'Logistics arranged a trolley'};
+      await save(r,{...times,manpower_count:1.5},0,400);await save(r,{...times,manpower_count:-1},0,400);let plan=await save(r,times);assert.equal(plan.details.manpower_count,3);assert.equal((await get(r)).request.project_details.requested_manpower,2);
+      await approve(r);plan=await save(r,times,plan.version);const booked=await confirm(r,plan);assert.equal(booked.allocation.details.manpower_count,3);assert.equal(booked.allocation.details.equipment_notes,'Logistics arranged a trolley');
+      const secret=booked.notification.url.split('/').at(-1),view=await call(null,'GET','/pod/'+secret);assert.equal(view.delivery.project_details.site_name,'<script>Synthetic venue</script>');assert.equal(view.delivery.customer_contact_name,'Synthetic site PIC');
+      const html=await (await fetch(root+'/pod/'+secret)).text();assert.match(html,/Site access window/);assert.match(html,/&lt;script&gt;Synthetic venue/);assert.ok(!html.includes('<script>Synthetic venue</script>'));
     });
   } finally {if(server) await new Promise(r=>server.close(r));if(db) await db.end();await pool.end();}
 });

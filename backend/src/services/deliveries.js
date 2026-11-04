@@ -18,8 +18,12 @@ export async function transaction(pool, work) {
 // It prevents a request mixing old workflow steps with new policy/pricing values.
 export const CONFIG_LOCK = 7512401;
 export async function submit(pool, actor, body, requestId = null, reason = null, expectedInstance = null) {
+  return transaction(pool,db=>submitInTransaction(db,actor,body,requestId,reason,expectedInstance));
+}
+
+// Reused by atomic imports; the caller owns the outer transaction.
+export async function submitInTransaction(db, actor, body, requestId = null, reason = null, expectedInstance = null) {
   const input = requestInput(body);
-  return transaction(pool, async db => {
     await db.query('SELECT pg_advisory_xact_lock_shared($1)', [CONFIG_LOCK]);
     await resolveBusinessDetails(db,input);
     let before, previous;
@@ -33,28 +37,18 @@ export async function submit(pool, actor, body, requestId = null, reason = null,
       check(input.delivery_type === before.delivery_type,422,'Delivery type cannot be changed on a correction');
       previous = (await db.query('SELECT * FROM delivery_approval_instances WHERE delivery_request_id=$1 AND superseded_at IS NULL',[requestId])).rows[0];
       check(String(previous?.id)===expectedInstance,409,'This request changed since you opened it. Refresh before correcting it');
+      if(!Object.hasOwn(body,'po_numbers')&&before.po_numbers.length>1) {
+        check(input.po_number===before.po_number,409,'Use the multi-PO form to change these purchase orders');
+        input.po_numbers=before.po_numbers;
+      }
     }
     // Request corrections must preserve Logistics' packaging, including legacy rows.
     input.packages = before?.packages ?? [];
     input.priority=before?.priority ?? 'NORMAL';input.urgency=before?.urgency ?? 'NORMAL';
     input.priority_review_required=true;input.priority_reviewed_by=null;input.priority_reviewed_at=null;
-    const pricing = (await db.query('SELECT * FROM delivery_pricing WHERE delivery_type=$1', [input.delivery_type])).rows[0];
-    check(pricing, 422, 'Management must configure pricing before submission');
-    // PostgreSQL decimal arithmetic avoids binary floating-point currency errors.
-    const cost = (await db.query('SELECT round($1::numeric + $2::numeric * $3::numeric,2) AS cost', [pricing.base_cost_rm, pricing.per_kg_rm, input.shipment_weight_kg])).rows[0].cost;
-    check(Number(cost) <= 9999999999.99, 422, 'Calculated cost exceeds supported range');
-    const facts = {...input, estimated_cost_rm: cost, requester_role: previous?.request_snapshot?.requester_role ?? actor.role};
-    const policies = (await db.query('SELECT * FROM business_policy_rules WHERE is_active=TRUE ORDER BY priority,id')).rows;
-    enforcePolicies(policies, facts);
-    let workflow;
-    try { workflow = await selectApprovalWorkflow(facts, db); }
-    catch (error) {
-      if (['No matching approval workflow', 'Conflicting approval workflows', 'Workflow has no approval steps'].includes(error.message)) throw new HttpError(422, error.message);
-      throw error;
-    }
-    check(workflow.steps.some(s => s.is_required), 422, 'Workflow needs a required approval step');
+    const {pricing,cost,policies,workflow}=await prepareSubmission(db,input,previous?.request_snapshot?.requester_role ?? actor.role);
     const columns = Object.keys(input);
-    const values = columns.map(key=>key==='packages' ? JSON.stringify(input[key]) : input[key]);
+    const values = columns.map(key=>['packages','project_details'].includes(key)&&input[key]!=null ? JSON.stringify(input[key]) : input[key]);
     const extra = [actor.id, cost, JSON.stringify(pricing), JSON.stringify(policies)];
     const request = requestId ? (await db.query(`UPDATE delivery_requests SET ${columns.map((c,i)=>`${c}=$${i+1}`).join(',')},
       estimated_cost_rm=$${values.length+1},pricing_snapshot=$${values.length+2},policy_snapshot=$${values.length+3},status='PENDING',updated_at=NOW()
@@ -62,13 +56,38 @@ export async function submit(pool, actor, body, requestId = null, reason = null,
       (await db.query(`INSERT INTO delivery_requests (${columns.join(',')},requested_by,estimated_cost_rm,pricing_snapshot,policy_snapshot)
       VALUES (${[...values, ...extra].map((_, i) => `$${i + 1}`).join(',')}) RETURNING *`, [...values, ...extra])).rows[0];
     if (previous) await db.query('UPDATE delivery_approval_instances SET superseded_at=NOW() WHERE id=$1',[previous.id]);
-    const instance = await createApprovalSnapshot(db,request,workflow,facts.requester_role);
+    const instance = await createApprovalSnapshot(db,request,workflow,previous?.request_snapshot?.requester_role ?? actor.role);
     if(requestId) await db.query(`INSERT INTO configuration_audit_records(actor_id,entity_type,entity_id,before_value,after_value) VALUES ($1,'request_correction',$2,$3,$4)`,
-      [actor.id,String(requestId),JSON.stringify({approval_instance_id:previous?.id,so_number:before.so_number,po_number:before.po_number}),JSON.stringify({reason,approval_instance_id:instance.id,so_number:request.so_number,po_number:request.po_number})]);
+      [actor.id,String(requestId),JSON.stringify({approval_instance_id:previous?.id,so_number:before.so_number,po_number:before.po_number,po_numbers:before.po_numbers}),JSON.stringify({reason,approval_instance_id:instance.id,so_number:request.so_number,po_number:request.po_number,po_numbers:request.po_numbers})]);
     if(requestId) await notifyRequestAmendment(db,actor,before,request,'REQUEST',reason);
     await rememberLocality(db,actor,request);
     return {request, approval_instance: instance};
-  });
+}
+
+async function prepareSubmission(db,input,requesterRole) {
+  const pricing=(await db.query('SELECT * FROM delivery_pricing WHERE delivery_type=$1',[input.delivery_type])).rows[0];
+  check(pricing,422,'Management must configure pricing before submission');
+  const cost=(await db.query('SELECT round($1::numeric + $2::numeric * $3::numeric,2) AS cost',[pricing.base_cost_rm,pricing.per_kg_rm,input.shipment_weight_kg])).rows[0].cost;
+  check(Number(cost)<=9999999999.99,422,'Calculated cost exceeds supported range');
+  const facts={...input,estimated_cost_rm:cost,requester_role:requesterRole};
+  const policies=(await db.query('SELECT * FROM business_policy_rules WHERE is_active=TRUE ORDER BY priority,id')).rows;
+  enforcePolicies(policies,facts);
+  let workflow;
+  try {workflow=await selectApprovalWorkflow(facts,db);}
+  catch(error){
+    if(['No matching approval workflow','Conflicting approval workflows','Workflow has no approval steps'].includes(error.message))throw new HttpError(422,error.message);
+    throw error;
+  }
+  check(workflow.steps.some(s=>s.is_required),422,'Workflow needs a required approval step');
+  return {pricing,cost,policies,workflow};
+}
+
+// Validation-only preview: do not insert requests, snapshots, audit or localities.
+export async function previewSubmission(db,actor,body) {
+  const input=requestInput(body);
+  await resolveBusinessDetails(db,input);
+  Object.assign(input,{packages:[],priority:'NORMAL',urgency:'NORMAL',priority_review_required:true,priority_reviewed_by:null,priority_reviewed_at:null});
+  return {input,...await prepareSubmission(db,input,actor.role),requester_role:actor.role};
 }
 
 // A new snapshot never rewrites earlier steps or decisions.
@@ -123,7 +142,10 @@ export async function detail(pool, actor, requestId) {
   const instance = (await db.query('SELECT * FROM delivery_approval_instances WHERE delivery_request_id=$1 AND superseded_at IS NULL', [requestId])).rows[0] ?? null;
   const steps = instance ? (await db.query('SELECT * FROM delivery_approval_instance_steps WHERE approval_instance_id=$1 ORDER BY step_order,id', [instance.id])).rows : [];
   const history = (await db.query('SELECT * FROM delivery_approval_records WHERE delivery_request_id=$1 ORDER BY decided_at,id', [requestId])).rows;
-  const pods=(await db.query('SELECT p.id,p.schedule_id,p.outcome,p.submitted_at,p.recipient_name,p.order_snapshot FROM pod_submissions p JOIN delivery_schedules s ON s.id=p.schedule_id WHERE s.delivery_request_id=$1 ORDER BY p.id',[requestId])).rows;
+  const pods=(await db.query(`SELECT p.id,p.schedule_id,p.outcome,p.submitted_at,p.recipient_name,p.order_snapshot,
+    c.confirmed_by,c.remarks AS confirmation_remarks,c.confirmed_at,u.full_name AS confirmer_name
+    FROM pod_submissions p JOIN delivery_schedules s ON s.id=p.schedule_id LEFT JOIN carrier_pod_confirmations c ON c.pod_submission_id=p.id
+    LEFT JOIN app_users u ON u.id=c.confirmed_by WHERE s.delivery_request_id=$1 ORDER BY p.id`,[requestId])).rows;
   const schedules = (await db.query(`SELECT s.*, (s.status='PLANNED' AND s.transport_mode='INTERNAL' AND s.trip_id IS NULL
     AND clock_timestamp()>=s.created_at AND clock_timestamp()<=s.created_at+INTERVAL '30 minutes' AND clock_timestamp()<s.scheduled_start
     AND NOT EXISTS(SELECT 1 FROM pod_links l WHERE l.schedule_id=s.id)

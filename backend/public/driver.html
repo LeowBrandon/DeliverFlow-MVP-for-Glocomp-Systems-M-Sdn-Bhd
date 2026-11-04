@@ -68,7 +68,7 @@
         <div class="badge">${esc(d.status)}</div>
         <div class="name">${esc(d.customer_name)}</div>
         <div class="meta">${esc(d.delivery_address)}</div>
-        <div class="meta">SO: ${esc(d.so_number||"Not recorded")} · PO: ${esc(d.po_number||"Not provided")} · DO: ${esc(d.do_number||"Not recorded")}</div>
+        <div class="meta">SO: ${esc(d.so_number||"Not recorded")} · PO: ${esc((d.po_numbers??(d.po_number?[d.po_number]:[])).join(", ")||"Not provided")} · DO: ${esc(d.do_number||"Not recorded")}</div>
         <div class="meta">${esc(when(d.scheduled_start))} · ${esc(d.plate_number)}</div>
       </a></li>`).join('');
       // Each row opens the POD page for that delivery.

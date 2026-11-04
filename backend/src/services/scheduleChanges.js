@@ -74,7 +74,7 @@ export async function requestScheduleRelease(pool,actor,scheduleId,body) {
 
 export async function scheduleChangeList(pool,actor,requestId=null) {
   staff(actor);
-  return (await pool.query(`SELECT c.*,s.delivery_request_id,r.customer_name,r.so_number,r.po_number,u.full_name AS requester_name
+  return (await pool.query(`SELECT c.*,s.delivery_request_id,r.customer_name,r.so_number,r.po_number,r.po_numbers,u.full_name AS requester_name
     FROM schedule_change_requests c JOIN delivery_schedules s ON s.id=c.schedule_id
     JOIN delivery_requests r ON r.id=s.delivery_request_id JOIN app_users u ON u.id=c.requested_by
     WHERE ($1::bigint IS NULL OR r.id=$1) AND ($1::bigint IS NOT NULL OR c.status='PENDING') ORDER BY c.id`,[requestId])).rows;

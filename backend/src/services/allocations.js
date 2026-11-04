@@ -1,3 +1,5 @@
+import {invalidateQuotes,approvedQuoteForBooking,useQuote} from './outsourcingQuotes.js';
+import {purchaseOrderText} from './purchaseOrders.js';
 import {batchContext,batchRequest,notifyBatchSchedule} from './batches.js';
 import {check} from '../errors.js';
 import {bodyObject,driverPhone,id,number,scheduleInput,text} from '../validation.js';
@@ -8,7 +10,7 @@ import {readDriverPhone} from './driverContacts.js';
 import {audit} from './configuration.js';
 import {outsourcingReasons} from './outsourcingReport.js';
 
-const fields=['transport_mode','external_kind','vehicle_id','driver_id','provider_code','provider_confirmed','outsourcing_reason','outsourcing_reason_category','tracking_number','external_driver_name','external_driver_phone','scheduled_start','work_end','confirmed_arrival','buffer_minutes','equipment_notes','permit_status'];
+const fields=['transport_mode','external_kind','vehicle_id','driver_id','provider_code','provider_confirmed','outsourcing_reason','outsourcing_reason_category','tracking_number','external_driver_name','external_driver_phone','scheduled_start','work_end','confirmed_arrival','buffer_minutes','equipment_notes','permit_status','manpower_count'];
 const optionalText=(value,name,max)=>value==null || value==='' ? null : text(value,name,max);
 const iso=(value,name)=>{
   const v=optionalText(value,name,40);
@@ -29,6 +31,7 @@ export function allocationInput(body) {
     equipment_notes:optionalText(body.equipment_notes,'Equipment / handling notes',1000),
     scheduled_start:iso(body.scheduled_start,'Allocation start'),work_end:iso(body.work_end,'Work end'),confirmed_arrival:iso(body.confirmed_arrival,'Confirmed arrival'),
     buffer_minutes:number(body.buffer_minutes ?? 0,'Return buffer',0,1440,0),permit_status:body.permit_status ?? 'NOT_REQUIRED'};
+  if(Object.hasOwn(body,'manpower_count'))input.manpower_count=body.manpower_count==null?null:number(body.manpower_count,'Confirmed manpower',0,9999,0);
   check(['NOT_REQUIRED','PENDING','APPROVED'].includes(input.permit_status),400,'Invalid permit status');
   check(input.outsourcing_reason_category===null || Object.hasOwn(outsourcingReasons,input.outsourcing_reason_category),400,'Choose a supported outsourcing reason category');
   // Hidden fields cannot carry an old assignment into the other transport mode.
@@ -72,6 +75,7 @@ export async function saveAllocation(pool,actor,requestId,body) {
     check((before?.version ?? 0)===version,409,'Draft changed. Refresh before saving');
     const saved=before ? (await db.query('UPDATE logistics_allocations SET details=$2,approval_instance_id=$3,version=version+1,updated_by=$4,updated_at=NOW() WHERE id=$1 RETURNING *',[before.id,JSON.stringify(input),instanceId,actor.id])).rows[0] :
       (await db.query('INSERT INTO logistics_allocations(delivery_request_id,approval_instance_id,details,updated_by,batch_id) VALUES($1,$2,$3,$4,$5) RETURNING *',[requestId,instanceId,JSON.stringify(input),actor.id,batch?.id ?? null])).rows[0];
+    await invalidateQuotes(db,actor,saved);
     await audit(db,actor,'allocation',saved.id,before ?? null,{...saved,reason:'Saved allocation draft; no resources reserved'});
     return saved;
   });
@@ -84,8 +88,8 @@ async function previewInTransaction(db,actor,schedule) {
   const receipt=(await db.query(`INSERT INTO driver_notification_previews(schedule_id,pod_link_id,recipient_phone,created_by)
     VALUES($1,$2,$3,$4) RETURNING *`,[schedule.id,link.id,recipient,actor.id])).rows[0];
   // No external network call. The raw secret is returned once, never in audit/DB/logs.
-  const order=(await db.query('SELECT r.so_number,r.po_number,b.do_number FROM delivery_requests r LEFT JOIN delivery_batches b ON b.id=$2 WHERE r.id=$1',[schedule.delivery_request_id,schedule.batch_id])).rows[0];
-  return {...receipt,url:link.url,expires_at:link.expires_at,message:`DeliverFlow delivery DF-${String(schedule.delivery_request_id).padStart(4,'0')}\nSO: ${order.so_number ?? 'Not recorded (legacy)'} | PO: ${order.po_number ?? 'Not provided'} | DO: ${order.do_number ?? 'Not recorded (legacy)'}\nScheduled: ${new Date(schedule.scheduled_start).toLocaleString('en-MY',{timeZone:'Asia/Kuala_Lumpur'})} MYT\nView delivery and submit POD: ${link.url}`};
+  const order=(await db.query('SELECT r.so_number,r.po_number,r.po_numbers,b.do_number FROM delivery_requests r LEFT JOIN delivery_batches b ON b.id=$2 WHERE r.id=$1',[schedule.delivery_request_id,schedule.batch_id])).rows[0];
+  return {...receipt,url:link.url,expires_at:link.expires_at,message:`DeliverFlow delivery DF-${String(schedule.delivery_request_id).padStart(4,'0')}\nSO: ${order.so_number ?? 'Not recorded (legacy)'} | PO: ${purchaseOrderText(order)} | DO: ${order.do_number ?? 'Not recorded (legacy)'}\nScheduled: ${new Date(schedule.scheduled_start).toLocaleString('en-MY',{timeZone:'Asia/Kuala_Lumpur'})} MYT\nView delivery and submit POD: ${link.url}`};
 }
 export async function regeneratePreview(pool,actor,scheduleId) {
   staff(actor);
@@ -111,6 +115,7 @@ export async function confirmSharedAllocation(pool,actor,requestId,body) {
     const details={transport_mode:'INTERNAL',trip_id:schedule.trip_id,vehicle_id:schedule.vehicle_id,driver_id:schedule.driver_id,scheduled_start:schedule.scheduled_start,work_end:schedule.scheduled_end,buffer_minutes:0,reason:'Assigned to an existing shared trip'};
     const allocation=draft ? (await db.query("UPDATE logistics_allocations SET approval_instance_id=$2,status='CONFIRMED',schedule_id=$3,details=$4,version=version+1,updated_by=$5,updated_at=NOW() WHERE id=$1 RETURNING *",[draft.id,instance.id,schedule.id,JSON.stringify(details),actor.id])).rows[0] :
       (await db.query("INSERT INTO logistics_allocations(delivery_request_id,approval_instance_id,status,schedule_id,details,updated_by,batch_id) VALUES($1,$2,'CONFIRMED',$3,$4,$5,$6) RETURNING *",[requestId,instance.id,schedule.id,JSON.stringify(details),actor.id,schedule.batch_id])).rows[0];
+    await invalidateQuotes(db,actor,allocation);
     const notification=await previewInTransaction(db,actor,schedule);
     await audit(db,actor,'allocation',allocation.id,draft ?? null,{...allocation,reason:'Shared-trip confirmation; UAT notification only'});
     return {allocation,schedule,notification,notification_mode:'UAT_SIMULATED'};
@@ -136,7 +141,7 @@ export async function confirmAllocation(pool,actor,requestId,body) {
     check(+new Date(input.work_end)>+new Date(input.scheduled_start),422,'Work end must be after allocation start');
     check(+new Date(input.confirmed_arrival)>=+new Date(input.scheduled_start) && +new Date(input.confirmed_arrival)<=+new Date(input.work_end),422,'Confirmed arrival must fall inside the work interval');
     const end=new Date(+new Date(input.work_end)+input.buffer_minutes*60000).toISOString();
-    let schedule,provider;
+    let schedule,provider,quotation;
     if(input.transport_mode==='INTERNAL') {
       check(input.driver_id && input.vehicle_id,422,'Choose a driver and vehicle before confirming');
       await checkDriverPhoneAvailable(db,await readDriverPhone(db,input.driver_id),input.scheduled_start,end);
@@ -146,17 +151,19 @@ export async function confirmAllocation(pool,actor,requestId,body) {
       check(input.outsourcing_reason_category,422,'Choose an outsourcing reason category before confirming');
       provider=(await db.query("SELECT * FROM transport_services WHERE code=$1 AND code<>'OWN' AND is_active=TRUE FOR SHARE",[input.provider_code])).rows[0];
       check(provider,422,'Choose an active external transport provider');
+      quotation=await approvedQuoteForBooking(db,actor,draft);
       scheduleInput({vehicle_id:'1',scheduled_start:input.scheduled_start,scheduled_end:end},batchRequest(request,batch,input.scheduled_start)); // Time validation only; no fake vehicle is stored.
       check(!(await db.query("SELECT 1 FROM delivery_schedules WHERE delivery_request_id=$1 AND ($2::bigint IS NULL OR batch_id=$2) AND status<>'CANCELLED'",[requestId,batch?.id ?? null])).rowCount,409,'Request already has a booking');
       if(input.external_kind==='DRIVER') {
         check(input.external_driver_name && input.external_driver_phone,422,'Enter the external driver name and phone');
         await checkDriverPhoneAvailable(db,input.external_driver_phone,input.scheduled_start,end);
       }
-      schedule=(await db.query(`INSERT INTO delivery_schedules(delivery_request_id,scheduled_start,scheduled_end,scheduled_by,transport_mode,provider_name,external_driver_name,external_driver_phone,tracking_number,batch_id)
-        VALUES($1,$2,$3,$4,'OUTSOURCED',$5,$6,$7,$8,$9) RETURNING *`,[requestId,input.scheduled_start,end,actor.id,provider.provider_name,input.external_driver_name,input.external_driver_phone,input.tracking_number,batch?.id ?? null])).rows[0];
+      schedule=(await db.query(`INSERT INTO delivery_schedules(delivery_request_id,scheduled_start,scheduled_end,scheduled_by,transport_mode,provider_name,external_driver_name,external_driver_phone,tracking_number,batch_id,outsourcing_quote_id)
+        VALUES($1,$2,$3,$4,'OUTSOURCED',$5,$6,$7,$8,$9,$10) RETURNING *`,[requestId,input.scheduled_start,end,actor.id,provider.provider_name,input.external_driver_name,input.external_driver_phone,input.tracking_number,batch?.id ?? null,quotation.id])).rows[0];
+      await useQuote(db,actor,quotation,schedule);
       await notifyBatchSchedule(db,actor,schedule,'Outsourced transport confirmed for this delivery batch');
     }
-    const saved=(await db.query("UPDATE logistics_allocations SET status='CONFIRMED',schedule_id=$2,details=$3,updated_by=$4,updated_at=NOW(),version=version+1 WHERE id=$1 RETURNING *",[draft.id,schedule.id,JSON.stringify({...input,provider_snapshot:provider ?? null}),actor.id])).rows[0];
+    const saved=(await db.query("UPDATE logistics_allocations SET status='CONFIRMED',schedule_id=$2,details=$3,updated_by=$4,updated_at=NOW(),version=version+1 WHERE id=$1 RETURNING *",[draft.id,schedule.id,JSON.stringify({...input,provider_snapshot:provider ?? null,...(quotation?{approved_quote:{id:quotation.id,amount_rm:quotation.amount_rm,quotation_reference:quotation.quotation_reference,valid_until:quotation.valid_until,decided_by:quotation.decided_by,decided_at:quotation.decided_at}}:{})}),actor.id])).rows[0];
     const notification=input.transport_mode==='OUTSOURCED' && input.external_kind==='COURIER' ? null : await previewInTransaction(db,actor,schedule);
     await audit(db,actor,'allocation',draft.id,draft,{...saved,reason:'Confirmed allocation; UAT notification only'});
     return {allocation:saved,schedule,notification,notification_mode:'UAT_SIMULATED'};

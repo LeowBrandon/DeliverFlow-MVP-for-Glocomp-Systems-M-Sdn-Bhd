@@ -32,7 +32,7 @@ export default function BatchPanel({api,user,detail,reload,preview,onPreview}) {
       {batches.length>0&&<button type="button" className="secondary" disabled={action.busy} onClick={()=>action.run(async()=>{await api.request(`/requests/${request.id}/batches`,{method:'DELETE',body:{reason}});setPlan([]);reload()})}>Remove unused plan to correct the request</button>}
     </form></details>}
     {batches.map(b=><article key={b.id} className="history-entry"><h3>Batch {b.batch_number} · DO {b.do_number} · {label(b.delivery_status)}</h3><p>{b.weight_kg} kg · {b.packages.map(p=>`${p.quantity} × ${p.unit}`).join(', ')} · {dateLabel(b.requested_date)}{b.preferred_run&&` · ${b.preferred_run==='MORNING'?'10:00 AM':'3:00 PM'}`}</p>{b.scheduled_start&&<p>Latest attempt: {timeLabel(b.scheduled_start)} – {timeLabel(b.scheduled_end)}</p>}
-      {operational&&request.status==='APPROVED'&&b.delivery_status!=='COMPLETED'&&<AllocationPanel api={api} batchId={b.id} detail={{...detail,request:{...request,requested_date:b.requested_date,preferred_run:b.preferred_run,shipment_weight_kg:b.weight_kg},schedules:detail.schedules.filter(s=>String(s.batch_id)===String(b.id))}} reload={reload} preview={preview} onPreview={onPreview}/>}
+      {operational&&request.status==='APPROVED'&&b.delivery_status!=='COMPLETED'&&<AllocationPanel api={api} user={user} batchId={b.id} detail={{...detail,request:{...request,requested_date:b.requested_date,preferred_run:b.preferred_run,shipment_weight_kg:b.weight_kg},schedules:detail.schedules.filter(s=>String(s.batch_id)===String(b.id))}} reload={reload} preview={preview} onPreview={onPreview}/>}
     </article>)}
   </section>
 }

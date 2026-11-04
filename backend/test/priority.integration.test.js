@@ -1,3 +1,4 @@
+import {requestFixture} from './helpers/projectFixture.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomBytes} from 'node:crypto';
@@ -26,8 +27,8 @@ test('Logistics and Management own priority and urgency without bypassing polici
   await db.query("INSERT INTO delivery_pricing(delivery_type,base_cost_rm,per_kg_rm,updated_by) VALUES('PROJECT',300,0,$1)",[users.MANAGEMENT]);
   server=createApp(db).listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));const root=`http://127.0.0.1:${server.address().port}`;
   async function call(role,method,path,body,expected=200){const r=await fetch(root+'/api'+path,{method,headers:{...(role?{Authorization:`Bearer ${tokens[role]}`} : {}),'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)}),data=await r.json();assert.equal(r.status,expected,`${method} ${path}: ${data.error ?? r.status}`);return data;}
-  const input={so_number:'SO-PRIORITY-UAT',customer_contact_phone:'+60000000000',customer_name:'Synthetic priority UAT',delivery_address:'Synthetic destination',delivery_type:'PROJECT',requested_date:'2026-11-22',shipment_weight_kg:10};
-  const create=async(patch={},role='SALES')=>(await call(role,'POST','/requests',{...input,...patch},201)).request;
+  const input=requestFixture({so_number:'SO-PRIORITY-UAT',customer_contact_phone:'+60000000000',customer_name:'Synthetic priority UAT',delivery_address:'Synthetic destination',delivery_type:'PROJECT',requested_date:'2026-11-22',shipment_weight_kg:10});
+  const create=async(patch={},role='SALES')=>(await call(role,'POST','/requests',requestFixture({...input,...patch}),201)).request;
   const get=r=>call('LOGISTICS','GET',`/requests/${r.id}`);
   const review=async(r,patch={},expected=200)=>call('LOGISTICS','PUT',`/requests/${r.id}/priority`,{priority:'NORMAL',urgency:'NORMAL',approval_instance_id:(await get(r)).approval_instance.id,reason:'Logistics UAT review',...patch},expected);
   let request,original,current;

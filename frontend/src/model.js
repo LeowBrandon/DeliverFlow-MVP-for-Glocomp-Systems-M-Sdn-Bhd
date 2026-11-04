@@ -1,4 +1,8 @@
 export const roleNames = {SALES: 'Sales', PROCUREMENT: 'Procurement', PRODUCT: 'Product', LOGISTICS: 'Logistics', MANAGEMENT: 'Management', ADMIN: 'Admin', DRIVER: 'Driver'}
+export function purchaseOrders(order) {
+  return Array.isArray(order?.po_numbers)?order.po_numbers:order?.po_number?[order.po_number]:[]
+}
+export const purchaseOrderText=order=>purchaseOrders(order).join(', ')||'Not provided'
 export const isRequester = role => ['SALES', 'PROCUREMENT', 'PRODUCT'].includes(role)
 export const isOperational = role => ['LOGISTICS', 'MANAGEMENT', 'ADMIN'].includes(role)
 export const canReviewPriority = role => ['LOGISTICS','MANAGEMENT'].includes(role)
@@ -56,8 +60,17 @@ export function deliveryPayload(form, type) {
     const value = String(form.get(name) ?? '').trim()
     if (value) result[name] = value
   }
+  if(form.has('po_numbers')) {
+    delete result.po_number
+    const seen=new Set()
+    result.po_numbers=form.getAll('po_numbers').map(value=>String(value).trim()).filter(value=>{
+      if(!value||seen.has(value.toLowerCase()))return false
+      seen.add(value.toLowerCase());return true
+    })
+  }
   result.shipment_weight_kg = Number(form.get('shipment_weight_kg'))
   if (type === 'NORMAL') result.preferred_run = form.get('preferred_run')
+  else result.project_details={site_name:String(form.get('project_site_name')??'').trim(),access_start:timestamp(String(form.get('project_access_start')??'')),access_end:timestamp(String(form.get('project_access_end')??'')),requested_manpower:form.get('requested_manpower')==null||form.get('requested_manpower')===''?null:Number(form.get('requested_manpower')),requested_equipment:String(form.get('requested_equipment')??'').trim()||null}
   return result
 }
 export function packagingPayload(rows) {
@@ -100,7 +113,7 @@ export function buildConditions(draft) {
 }
 export function filterRequests(rows, {search = '', status = '', type = '', date = ''}) {
   const term = search.trim().toLowerCase()
-  return rows.filter(r => (!term || `${r.id} DF-${String(r.id).padStart(4,'0')} ${r.customer_name} ${r.so_number ?? ''} ${r.po_number ?? ''} ${r.delivery_address ?? ''} ${r.delivery_zone ?? ''} ${(r.batches ?? []).map(b=>b.do_number).join(' ')}`.toLowerCase().includes(term)) && (!status || r.status === status) && (!type || r.delivery_type === type) && (!date || r.requested_date === date))
+  return rows.filter(r => (!term || `${r.id} DF-${String(r.id).padStart(4,'0')} ${r.customer_name} ${r.so_number ?? ''} ${purchaseOrders(r).join(' ')} ${r.delivery_address ?? ''} ${r.delivery_zone ?? ''} ${(r.batches ?? []).map(b=>b.do_number).join(' ')}`.toLowerCase().includes(term)) && (!status || r.status === status) && (!type || r.delivery_type === type) && (!date || r.requested_date === date))
 }
 // Only explicit state mappings are suggestions; unassigned workbook rows stay in configuration.
 export function localitySuggestions(rows=[],region='') {

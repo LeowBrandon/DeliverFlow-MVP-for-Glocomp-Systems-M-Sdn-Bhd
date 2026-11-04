@@ -1,3 +1,4 @@
+import {purchaseOrderText} from './purchaseOrders.js';
 import ExcelJS from 'exceljs';
 import {PDFDocument} from 'pdfkit';
 import {fileURLToPath} from 'node:url';
@@ -7,6 +8,12 @@ const na=v=>v===null||v===undefined?'Not available':v;
 export const exportMime={pdf:'application/pdf',xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'};
 const time=value=>new Date(value).toLocaleString('en-MY',{timeZone:'Asia/Kuala_Lumpur',hour12:false});
 const requestMetrics=report=>report.metrics.filter(m=>!['outsourced_arrangements','outsourcing_rate'].includes(m.id));
+
+const costSummary=c=>[
+ ['Known actual cost (eligible requests)',na(c.known_actual_cost_rm)],['Attempts with recorded cost',c.recorded_attempts],['Attempts with unknown cost',c.missing_attempt_costs],
+ ['Eligible requests not scheduled',c.unscheduled_requests],['Comparable completed requests',c.comparable_requests],['Comparable estimated cost (RM)',na(c.comparable_estimated_cost_rm)],
+ ['Comparable actual cost (RM)',na(c.comparable_actual_cost_rm)],['Actual minus estimate (RM)',c.variance_rm??'Not comparable yet'],['Recorded charges on excluded parents (RM)',na(c.excluded_actual_cost_rm)],
+];
 
 function tables(report) {
  const o=report.outsourcing;
@@ -47,10 +54,19 @@ export async function excelReport(report) {
  // Live ratio with a cached result matching the server's one-decimal percentage.
  summary.getCell('B9').value=o.total?{formula:'ROUND(B8/B6*100,1)/100',result:o.rate/100}:'Not available';summary.getCell('B9').numFmt='0.0%';
  for(const [name,headers,rows] of tables(report))add(name,headers,rows);
- add('Delivery details',['Schedule ID','Request','Batch','Scheduled (MYT)','Customer','Destination','State / region','Zone','SO','PO','DO','Transport','Arrangement type','Provider','Reason category','Reason / remarks','Schedule status','Request status','Included in rate'],o.details.map(r=>[
-  r.schedule_id,`DF-${r.request_id.padStart(4,'0')}`,r.batch_number??'Legacy',r.scheduled_myt,r.customer_name,r.delivery_address,r.destination_region,r.delivery_zone,r.so_number,r.po_number,r.do_number,
+ add('Delivery details',['Schedule ID','Request','Batch','Scheduled (MYT)','Customer','Destination','State / region','Zone','SO','Glocomp Purchase Order No.','DO','Transport','Arrangement type','Provider','Reason category','Reason / remarks','Schedule status','Request status','Included in rate'],o.details.map(r=>[
+  r.schedule_id,`DF-${r.request_id.padStart(4,'0')}`,r.batch_number??'Legacy',r.scheduled_myt,r.customer_name,r.delivery_address,r.destination_region,r.delivery_zone,r.so_number,purchaseOrderText(r),r.do_number,
   r.transport_mode,r.external_kind,r.provider_name,r.reason_label,r.outsourcing_reason,r.status,r.request_status,r.included?'Yes':'No',
  ]),[18,18,12,24,35,60,24,22,25,25,25,18,18,30,30,70,20,20,22]);
+ if(report.costs){const c=report.costs;
+  add('Cost summary',['Metric','Value'],costSummary(c),[55,40]);
+  add('Costs by request',['Request','Customer','SO','Glocomp POs','Requested date','Request status','Included','Estimated (RM)','Known actual (RM)','Recorded attempts','All attempts','Comparable','Actual minus estimate (RM)'],c.requests.map(r=>[
+   'DF-'+r.request_id.padStart(4,'0'),r.customer_name,r.so_number,purchaseOrderText(r),r.requested_date,r.status,r.eligible?'Yes':'No',na(r.estimated_cost_rm),na(r.known_actual_cost_rm),r.recorded_attempts,r.attempt_count,r.comparable?'Yes':'No',r.variance_rm??'Not comparable yet',
+  ]));
+  add('Costs by delivery',['Schedule','Request','DO','Batch','Scheduled (MYT)','Status','Transport','Provider','Actual cost (RM)','Invoice reference','Notes','Recorded by','Updated','Version'],c.attempts.map(r=>[
+   r.schedule_id,'DF-'+r.request_id.padStart(4,'0'),r.do_number,r.batch_number,r.scheduled_myt,r.status,r.transport_mode,r.provider_name,na(r.actual_cost_rm),r.invoice_reference,r.notes,r.recorder_name,r.updated_at?time(r.updated_at):null,r.version,
+  ]));
+ }
  add('Definitions',['Item','Definition'],[['Request metric dates','Requested delivery dates, inclusive'],['Outsourcing dates',o.basis],['Outsourcing rate',o.definition],['Reasons','Recorded categories only. Missing historical categories remain Unclassified / legacy.'],['Privacy','No driver phone, POD secret, private file path or login credentials are exported.'],...report.limitations.map(l=>['Limitation',l])],[30,125]);
  return Buffer.from(await book.xlsx.writeBuffer());
 }
@@ -94,8 +110,9 @@ export function pdfReport(report) {
    }
    heading('Request-date evidence');paragraph('These request metrics use requested delivery dates, not the scheduled-start denominator above.');
    table(['Metric','Value'],requestMetrics(report).map(m=>[m.label,m.value===null?'Not available':`${m.unit==='RM'?'RM ':''}${m.value}${m.unit==='%'?'%':''}`]),[0.74,0.26]);
+   if(report.costs){heading('Estimated and actual costs');paragraph(report.costs.basis);table(['Metric','Value'],costSummary(report.costs),[0.72,0.28]);paragraph(report.costs.comparison_basis);paragraph('Missing cost is unknown, not zero. Complete request and DO-level cost details, invoice references and attribution are included in the Excel export.');}
    room(260);heading('Definitions and limitations');for(const line of report.limitations)paragraph(line);
-   paragraph('Reasons use recorded categories. Historical missing categories are Unclassified / legacy. No actual expenditure or savings is calculated. The Excel export includes complete delivery details.');
+   paragraph('Reasons use recorded categories. Historical missing categories are Unclassified / legacy. Actual costs are staff-recorded billed amounts, not verified payments. A variance is not a savings measure. The Excel export includes complete delivery and cost details.');
    paragraph('Report reference: '+report.snapshot_id);
    const range=doc.bufferedPageRange();
    for(let i=range.start;i<range.start+range.count;i++){doc.switchToPage(i);const bottom=doc.page.margins.bottom;doc.page.margins.bottom=0;doc.fontSize(8).fillColor('#666666').text(`Glocomp Systems | DeliverFlow | ${i+1} / ${range.count}`,44,doc.page.height-35,{width,align:'right',lineBreak:false});doc.page.margins.bottom=bottom;}

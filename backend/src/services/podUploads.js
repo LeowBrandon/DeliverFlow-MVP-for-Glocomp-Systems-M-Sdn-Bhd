@@ -4,6 +4,7 @@ import {podAccess} from './podAccess.js';
 import { buildKey, putObject, removeObject } from './podStorage.js';
 import {transaction} from './deliveries.js';
 import {SCHEDULING_LOCK} from './trips.js';
+import {audit} from './configuration.js';
 
 export const PHOTO_LIMIT_BYTES = 10 * 1024 * 1024;
 export const VIDEO_LIMIT_BYTES = 50 * 1024 * 1024;
@@ -27,6 +28,7 @@ export function detectMedia(bytes) {
 // cannot be deleted after an earlier check observed a pending upload.
 export const deleteUpload=(pool,secret,mediaId)=>deleteWithin(pool,{secret},mediaId);
 export const deleteUploadForSchedule=(pool,scheduleId,session,mediaId)=>deleteWithin(pool,{scheduleId,session},mediaId);
+export const deleteUploadForStaff=(pool,scheduleId,staff,mediaId)=>deleteWithin(pool,{scheduleId,staff},mediaId);
 async function deleteWithin(pool,access,mediaId) {
   const removed=await transaction(pool,async db=>{
     await db.query('SELECT pg_advisory_xact_lock($1)',[SCHEDULING_LOCK]);
@@ -36,6 +38,7 @@ async function deleteWithin(pool,access,mediaId) {
     check(row,404,'Upload not found');
     check(row.pod_submission_id===null,409,'Submitted delivery evidence cannot be removed');
     await db.query('DELETE FROM pod_photos WHERE id=$1 AND pod_submission_id IS NULL',[row.id]);
+    if(access.staff)await audit(db,access.staff,'logistics_pod_media_remove',String(row.id),{schedule_id:schedule.id,media_kind:row.media_kind,byte_size:row.byte_size,uploaded_by:row.uploaded_by},null);
     return row;
   });
   // Delete bytes only after the database commit. A cleanup failure leaves an
@@ -46,6 +49,7 @@ async function deleteWithin(pool,access,mediaId) {
 
 export const saveUpload=(pool,secret,bytes,expectedKind)=>saveWithin(pool,{secret},bytes,expectedKind);
 export const saveUploadForSchedule=(pool,scheduleId,session,bytes)=>saveWithin(pool,{scheduleId,session},bytes);
+export const saveUploadForStaff=(pool,scheduleId,staff,bytes)=>saveWithin(pool,{scheduleId,staff},bytes);
 async function saveWithin(pool,access,bytes,expectedKind) {
   check(Buffer.isBuffer(bytes) && bytes.length > 0, 400, 'A file is required');
 
@@ -66,7 +70,9 @@ async function saveWithin(pool,access,bytes,expectedKind) {
   const key = buildKey(schedule.id, randomBytes(16).toString('hex'), media.extension);
   const storageRef = await putObject(key, bytes);
   // used_at is deliberately untouched: the link is spent only on final submission.
-  return (await db.query(`INSERT INTO pod_photos(schedule_id,media_kind,storage_ref,mime_type,byte_size)
-    VALUES ($1,$2,$3,$4,$5) RETURNING id,media_kind,mime_type,byte_size`, [schedule.id, media.kind, storageRef, media.mime, bytes.length])).rows[0];
+  const file=(await db.query(`INSERT INTO pod_photos(schedule_id,media_kind,storage_ref,mime_type,byte_size,uploaded_by)
+    VALUES ($1,$2,$3,$4,$5,$6) RETURNING id,media_kind,mime_type,byte_size,uploaded_by`, [schedule.id, media.kind, storageRef, media.mime, bytes.length,access.staff?.id??null])).rows[0];
+  if(access.staff)await audit(db,access.staff,'logistics_pod_media_upload',String(file.id),null,{...file,schedule_id:schedule.id});
+  return file;
   });
 }

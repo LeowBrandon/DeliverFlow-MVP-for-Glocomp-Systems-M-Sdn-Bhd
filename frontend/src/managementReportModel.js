@@ -6,8 +6,9 @@ export function reportPreset(preset, today = malaysiaDate()) {
 export function reportValue(metric) {
   if (metric.value == null) return 'Not available'
   if (metric.unit === 'RM') {
-    const [whole, fraction = '00'] = String(metric.value).split('.')
-    return `RM ${BigInt(whole).toLocaleString('en-MY')}.${fraction.padEnd(2, '0')}`
+    const raw=String(metric.value),negative=raw.startsWith('-')
+    const [whole,fraction='00']=(negative?raw.slice(1):raw).split('.')
+    return `RM ${negative?'-':''}${BigInt(whole).toLocaleString('en-MY')}.${fraction.padEnd(2,'0')}`
   }
   return `${Number(metric.value).toLocaleString('en-MY')}${metric.unit === '%' ? '%' : ''}`
 }

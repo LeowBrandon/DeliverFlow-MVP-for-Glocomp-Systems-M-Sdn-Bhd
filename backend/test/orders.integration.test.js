@@ -1,3 +1,4 @@
+import {requestFixture} from './helpers/projectFixture.js';
 import {uploadPodPhoto} from './helpers/podEvidence.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -28,8 +29,8 @@ test('order traceability: request, search, driver, immutable POD and completion 
   await db.query("INSERT INTO delivery_pricing(delivery_type,base_cost_rm,per_kg_rm,updated_by) VALUES('PROJECT',300,0,$1)",[users.MANAGEMENT]);
   server=createApp(db).listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));const root=`http://127.0.0.1:${server.address().port}`;
   async function call(role,method,path,body,expected=200){const r=await fetch(root+'/api'+path,{method,headers:{...(role?{Authorization:`Bearer ${tokens[role]}`} : {}),'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)}),data=await r.json();assert.equal(r.status,expected,`${method} ${path}: ${data.error ?? r.status}`);return data;}
-  const input={so_number:' SO-TRACE-001 ',customer_contact_phone:'+60000000000',po_number:' PO-CLIENT-001 ',customer_name:'Order traceability UAT',delivery_address:'Synthetic destination',delivery_type:'PROJECT',requested_date:'2026-11-20',shipment_weight_kg:10};
-  const create=async(patch={},role='SALES')=>(await call(role,'POST','/requests',{...input,...patch},201)).request;
+  const input=requestFixture({so_number:' SO-TRACE-001 ',customer_contact_phone:'+60000000000',po_number:' PO-CLIENT-001 ',customer_name:'Order traceability UAT',delivery_address:'Synthetic destination',delivery_type:'PROJECT',requested_date:'2026-11-20',shipment_weight_kg:10});
+  const create=async(patch={},role='SALES')=>(await call(role,'POST','/requests',requestFixture({...input,...patch}),201)).request;
   const get=async r=>call('LOGISTICS','GET',`/requests/${r.id}`);
   async function approve(r){let v=await get(r);if(v.request.priority_review_required){await call('LOGISTICS','PUT',`/requests/${r.id}/priority`,{priority:v.request.priority,urgency:v.request.urgency,approval_instance_id:v.approval_instance.id,reason:'Synthetic priority review'});v=await get(r)}await call('LOGISTICS','PUT',`/requests/${r.id}/packaging`,{packages:[{unit:'BX',quantity:1,gross_weight_kg:10}],expected_packages:[],approval_instance_id:v.approval_instance.id});for(let i=0;i<5;i++){v=await get(r);const step=v.steps.find(s=>s.status==='READY');if(!step){assert.equal(v.request.status,'APPROVED');return;}await call(step.approver_role,'POST',`/requests/${r.id}/approvals/${step.id}`,{decision:'APPROVED'});}}
   async function book(r,start='09',end='10'){await approve(r);const s=await call('LOGISTICS','POST',`/requests/${r.id}/schedule`,{vehicle_id:vehicle,driver_id:users.DRIVER,scheduled_start:`2026-11-20T${start}:00:00+08:00`,scheduled_end:`2026-11-20T${end}:00:00+08:00`},201);const preview=await call('LOGISTICS','POST',`/schedules/${s.id}/notification-preview`,{replace_link:true},201);return {s,preview,secret:preview.url.split('/').at(-1)};}
