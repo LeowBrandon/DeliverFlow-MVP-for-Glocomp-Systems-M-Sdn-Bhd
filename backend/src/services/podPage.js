@@ -82,9 +82,12 @@ export async function renderPodPage(pool, secret) {
     </label>
     <ul class="media" id="media"></ul>
     <p class="note">Up to 5 photos (10 MB each) and 2 videos (50 MB each). Remove any file before you submit.</p>
-    <h2>Confirm</h2>
-    <label>Received by
+        <h2>Confirm</h2>
+    <label>Received by *
       <input id="recipient" type="text" maxlength="150" placeholder="Name of person who received it">
+    </label>
+    <label>Recipient phone *
+      <input id="recipient_phone" type="tel" maxlength="20" inputmode="tel" placeholder="e.g. 012-3456789">
     </label>
     <button id="complete" type="button">Delivery completed</button>
     <h2>Or record a problem</h2>
@@ -156,7 +159,13 @@ export async function renderPodPage(pool, secret) {
         }catch(e){notify(e.message,false);button.disabled=false;}
       };
       const gps=()=>({latitude:position?.latitude??null,longitude:position?.longitude??null,gps_accuracy_m:position?.accuracy??null});
-      document.getElementById('complete').onclick=e=>send({outcome:'COMPLETED',recipient_name:document.getElementById('recipient').value||null,...gps()},e.currentTarget);
+            document.getElementById('complete').onclick=e=>{
+        const name=document.getElementById('recipient').value.trim();
+        const phone=document.getElementById('recipient_phone').value.trim();
+        if(!name) return notify('Enter the name of the person who received it.',false);
+        if(!phone) return notify('Enter the recipient phone number.',false);
+        send({outcome:'COMPLETED',recipient_name:name,recipient_phone:phone,...gps()},e.currentTarget);
+      };;
       document.getElementById('fail').onclick=e=>{
         const id=document.getElementById('reason').value;
         if(!id) return notify('Choose a reason for the failed attempt.',false);
