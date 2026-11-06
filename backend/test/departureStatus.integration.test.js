@@ -39,8 +39,11 @@ test('manual departure labels: publication, privacy, stale plans and scheduling 
     let trip;
     await t.test('new migration is additive; planned capacity never auto-publishes Available',async()=>{
       assert.equal((await db.query('SELECT count(*)::int AS n FROM departure_status_publications')).rows[0].n,0);
+      await db.query("UPDATE app_users SET driver_working_hours='[]'::jsonb WHERE id=$1",[users.DRIVER]);
       trip=await call('LOGISTICS','POST','/trips',{date:day,run:'MORNING',delivery_zone:'South',vehicle_id:vehicle,driver_id:users.DRIVER,max_stops:2,scheduled_end:`${day}T12:00:00+08:00`},201);
+      assert.deepEqual((await view()).runs[0].trips[0].driver_working_hours,[]);
       const data=await view('SALES');assert.equal(data.status_source,'MANUAL');assert.equal(data.runs[0].status,'NOT_PLANNED');assert.equal(data.runs[0].capacity_status,'AVAILABLE');
+      assert.equal(Object.hasOwn(data.runs[0].trips[0],'driver_working_hours'),false);
       assert.equal(data.runs[0].trips[0].remaining_kg,100);
     });
     await t.test('server permits only Logistics/Management publishing and rejects forged fields',async()=>{

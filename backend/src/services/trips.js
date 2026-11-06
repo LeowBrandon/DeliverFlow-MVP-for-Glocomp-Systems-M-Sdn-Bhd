@@ -112,7 +112,8 @@ export async function availability(pool, query, operational = false) {
   const rows = (await db.query(`SELECT t.id,t.delivery_zone,t.scheduled_start,t.scheduled_end,t.max_stops,
     v.vehicle_type,v.max_load_kg,v.capacity_confirmed,v.is_active AS vehicle_active,d.is_active AS driver_active,d.role AS driver_role,
     count(s.id)::int AS used_stops,coalesce(sum(coalesce(b.weight_kg,r.shipment_weight_kg)),0) AS used_kg,
-    CASE WHEN $2 THEN v.plate_number END AS plate_number,CASE WHEN $2 THEN d.full_name END AS driver_name
+    CASE WHEN $2 THEN v.plate_number END AS plate_number,CASE WHEN $2 THEN d.full_name END AS driver_name,
+    CASE WHEN $2 THEN d.driver_working_hours END AS driver_working_hours
     FROM delivery_trips t JOIN vehicles v ON v.id=t.vehicle_id JOIN app_users d ON d.id=t.driver_id
     LEFT JOIN delivery_schedules s ON s.trip_id=t.id AND s.status<>'CANCELLED'
     LEFT JOIN delivery_requests r ON r.id=s.delivery_request_id LEFT JOIN delivery_batches b ON b.id=s.batch_id
@@ -132,7 +133,7 @@ export async function availability(pool, query, operational = false) {
     const lowLoad=Math.round(remainingKg*100)*100<=Math.round(Number(r.max_load_kg)*100)*settings.limited_load_percent;
     const status = +r.scheduled_start <= Date.now() ? 'DEPARTED' : !r.capacity_confirmed || !r.vehicle_active || !r.driver_active || r.driver_role !== 'DRIVER' || r.max_load_kg == null ? 'UNAVAILABLE' : remainingKg <= 0 || remainingStops === 0 ? 'FULL' : weight !== null && weight > remainingKg ? 'NO_FIT' : lowLoad || remainingStops<=settings.limited_stops ? 'LIMITED' : 'AVAILABLE';
     return {id:r.id,zone:r.delivery_zone,vehicle_type:r.vehicle_type,scheduled_start:r.scheduled_start,scheduled_end:r.scheduled_end,max_load_kg:Number(r.max_load_kg),max_stops:r.max_stops,remaining_kg:remainingKg,remaining_stops:remainingStops,status,
-      ...(operational ? {plate_number:r.plate_number,driver_name:r.driver_name} : {})};
+      ...(operational ? {plate_number:r.plate_number,driver_name:r.driver_name,driver_working_hours:r.driver_working_hours} : {})};
   });
   const dates = Array.from({length:days},(_,index) => new Date(Date.parse(`${day}T00:00:00Z`)+index*86400000).toISOString().slice(0,10));
   const calendar = dates.map(date => ({date, runs: ['MORNING','AFTERNOON'].map((run,i) => {

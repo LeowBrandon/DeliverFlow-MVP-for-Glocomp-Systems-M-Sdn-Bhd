@@ -142,7 +142,7 @@ export async function managementReport(db, period, now = new Date()) {
       'Past requested date is a review flag. It does not establish a cause or prove a delivery was late.',
       performance.basis,
       performance.resource_basis,
-      'Overdue deliveries are approved open schedules past their scheduled end. POD coverage counts successful POD records on completed schedules.',
+      'Past scheduled end — completion pending confirmation: approved open schedules past their scheduled end. Goods may already have arrived while POD is pending; this is not proof of late delivery or an actual late-delivery rate. POD coverage counts successful POD records on completed schedules.',
     ],
   };
   report.metrics.push({id:'outsourced_arrangements',label:'Outsourced arrangements',value:outsourcing.outsourced,unit:'arrangements',definition:outsourcing.basis},

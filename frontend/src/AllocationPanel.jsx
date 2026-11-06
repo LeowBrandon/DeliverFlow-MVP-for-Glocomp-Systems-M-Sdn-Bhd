@@ -1,4 +1,5 @@
 import OutsourcingQuotes from './OutsourcingQuotes'
+import WorkingHoursWarning from './WorkingHoursWarning'
 import ProjectFleetCosts from './ProjectFleetCosts'
 import {FleetPricingFields,FleetEstimateSummary} from './OwnFleetRates'
 import {reportValue} from './managementReportModel'
@@ -20,6 +21,8 @@ function AllocationForm({api,user,detail,draft,onSaved,onConfirmed,batchId}) {
   const [mode,setMode]=useState(draft?.details.transport_mode ?? 'INTERNAL'),[kind,setKind]=useState(draft?.details.external_kind ?? 'DRIVER')
   const vehicles=useQuery(api,'/vehicles'),drivers=useQuery(api,'/drivers'),catalog=useQuery(api,'/business-details'),action=useAction()
   const d=draft?.details ?? {},internal=mode==='INTERNAL'
+  const [hoursPlan,setHoursPlan]=useState(null)
+  const plan=hoursPlan??{scheduled_start:myt(d.scheduled_start)||`${request.requested_date}T${hour}:00`,work_end:myt(d.work_end)||`${request.requested_date}T${hour==='10'?'12':'17'}:00`,buffer_minutes:d.buffer_minutes??0}
   async function submit(e) {
     e.preventDefault()
     const confirm=e.nativeEvent.submitter?.value==='confirm',f=new FormData(e.currentTarget)
@@ -40,7 +43,7 @@ function AllocationForm({api,user,detail,draft,onSaved,onConfirmed,batchId}) {
       } else notify('Draft saved. No resources reserved and no notification sent.')
     })
   }
-  return <form onSubmit={submit} className="allocation-form"><Feedback {...action}/><Feedback error={vehicles.error || drivers.error || catalog.error}/>
+  return <form onSubmit={submit} onChange={e=>setHoursPlan(Object.fromEntries(new FormData(e.currentTarget)))} className="allocation-form"><Feedback {...action}/><Feedback error={vehicles.error || drivers.error || catalog.error}/>
     <p className="hint">Save a draft during review. Confirm booking reserves resources only after all required approvals. Times are Malaysia time. A Normal delivery starts at its requested departure.</p>
     {draft && String(draft.approval_instance_id)!==String(detail.approval_instance?.id) && <p role="status" className="alert">The request was corrected. Review these details and save against the current approval before confirming.</p>}
     <div className="form-grid">
@@ -61,6 +64,7 @@ function AllocationForm({api,user,detail,draft,onSaved,onConfirmed,batchId}) {
       <Field label="Permit status"><select name="permit_status" defaultValue={d.permit_status ?? 'NOT_REQUIRED'}><option value="NOT_REQUIRED">Not required</option><option value="PENDING">Pending</option><option value="APPROVED">Approved</option></select></Field>
       <Field label="Equipment / handling notes" hint="Record arrangements here. Equipment inventory is not reserved by this field." wide><textarea name="equipment_notes" maxLength={1000} defaultValue={d.equipment_notes ?? ''}/></Field>
     </div>
+    {internal&&<WorkingHoursWarning driver={drivers.data?.find(row=>String(row.id)===String(driverId))} start={plan.scheduled_start} end={plan.work_end} buffer={plan.buffer_minutes}/>}
     {internal&&<FleetPricingFields api={api} requestId={request.id} initial={d.fleet_pricing}/>}
     {d.fleet_estimate&&<><p className="hint">Saved allocation estimate</p><FleetEstimateSummary estimate={d.fleet_estimate}/></>}
     <div className="form-footer"><span>{request.status==='APPROVED'?'Ready for final checks.':'Waiting for required approvals; you can save a draft.'}</span><div className="allocation-actions"><button className="secondary" type="submit" value="draft" disabled={action.busy}>Save draft</button><button className="primary" type="submit" value="confirm" disabled={action.busy || request.status!=='APPROVED' || (!internal&&user.role!=='LOGISTICS')}>Confirm booking</button></div></div>

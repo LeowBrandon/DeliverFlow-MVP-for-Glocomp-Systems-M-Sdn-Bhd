@@ -3,6 +3,30 @@ import assert from 'node:assert/strict'
 import {createApi} from '../src/api.js'
 import {reportPreset, reportValue} from '../src/managementReportModel.js'
 import {amendmentValue} from '../src/requestUpdates.js'
+import {workingHoursWarning} from '../src/workingHours.js'
+
+test('working-hours advice uses MYT, exact shift boundaries and the whole return buffer',()=>{
+  const hours=[{day:1,start:'09:00',end:'17:00'}]
+  assert.equal(workingHoursWarning(hours,'2035-02-05T09:00','2035-02-05T17:00'),null)
+  assert.equal(workingHoursWarning(hours,'2035-02-05T01:00:00Z','2035-02-05T08:30:00Z',30),null)
+  assert.match(workingHoursWarning(hours,'2035-02-05T09:00','2035-02-05T16:30',31),/outside/)
+  assert.match(workingHoursWarning(hours,'2035-02-05T08:59','2035-02-05T12:00'),/outside/)
+})
+
+test('working-hours advice distinguishes unknown hours, days off and invalid/incomplete intervals',()=>{
+  assert.match(workingHoursWarning(null,'2035-02-05T10:00','2035-02-05T12:00'),/not set/)
+  assert.match(workingHoursWarning([],'2035-02-05T10:00','2035-02-05T12:00'),/outside/)
+  const hours=[{day:1,start:'09:00',end:'17:00'}]
+  assert.match(workingHoursWarning(hours,'2035-02-06T10:00','2035-02-06T12:00'),/outside/)
+  for(const [start,end] of [['','2035-02-05T12:00'],['invalid','invalid'],['2035-02-05T12:00','2035-02-05T10:00']])assert.equal(workingHoursWarning(hours,start,end),null)
+})
+
+test('working-hours advice catches overnight and multi-day reservations without using host timezone',()=>{
+  const hours=Array.from({length:7},(_,i)=>({day:i+1,start:'00:00',end:'23:59'}))
+  assert.equal(workingHoursWarning(hours,'2035-02-04T16:00:00Z','2035-02-04T17:00:00Z'),null)
+  assert.match(workingHoursWarning(hours,'2035-02-05T23:30','2035-02-06T00:30'),/outside/)
+  assert.match(workingHoursWarning(hours,'2035-02-05T10:00','2035-02-12T10:00'),/outside/)
+})
 
 test('Logistics shared POD transport keeps bearer identity in memory and restricts its route prefix',async()=>{
  const file=new File(['synthetic MP4'], 'video.mp4',{type:'video/mp4'})

@@ -37,11 +37,12 @@ export default function DeliveryPerformance({data}) {
       <h2>Delivery performance</h2>
       <p className="hint">{data.basis}</p>
       <div className="stat-grid">
-        <div className="stat-card"><span>Overdue deliveries</span><strong>{data.overdue.length}</strong></div>
+        <div className="stat-card"><span>Past scheduled end — completion pending confirmation</span><strong>{data.overdue.length}</strong></div>
         <div className="stat-card"><span>Awaiting scheduling</span><strong>{data.unscheduled.length}</strong></div>
         <div className="stat-card"><span>POD coverage</span><strong>{pod.rate == null ? '—' : `${pod.rate}%`}</strong><small>{pod.with_pod} of {pod.completed} completed deliveries</small></div>
       </div>
-      <DetailTable title="Overdue deliveries" headers={[...deliveryHeaders, 'Scheduled end (MYT)']} rows={deliveryRows(data.overdue, 'scheduled_end_myt')}/>
+      <p className="hint">Approved, open deliveries past their scheduled end time. Goods may already have arrived while POD is pending; this is a follow-up list, not proof of late delivery.</p>
+      <DetailTable title="Past scheduled end — completion pending confirmation" headers={[...deliveryHeaders, 'Scheduled end (MYT)']} rows={deliveryRows(data.overdue, 'scheduled_end_myt')}/>
       <DetailTable title="Awaiting scheduling" headers={[...deliveryHeaders, 'Requested date']} rows={deliveryRows(data.unscheduled, 'requested_date')}/>
       <DetailTable title="Completed deliveries missing POD" headers={deliveryHeaders} rows={deliveryRows(pod.missing)}/>
     </section>

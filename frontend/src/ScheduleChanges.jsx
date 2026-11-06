@@ -1,3 +1,5 @@
+import {useState} from 'react'
+import WorkingHoursWarning from './WorkingHoursWarning'
 import {purchaseOrderText} from './model'
 import {useAction,useQuery} from './hooks'
 import {Badge,Feedback,Field,QueryState} from './components'
@@ -21,11 +23,12 @@ export function ScheduleChangeQueue({api,user,onOpen,requestId,onChanged}) {
 }
 
 function CorrectResources({api,schedule,reload}) {
+  const [selectedDriver,setSelectedDriver]=useState(schedule.driver_id??'')
   const action=useAction(),vehicles=useQuery(api,'/vehicles'),drivers=useQuery(api,'/drivers')
   return <details className="panel-padding"><summary>Correct driver / vehicle · schedule #{schedule.id}</summary><form onSubmit={e=>{
     e.preventDefault();const form=new FormData(e.currentTarget)
     action.run(async()=>{await api.request(`/schedules/${schedule.id}/resources`,{method:'PUT',body:{vehicle_id:form.get('vehicle_id'),driver_id:form.get('driver_id'),expected_revision:schedule.resource_revision,reason:form.get('reason')}});reload()})
-  }}><p className="hint">Within 30 minutes of booking, before departure and before any driver link is generated. Date and time stay unchanged. Saving checks conflicts before releasing the previous assignment and notifies the requester.</p><Feedback {...action}/><QueryState query={vehicles}><QueryState query={drivers}><div className="form-grid"><Field label="Vehicle *"><select name="vehicle_id" required defaultValue={schedule.vehicle_id??''}><option value="">Choose vehicle</option>{vehicles.data?.map(v=><option value={v.id} key={v.id} disabled={!v.is_active}>{v.plate_number} · {v.vehicle_type}</option>)}</select></Field><Field label="Driver *"><select name="driver_id" required defaultValue={schedule.driver_id??''}><option value="">Choose driver</option>{drivers.data?.map(d=><option value={d.id} key={d.id}>{d.full_name}</option>)}</select></Field><Field label="Correction reason *" wide><textarea name="reason" required maxLength={1000} rows={2}/></Field></div><button className="primary" disabled={action.busy}>Save resource correction</button></QueryState></QueryState></form></details>
+  }}><p className="hint">Within 30 minutes of booking, before departure and before any driver link is generated. Date and time stay unchanged. Saving checks conflicts before releasing the previous assignment and notifies the requester.</p><Feedback {...action}/><QueryState query={vehicles}><QueryState query={drivers}><div className="form-grid"><Field label="Vehicle *"><select name="vehicle_id" required defaultValue={schedule.vehicle_id??''}><option value="">Choose vehicle</option>{vehicles.data?.map(v=><option value={v.id} key={v.id} disabled={!v.is_active}>{v.plate_number} · {v.vehicle_type}</option>)}</select></Field><Field label="Driver *"><select name="driver_id" required value={selectedDriver} onChange={e=>setSelectedDriver(e.target.value)}><option value="">Choose driver</option>{drivers.data?.map(d=><option value={d.id} key={d.id}>{d.full_name}</option>)}</select></Field><Field label="Correction reason *" wide><textarea name="reason" required maxLength={1000} rows={2}/></Field></div><WorkingHoursWarning driver={drivers.data?.find(row=>String(row.id)===String(selectedDriver))} start={schedule.scheduled_start} end={schedule.scheduled_end}/><button className="primary" disabled={action.busy}>Save resource correction</button></QueryState></QueryState></form></details>
 }
 
 function RequestRelease({api,schedule,reload}) {

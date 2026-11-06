@@ -241,8 +241,8 @@ longer-duration tests and an agreed response-time SLA remain outstanding.
 ## R029 / R045 / R046 / R075 — Local MVP additions
 
 Resources now holds Logistics-maintained weekly driver working hours in
-Malaysia time, with stale-write protection and audit history (037). This
-stage provides a planning reference in Resources.
+Malaysia time, with stale-write protection and audit history (037). The
+subsequent R029 advisory-warning decision below extends this planning reference.
 
 Delivery Reports now includes overdue schedules, approved unscheduled
 deliveries, successful-POD coverage and missing-POD details. Vehicle and driver
@@ -264,3 +264,173 @@ confirmation. Additional permit fields, automated site lead times and driver
 vetting workflows are deferred.
 
 R108 user-manual consolidation is deferred until the final handover stage.
+
+## R069 — Waiting for Felicia / IT retention policy
+
+Status confirmed by the user on 4 November 2026 — 等待 Felicia／IT 确认保留政策.
+
+Confirm whether the proposed five-year period applies to delivery records,
+POD photos and MP4 videos, how records/media are archived after that period,
+and who approves deletion. The stated 1 TB capacity and estimated five-year
+record-keeping horizon do not yet define an approved retention/deletion policy.
+
+## R101 — Waiting for Glocomp IT operations and recovery requirements
+
+Status confirmed by the user on 4 November 2026 — 等待 Glocomp IT 确认运维及恢复要求.
+
+IT must confirm database/POD backup scope, backup frequency/location/retention,
+acceptable data-loss and recovery-time targets, and operational ownership.
+Validate restoration of the database together with its referenced POD media
+in the target environment once these arrangements are available.
+
+## R092 — Waiting for Glocomp IT staging domain and HTTPS configuration
+
+Status confirmed by the user on 4 November 2026 — 等待 Glocomp IT 提供固定测试域名及 HTTPS 配置.
+
+IT must confirm the staging hostname, DNS, HTTPS certificate and access scope.
+The current temporary Cloudflare demo supports interim review. Formal UAT and
+the later production-domain release require the approved IT configuration.
+
+## Deployment requirements — Waiting for Glocomp IT environment
+
+On 4 November 2026, the user confirmed the shared status for R083, R084,
+R086, R087 and R093–R100 — 等待 Glocomp IT 环境就绪后，由我们配合部署和验证.
+
+IT must provide/confirm VM resources, IPs, supported operating system and
+runtime versions, VPN/firewall/HTTPS configuration, staff-internal and
+driver-external access boundaries, database/POD/backup storage allocations,
+and operational owners.
+
+The project team will configure and verify the application deployment with
+IT, including private backend/database access, service credentials, startup
+and recovery, monitoring and support handover. Code/design preparation,
+deployed configuration and acceptance remain distinct milestones.
+
+## R103–R106 — Waiting for AI teammate
+
+Status confirmed by the user on 4 November 2026 — 等待 AI 队友.
+
+R103/R105/R106 await the teammate's model selection/evaluation, grounded
+report-summary accuracy and usefulness results, measured latency and memory
+requirements, and agreed acceptance criteria with Management.
+
+R104 production AI endpoint integration requires the selected model/service
+and IT hosting details, followed by integration verification with the project
+team. The agreed AI use case remains Management Reporting.
+
+## R055 / R057 / R058 — Driver teammate follow-up
+
+On 4 November 2026, the user confirmed that these remaining items belong with
+the driver teammate: signed/dated/stamped DO evidence linked to its delivery,
+recipient/proxy receipt details, and the 48-hour POD submission process.
+The teammate must confirm outstanding business rules with Felicia and verify
+the implementation. This assignment joins R065 post-submission corrections.
+
+## R091 — Security verification deferred
+
+The user deferred the proposed local dependency, secret and basic access/upload
+security review on 4 November 2026. Formal target-environment penetration
+testing, access allowlisting and client UAT sign-off remain pre-release work.
+
+## R117 — Both outsourced POD submission methods allowed
+
+On 4 November 2026, the user confirmed both methods are in scope:
+
+- An assigned external driver opens the secure job-specific link and submits POD.
+- The carrier provides evidence to internal Logistics, who submits it through
+  the authenticated Logistics POD workflow.
+
+Existing code supports both paths. External-driver allocations require driver
+name/phone and generate a job link; courier/freight allocations do not generate
+a driver link. Logistics can submit evidence for either outsourced arrangement.
+This decision does not grant carriers staff-portal or general account access.
+Both submission paths retain the shared evidence and single-final-submission
+controls; current accepted files are JPEG/PNG/MP4, with a photo required for
+successful completion. PDF support is not added by this decision.
+
+R117 business scope is now confirmed by the user; it is not an IT/Felicia
+production sign-off. Real WhatsApp delivery, approved external HTTPS/gateway
+configuration, link lifetime, driver evidence rules and actual mobile/UAT
+verification remain under their existing pending requirements. No application
+code change was needed for this scope decision.
+
+## R029 — Warn outside driver working hours, allow scheduling
+
+On 4 November 2026, the user chose a non-blocking working-hours warning.
+Implemented locally in Internal allocation, shared-trip creation, shared-trip
+assignment and quick driver/resource correction. The form compares the entire
+reserved interval with the driver's configured weekly hours in Malaysia time;
+Internal allocations include the return/recovery buffer. Days off, early starts,
+late finishes and intervals crossing workday boundaries warn. Exact start/end
+boundaries within the shift are allowed without a warning. Missing hours show
+an explicit availability-check reminder rather than claiming a day off.
+
+The warning updates with form selections and says the operator can proceed.
+No extra approval, acknowledgement or override reason is required. Existing
+approval, load, permit and overlapping-resource checks remain authoritative.
+External drivers have no configured employee workweek and do not receive an
+invented working-hours check. Weekly hours remain one same-day period per day;
+this change does not add overnight-shift configuration or leave calendars.
+
+The advisory uses the loaded form data; reload after another operator changes
+the driver's hours. The protected driver directory and operational availability
+response supply hours; requester availability does not expose them. There is
+no new database migration or server-side out-of-hours booking rejection.
+
+Verified: frontend 36/36 tests, affected backend allocation/departure-status/
+schedule-change tests, frontend lint and build. Backend checks include a valid
+booking/trip on a configured day off and requester privacy. Browser/client UAT,
+deployment, commit and push remain pending.
+
+## R045 — Agreed past-scheduled-end reporting definition
+
+On 5 November 2026, the user agreed to retain the current calculation and label
+it "Past scheduled end — completion pending confirmation". It counts approved
+requests' PLANNED/IN_PROGRESS schedules only when their scheduled end is strictly
+before the current time. It is a follow-up indicator: goods may already have
+arrived while POD/completion recording is pending. It is not proof of actual
+lateness and does not calculate an actual late-delivery rate.
+
+The report UI and PDF/Excel summary wording now use this label. The Excel detail
+tab uses "Past scheduled end" to stay within Excel's worksheet-name limit;
+report definitions carry the full meaning. Calculation and API field names are
+unchanged. Actual late-delivery rates remain outside this metric until reliable
+actual delivery timestamps and agreed delivery deadlines are available. This
+decision does not sign off the separate POD-completeness or resource-usage KPIs.
+
+## R046 — Retain resource trip counts for this phase
+
+On 5 November 2026, the user confirmed keeping scheduled and completed trip
+counts per internal vehicle/driver for this phase. Shared trips count once per
+resource; cancelled attempts are excluded. Working-hour and load-utilization
+percentages are not included in the agreed phase scope.
+
+Existing report UI and PDF/Excel headers already say "Scheduled trips" and
+"Completed trips"; no calculation or application code change was needed.
+This resolves the resource-usage metric scope, not client UAT or production
+acceptance. POD-completeness and delivery-date meanings remain separate items.
+
+## R045 — Retain successful-submission POD coverage for this phase
+
+On 5 November 2026, the user confirmed this phase's POD coverage definition:
+completed deliveries with a successful POD submission divided by all completed
+deliveries in the report's eligible scheduled-start-date cohort. The unit is
+a delivery schedule/attempt, not a whole SO/request; parent requests must be
+APPROVED. A successful submission has outcome COMPLETED. With no completed
+deliveries, coverage is unavailable rather than zero percent.
+
+Existing code and report/export labels already implement this definition;
+no application code or calculation change was needed. The metric does not
+verify signatures, signing dates, company stamps or evidence quality. Those
+remain the driver teammate's business/device acceptance work. This confirms
+metric scope only, not full R045 UAT, evidence compliance or production readiness.
+
+## R068 — Keep the existing date filters
+
+On 5 November 2026, the user confirmed keeping requested delivery date,
+scheduled start date and POD submission date as the date filters for this phase.
+Existing SO/PO/DO/customer search remains unchanged. POD submission time is not
+treated as actual arrival time, and no separate actual-arrival-time feature is
+added. Existing implementation matches this decision; no code change was needed.
+This resolves the date-filter scope while actual user acceptance remains part
+of R107 UAT.

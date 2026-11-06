@@ -1,3 +1,4 @@
+import WorkingHoursWarning from './WorkingHoursWarning'
 import { useEffect, useRef, useState } from 'react'
 import {DepartureStatusEditor,DepartureStatusHistory} from './DepartureStatusEditor'
 import { useAction, useQuery } from './hooks'
@@ -20,6 +21,7 @@ function AvailabilitySettings({api,onSaved}) {
 }
 
 function TripSetup({api, day, onSaved}) {
+  const [hoursPlan,setHoursPlan]=useState({})
   const business=useQuery(api,'/business-details')
   const vehicles = useQuery(api,'/vehicles'), drivers = useQuery(api,'/drivers'), action = useAction()
   async function submit(e) {
@@ -27,17 +29,17 @@ function TripSetup({api, day, onSaved}) {
     const form = e.currentTarget, data = new FormData(form)
     await action.run(async () => {
       await api.request('/trips',{method:'POST',body:{date:day,run:data.get('run'),delivery_zone:data.get('zone'),vehicle_id:data.get('vehicle'),driver_id:data.get('driver'),max_stops:Number(data.get('stops')),scheduled_end:timestamp(data.get('end'))}})
-      onSaved(); form.reset()
+      onSaved(); form.reset(); setHoursPlan({})
     })
   }
-  return <details className="panel form-panel"><summary>Plan a shared trip for {dateLabel(day)}</summary><form onSubmit={submit}><p className="hint">Each assigned delivery batch counts as one planned stop. This limit does not calculate route distance or travel time. Logistics must allow for travel, unloading, customer time windows and the return journey. The assigned vehicle and driver are reserved until the end time. Use the same zone name as the requests.</p><Feedback {...action}/><Feedback error={vehicles.error || drivers.error}/><div className="form-grid">
+  return <details className="panel form-panel"><summary>Plan a shared trip for {dateLabel(day)}</summary><form onSubmit={submit} onChange={e=>setHoursPlan(Object.fromEntries(new FormData(e.currentTarget)))}><p className="hint">Each assigned delivery batch counts as one planned stop. This limit does not calculate route distance or travel time. Logistics must allow for travel, unloading, customer time windows and the return journey. The assigned vehicle and driver are reserved until the end time. Use the same zone name as the requests.</p><Feedback {...action}/><Feedback error={vehicles.error || drivers.error}/><div className="form-grid">
     <Field label="Departure *"><select name="run"><option value="MORNING">10:00 AM</option><option value="AFTERNOON">3:00 PM</option></select></Field>
     <Field label="Delivery zone *"><input name="zone" required maxLength={100} list="trip-business-zones" placeholder="e.g. Local"/></Field>
     <datalist id="trip-business-zones">{[...new Set((business.data?.regions ?? []).map(r=>r.delivery_zone))].map(z=><option key={z} value={z}/>)}</datalist><Field label="Vehicle *"><select name="vehicle" required defaultValue=""><option value="">Choose vehicle</option>{(vehicles.data ?? []).filter(v=>v.is_active).map(v=><option value={v.id} key={v.id} disabled={v.capacity_confirmed===false}>{v.plate_number} · {v.vehicle_type} · {v.capacity_confirmed===false ? 'Unconfirmed' : v.max_load_kg ?? 'Unknown'} kg</option>)}</select></Field>
     <Field label="Driver *"><select name="driver" required defaultValue=""><option value="">Choose driver</option>{(drivers.data ?? []).map(d=><option key={d.id} value={d.id}>{d.preferred_name ?? d.full_name}</option>)}</select></Field>
     <Field label="Maximum planned delivery stops *"><input type="number" name="stops" required min="1" max="1000" step="1"/></Field>
     <Field label="Vehicle / driver available again (MYT) *"><input type="datetime-local" name="end" required min={`${day}T10:01`}/></Field>
-    </div><button className="primary" disabled={action.busy || vehicles.loading || drivers.loading || Boolean(vehicles.error || drivers.error)}>Create trip</button></form></details>
+    </div><WorkingHoursWarning driver={drivers.data?.find(row=>String(row.id)===String(hoursPlan.driver))} start={`${day}T${hoursPlan.run==='AFTERNOON'?'15':'10'}:00`} end={hoursPlan.end}/><button className="primary" disabled={action.busy || vehicles.loading || drivers.loading || Boolean(vehicles.error || drivers.error)}>Create trip</button></form></details>
 }
 
 function CancelEmptyTrip({api, trip, onSaved}) {
@@ -77,9 +79,11 @@ export function DeliveryAvailability({api,user,onRequest}) {
 }
 
 export function SharedTripAssignment({api,request,reload,onConfirmed,batchId}) {
+  const [selectedTrip,setSelectedTrip]=useState('')
   const [batchDate,setBatchDate]=useState(request.requested_date),[batchRun,setBatchRun]=useState(request.preferred_run)
 
   const query=useQuery(api,`/availability?${new URLSearchParams({date:batchId?batchDate:request.requested_date,zone:request.delivery_zone ?? '',weight_kg:String(request.shipment_weight_kg),vehicle_type:request.requested_vehicle_type ?? ''})}`), action=useAction()
   const trips=(query.data?.runs.find(r=>r.run===(batchId?batchRun:request.preferred_run))?.trips ?? []).filter(t=>['AVAILABLE','LIMITED'].includes(t.status))
-  return <form className="schedule-form" onSubmit={e=>{e.preventDefault();const tripId=new FormData(e.currentTarget).get('trip');action.run(async()=>{const result=await api.request(`/requests/${request.id}/trip-allocation`,{method:'POST',body:{trip_id:tripId,...(batchId?{batch_id:batchId}:{})}});onConfirmed?.(result);reload()})}}><h3>Assign to a shared trip</h3>{batchId&&<div className="form-grid"><Field label="Trip date"><input type="date" value={batchDate} onChange={e=>setBatchDate(e.target.value)}/></Field><Field label="Departure"><select value={batchRun} onChange={e=>setBatchRun(e.target.value)}><option value="MORNING">10:00 AM</option><option value="AFTERNOON">3:00 PM</option></select></Field></div>}<p className="hint">One planned stop and {request.shipment_weight_kg} kg will be reserved. Review distance, travel time, unloading, customer time windows and the return journey before assigning. The system rechecks zone, capacity and resource conflicts; it does not calculate route duration.</p><Feedback {...action}/><Feedback error={query.error}/>{!request.delivery_zone ? <p className="alert error">This request has no zone. Use Correct request above to add it to the same request, or use Allocate resources for a whole vehicle.</p> : <><Field label="Matching trip"><select name="trip" required defaultValue=""><option value="">{query.loading?'Loading trips…':'Choose a trip'}</option>{trips.map(t=><option key={t.id} value={t.id}>Trip {t.id} · {t.zone} · {t.plate_number} · {t.remaining_kg} kg / {t.remaining_stops} stops left</option>)}</select></Field>{!query.loading && !trips.length && <p className="hint">No matching trip with remaining load and stop capacity. Create one in Delivery Schedule, or use an exclusive schedule.</p>}<div className="form-footer"><button className="primary" disabled={action.busy || query.loading || !trips.length}>Assign to trip</button><Refresh onClick={query.reload} disabled={query.loading}/></div></>}</form>
+  const selected=trips.find(trip=>String(trip.id)===String(selectedTrip))
+  return <form className="schedule-form" onSubmit={e=>{e.preventDefault();const tripId=new FormData(e.currentTarget).get('trip');action.run(async()=>{const result=await api.request(`/requests/${request.id}/trip-allocation`,{method:'POST',body:{trip_id:tripId,...(batchId?{batch_id:batchId}:{})}});onConfirmed?.(result);reload()})}}><h3>Assign to a shared trip</h3>{batchId&&<div className="form-grid"><Field label="Trip date"><input type="date" value={batchDate} onChange={e=>setBatchDate(e.target.value)}/></Field><Field label="Departure"><select value={batchRun} onChange={e=>setBatchRun(e.target.value)}><option value="MORNING">10:00 AM</option><option value="AFTERNOON">3:00 PM</option></select></Field></div>}<p className="hint">One planned stop and {request.shipment_weight_kg} kg will be reserved. Review distance, travel time, unloading, customer time windows and the return journey before assigning. The system rechecks zone, capacity and resource conflicts; it does not calculate route duration.</p><Feedback {...action}/><Feedback error={query.error}/>{!request.delivery_zone ? <p className="alert error">This request has no zone. Use Correct request above to add it to the same request, or use Allocate resources for a whole vehicle.</p> : <><Field label="Matching trip"><select name="trip" required value={selected?selectedTrip:''} onChange={e=>setSelectedTrip(e.target.value)}><option value="">{query.loading?'Loading trips…':'Choose a trip'}</option>{trips.map(t=><option key={t.id} value={t.id}>Trip {t.id} · {t.zone} · {t.plate_number} · {t.remaining_kg} kg / {t.remaining_stops} stops left</option>)}</select></Field><WorkingHoursWarning driver={selected} start={selected?.scheduled_start} end={selected?.scheduled_end}/>{!query.loading && !trips.length && <p className="hint">No matching trip with remaining load and stop capacity. Create one in Delivery Schedule, or use an exclusive schedule.</p>}<div className="form-footer"><button className="primary" disabled={action.busy || query.loading || !trips.length}>Assign to trip</button><Refresh onClick={query.reload} disabled={query.loading}/></div></>}</form>
 }

@@ -60,6 +60,11 @@ test('allocation handoff: approvals, reservations, external drivers and UAT noti
       await call('SALES','GET',`/requests/${request.id}/allocation`,undefined,403);
     });
     await t.test('confirmation atomically reserves full interval and produces a real single-use link, explicitly simulated',async()=>{
+      // Hours are advisory: a day off must not block a valid approved booking.
+      await db.query("UPDATE app_users SET driver_working_hours='[]'::jsonb WHERE id=$1",[users.DRIVER]);
+      const drivers=await call('LOGISTICS','GET','/drivers');
+      assert.deepEqual(drivers.find(row=>row.id===users.DRIVER).driver_working_hours,[]);
+      await call('SALES','GET','/drivers',undefined,403);
       await approve(request);draft=await save(request,draft.details,draft.version);booking=await confirm(request,draft);
       assert.equal(booking.notification.status,'UAT_SIMULATED');assert.equal(booking.notification.recipient_phone,'+60123456789');assert.match(booking.notification.url,/\/pod\/[a-f0-9]{64}$/);
       assert.equal(new Date(booking.schedule.scheduled_end).toISOString(),'2026-11-10T04:30:00.000Z');

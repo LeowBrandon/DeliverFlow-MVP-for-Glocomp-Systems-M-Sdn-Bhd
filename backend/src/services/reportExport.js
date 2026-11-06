@@ -9,7 +9,7 @@ export const exportMime={pdf:'application/pdf',xlsx:'application/vnd.openxmlform
 const time=value=>new Date(value).toLocaleString('en-MY',{timeZone:'Asia/Kuala_Lumpur',hour12:false});
 const requestMetrics=report=>report.metrics.filter(m=>!['outsourced_arrangements','outsourcing_rate'].includes(m.id));
 const performanceSummary=p=>[
- ['Overdue deliveries',p.overdue.length],['Awaiting scheduling',p.unscheduled.length],
+ ['Past scheduled end — completion pending confirmation',p.overdue.length],['Awaiting scheduling',p.unscheduled.length],
  ['Completed deliveries',p.pod.completed],['With successful POD',p.pod.with_pod],
  ['POD coverage',p.pod.rate===null?'Not available':`${p.pod.rate}%`],
  ['Outsourced due to vehicle shortage',p.vehicle_shortages],['Outsourced due to driver shortage',p.driver_shortages],
@@ -72,7 +72,7 @@ export async function excelReport(report) {
   const deliveryRow=r=>[`DF-${r.request_id.padStart(4,'0')}`,r.do_number,r.batch_number,r.customer_name,r.destination_region];
   const deliveryHeaders=['Request','DO','Batch','Customer','State / region'];
   add('Delivery performance',['Metric','Value'],performanceSummary(p));
-  add('Overdue deliveries',[...deliveryHeaders,'Scheduled end (MYT)'],p.overdue.map(r=>[...deliveryRow(r),r.scheduled_end_myt]));
+  add('Past scheduled end',[...deliveryHeaders,'Scheduled end (MYT)'],p.overdue.map(r=>[...deliveryRow(r),r.scheduled_end_myt]));
   add('Awaiting scheduling',[...deliveryHeaders,'Requested date'],p.unscheduled.map(r=>[...deliveryRow(r),r.requested_date]));
   add('Missing POD',deliveryHeaders,p.pod.missing.map(deliveryRow));
   add('Vehicle usage',resourceHeaders,resourceRows(p.vehicles));
@@ -137,7 +137,7 @@ export function pdfReport(report) {
     for(const [label,rows] of [['Vehicles',p.vehicles],['Drivers',p.drivers]]){
      heading(label+' (top 20 by scheduled trips)');table(resourceHeaders,resourceRows(rows.slice(0,20)),[0.52,0.24,0.24]);
     }
-    paragraph('Excel contains all resource rows and the delivery lists for overdue, awaiting scheduling and missing POD.');
+    paragraph('Past scheduled end means completion is pending confirmation, not proof of late delivery. Excel contains all resource rows and the delivery lists for past scheduled end, awaiting scheduling and missing POD.');
    }
    if(report.costs){heading('Estimated and actual costs');paragraph(report.costs.basis);table(['Metric','Value'],costSummary(report.costs),[0.72,0.28]);paragraph(report.costs.comparison_basis);paragraph('Missing cost is unknown, not zero. Complete request and DO-level cost details, invoice references and attribution are included in the Excel export.');}
    room(260);heading('Definitions and limitations');for(const line of report.limitations)paragraph(line);

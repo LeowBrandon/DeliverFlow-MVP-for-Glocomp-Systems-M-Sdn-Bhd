@@ -117,7 +117,7 @@ export function apiRouter(pool, insightService) {
   router.get('/vehicles', allow('LOGISTICS', 'MANAGEMENT', 'ADMIN'), async (req, res) => res.json((await pool.query('SELECT * FROM vehicles ORDER BY id')).rows));
   router.get('/drivers', allow('LOGISTICS', 'MANAGEMENT', 'ADMIN'), async (req, res) => {
     const store = await driverContactStore(pool);
-    res.json((await pool.query(`SELECT u.id,u.full_name,u.preferred_name,c.${store.phone} AS phone_number FROM app_users u
+    res.json((await pool.query(`SELECT u.id,u.full_name,u.preferred_name,u.driver_working_hours,c.${store.phone} AS phone_number FROM app_users u
       LEFT JOIN ${store.table} c ON c.${store.driver}=u.id WHERE u.role='DRIVER' AND u.is_active=TRUE ORDER BY u.id`)).rows);
   });
   router.get('/schedules', allow('LOGISTICS', 'MANAGEMENT', 'ADMIN'), async (req, res) => {
