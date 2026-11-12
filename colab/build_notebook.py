@@ -342,7 +342,7 @@ for i, cell in enumerate(cells):
     cell['id'] = f'deliverflow-app-{i:02}'
     if cell['cell_type']=='code':
         compile(''.join(cell['source']),cell['id'],'exec')
-doc=dict(nbformat=4,nbformat_minor=5,metadata={'colab':{'name':path.name,'provenance':[]},
+doc=dict(nbformat=4,nbformat_minor=5,metadata={'colab':{'name':args.output.name,'provenance':[]},
     'kernelspec':{'display_name':'Python 3','language':'python','name':'python3'},'language_info':{'name':'python'},'accelerator':'GPU'},cells=cells)
 path=args.output
 path.parent.mkdir(parents=True, exist_ok=True)
