@@ -1,0 +1,17 @@
+{
+  "checks": [
+    "20 synthetic DO jobs reconcile to 19 completed and one next-day shop-closure follow-up",
+    "browser records a driver-return cross-check",
+    "printable end-of-day page exports the DO cross-check CSV",
+    "browser opens an immutable saved reconciliation",
+    "automatic carry-forward and agreed future date appear in the weekly planning view",
+    "actual supplied DO executes both real OCR readers through the app",
+    "driver manifest shows only the seven jobs assigned to that driver",
+    "150 authenticated daily-report reads complete under 50 virtual users"
+  ],
+  "passed": 8,
+  "real_postgresql": true,
+  "real_client_ocr": true,
+  "delivery_jobs": "Synthetic fixtures only; no real deliveries were changed",
+  "gpu_llm": "Not tested here"
+}

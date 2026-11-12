@@ -148,6 +148,7 @@ vite.config.ts.timestamp-*
 /output/
 /tmp/
 /backend/uploads/
+/uploads/
 
 # Local demo screenshots contain reviewer account identifiers
 /docs/frontend-evidence/remote-demo-*.png

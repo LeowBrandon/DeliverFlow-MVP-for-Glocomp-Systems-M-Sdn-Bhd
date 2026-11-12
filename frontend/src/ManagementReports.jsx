@@ -49,10 +49,13 @@ export default function ManagementReports({api}) {
   }
   function load(mode = 'report') {
     const generate = mode !== 'report', compare = mode === 'compare'
+    const expectedSequence=sequence.current+1
     perform(compare ? 'Comparing all three models, one at a time' : generate ? 'Preparing insights' : 'Loading report', async () => {
       const path = compare ? '/reports/management/insights/compare' : generate ? '/reports/management/insights' : '/reports/management?' + new URLSearchParams(period)
       let data
       if (generate) {
+        const standard=await api.request('/reports/management?'+new URLSearchParams(period))
+        if(sequence.current===expectedSequence)setResult(standard)
         const job = await api.request('/reports/management/insights/jobs', {method: 'POST', body: {...period, evaluation, mode: compare ? 'compare' : 'single', ...(compare ? {} : {model_id: modelId})}})
         const deadline = Date.now() + (compare ? 1200000 : 360000)
         for (;;) {
@@ -97,7 +100,7 @@ export default function ManagementReports({api}) {
       <p className="hint">Requested delivery dates, inclusive · Malaysia time · Maximum 366 days</p>
     </form>
     <label><input type="checkbox" checked={evaluation} disabled={!!busy} onChange={event => { setEvaluation(event.target.checked);setModelChoice('');setResult(null) }}/> Open evaluation workspace (includes unqualified options)</label>
-    {evaluation && <p className="hint">Evaluation only: compare outputs and record feedback. This is not an approved business recommendation. Options run one at a time; switching can take a few minutes.</p>}
+    {evaluation && <p className="hint">Evaluation only: compare outputs and record feedback. The standard report remains available while AI runs. Options run sequentially; each evaluation has a response deadline, including model loading. Business acceptance remains pending.</p>}
     <p className="report-progress" role="status" aria-live="polite">{busy ? runtimeNotice || `${busy}…` : ''}</p>
     {!report && !busy && <div className="panel"><Empty title="Choose a period to start">Load the report to see recorded figures and a standard summary. AI-assisted insights are available when a model service is connected.</Empty></div>}
     {report && <>

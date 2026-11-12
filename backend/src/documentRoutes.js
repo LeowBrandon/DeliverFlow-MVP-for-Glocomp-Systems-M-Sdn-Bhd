@@ -23,7 +23,7 @@ export function documentRouter(db,{env=process.env,runWorker}={}){
  const router=Router(),root=resolve(env.DOCUMENT_STORAGE_ROOT??'uploads/scanned-documents');let active=false;
  const run=runWorker??(async(input,output)=>{
   check(env.OCR_MODEL_ROOT,503,'OCR models are not installed. Follow the Linux/Colab OCR setup.');
-  await execute(env.OCR_PYTHON??'python3',[worker,'--input',input,'--models',env.OCR_MODEL_ROOT,'--output',output],{timeout:180000,maxBuffer:65536});
+  await execute(env.OCR_PYTHON??'python3',['-I',worker,'--input',input,'--models',env.OCR_MODEL_ROOT,'--output',output],{timeout:180000,maxBuffer:65536});
   return JSON.parse(await readFile(output,'utf8'));
  });
  async function owned(id,actor){
@@ -66,6 +66,8 @@ export function documentRouter(db,{env=process.env,runWorker}={}){
    const d=(await tx.query('SELECT * FROM scanned_documents WHERE id=$1 FOR UPDATE',[req.params.id])).rows[0];
    check(d&&(privileged(req.user)||String(d.uploaded_by)===String(req.user.id)),404,'Document not found');
    check(['extracted','reviewed'].includes(d.status)&&d.extraction?.results?.some(r=>r.model_id===req.body.model_id),400,'Choose an extracted reading before review');
+   const reading=d.extraction.results.find(r=>r.model_id===req.body.model_id);
+   check(!reading.detected_document_type||reading.detected_document_type===d.document_type,400,'The detected form type differs from the selected type. Re-upload with the correct DO, SO or PO type before confirming.');
    await tx.query("UPDATE scanned_documents SET status='reviewed',reviewed_fields=$1::jsonb,selected_model=$2,reviewed_by=$3,reviewed_at=NOW() WHERE id=$4",[JSON.stringify(fields),req.body.model_id,req.user.id,d.id]);
    await tx.query('INSERT INTO scanned_document_reviews(document_id,actor_id,fields,selected_model) VALUES($1,$2,$3::jsonb,$4)',[d.id,req.user.id,JSON.stringify(fields),req.body.model_id]);
    return {saved:true,id:d.id};

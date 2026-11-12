@@ -119,8 +119,9 @@ test('allocation handoff: approvals, reservations, external drivers and UAT noti
       assert.ok((await db.query('SELECT revoked_at FROM pod_links WHERE id=$1',[replacement.pod_link_id])).rows[0].revoked_at);
     });
     await t.test('shared-trip confirmation keeps stop/load accounting and automatically prepares the driver handoff',async()=>{
-      const trip=await call('LOGISTICS','POST','/trips',{vehicle_id:vehicle,driver_id:users.DRIVER,delivery_zone:'Test zone',date:'2026-11-11',run:'MORNING',scheduled_end:'2026-11-11T12:00:00+08:00',max_stops:5},201);
-      const r=await create({delivery_type:'NORMAL',preferred_run:'MORNING',requested_date:'2026-11-11',delivery_zone:'Test zone'});
+      const tripDay=new Date(Date.now()+7*86400000).toISOString().slice(0,10);
+      const trip=await call('LOGISTICS','POST','/trips',{vehicle_id:vehicle,driver_id:users.DRIVER,delivery_zone:'Test zone',date:tripDay,run:'MORNING',scheduled_end:tripDay+'T12:00:00+08:00',max_stops:5},201);
+      const r=await create({delivery_type:'NORMAL',preferred_run:'MORNING',requested_date:tripDay,delivery_zone:'Test zone'});
       await call('LOGISTICS','POST',`/requests/${r.id}/trip-allocation`,{trip_id:trip.id},409);
       await approve(r);
       const result=await call('LOGISTICS','POST',`/requests/${r.id}/trip-allocation`,{trip_id:trip.id},201);

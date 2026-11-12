@@ -14,6 +14,7 @@ import {listUsers,createUser,changeUser,userHistory} from './services/users.js';
 import {reviewPriority} from './services/priorityReview.js';
 import {saveBatchPlan,cancelUnusedBatchPlan,enrichRequests} from './services/batches.js';
 import {podApiRouter} from './podRoutes.js';
+import {dailyReconciliationRouter} from './dailyReconciliationRoutes.js';
 import {listAssigned,assignedDetail} from './services/driver.js';
 import {createLink,revokeLink} from './services/podLinks.js';
 import {listMedia,readMedia} from './services/podMedia.js';
@@ -50,6 +51,7 @@ export function apiRouter(pool, insightService) {
   router.patch('/config/users/:id/status',allow('ADMIN'),async(req,res)=>res.json(await changeUser(pool,req.user,id(req.params.id),'status',req.body)));
   router.get('/config/users/:id/history',allow('ADMIN'),async(req,res)=>res.json(await userHistory(pool,req.user,id(req.params.id))));
   router.use('/reports/management', allow('MANAGEMENT', 'ADMIN'), managementReportRouter(pool, insightService));
+  router.use('/reports/daily',allow('LOGISTICS','MANAGEMENT','ADMIN','DRIVER'),dailyReconciliationRouter(pool));
   router.get('/business-details',allow('SALES','PROCUREMENT','PRODUCT','LOGISTICS','MANAGEMENT','ADMIN'),async(req,res)=>res.json(await businessDetails(pool)));
   router.get('/availability', allow('SALES', 'PROCUREMENT', 'PRODUCT', 'LOGISTICS', 'MANAGEMENT', 'ADMIN'), async (req, res) =>
     res.json(await availability(pool, req.query, ['LOGISTICS','MANAGEMENT','ADMIN'].includes(req.user.role))));

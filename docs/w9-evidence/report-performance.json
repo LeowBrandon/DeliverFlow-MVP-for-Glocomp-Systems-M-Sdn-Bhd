@@ -1,0 +1,13 @@
+{
+  "virtual_users": 50,
+  "requests": 150,
+  "dataset_jobs": 20,
+  "driver_count": 3,
+  "postgres_pool_size": 10,
+  "same_management_identity": true,
+  "p50_ms": 155.97410200000013,
+  "p95_ms": 339.78312599999845,
+  "max_ms": 356.69663299999957,
+  "failed_requests": 0,
+  "scope": "Controlled localhost PostgreSQL read test; excludes Colab proxy, production traffic and GPU inference"
+}

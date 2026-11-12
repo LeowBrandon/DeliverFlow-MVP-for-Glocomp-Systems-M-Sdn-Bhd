@@ -1,7 +1,7 @@
 import { check } from '../errors.js';
 import { bodyObject, date, id, number, scheduleInput, text } from '../validation.js';
 import { transaction } from './deliveries.js';
-import {batchContext,batchRequest,notifyBatchSchedule} from './batches.js';
+import {batchContext,retryRequest,notifyBatchSchedule} from './batches.js';
 
 // Shared by legacy scheduling and trip operations. Serializes capacity/resource decisions.
 export const SCHEDULING_LOCK = 7512403;
@@ -58,7 +58,7 @@ export async function assignTripInTransaction(db, actor, requestId, body) {
     check(request.status === 'APPROVED', 409, 'Only approved requests can be scheduled');
     check(!request.priority_review_required,409,'Logistics or Management must review priority and urgency before scheduling');
     const batch=await batchContext(db,request,body.batch_id);
-    request=batchRequest(request,batch,trip.scheduled_start);
+    request=await retryRequest(db,request,batch,trip.scheduled_start);
     check(request.delivery_type === 'NORMAL', 422, 'Shared trips support Normal delivery; use flexible scheduling for Project / Event');
     check(zoneKey(request.delivery_zone) === zoneKey(trip.delivery_zone), 422, 'Request zone must match the trip zone');
     scheduleInput({vehicle_id: trip.vehicle_id, driver_id: trip.driver_id, scheduled_start: trip.scheduled_start.toISOString(), scheduled_end: trip.scheduled_end.toISOString()}, request);

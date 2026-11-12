@@ -4,7 +4,7 @@ import {createHash} from 'node:crypto';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import {createConfiguredInsightService} from '../backend/src/services/insightProvider.js';
-import {standardSummary,PROMPT_VERSION} from '../backend/src/services/managementInsights.js';
+import {standardSummary} from '../backend/src/services/managementInsights.js';
 const exec=promisify(execFile),output=process.argv[2];if(!output)throw new Error('Provide a private output JSON file path');
 const rawCases=await readFile(new URL('./business_cases.json',import.meta.url)),rawReference=await readFile(new URL('./business_reference.json',import.meta.url));
 const cases=JSON.parse(rawCases),hash=raw=>createHash('sha256').update(raw).digest('hex');
@@ -22,9 +22,9 @@ try{sourceCommit=(await exec('git',['rev-parse','HEAD'],{cwd:new URL('..',import
 try{sourceCommit=JSON.parse(await readFile(new URL('../../source-version.json',import.meta.url),'utf8')).commit;}catch{}
 try{gpuInfo=(await exec('nvidia-smi',['--query-gpu=name,memory.total','--format=csv,noheader,nounits'])).stdout.trim();}catch{}
 const data={version:'business-evaluation-v1',synthetic_only:true,client_accuracy_measured:false,started_at:new Date().toISOString(),complete:false,
- source_commit:sourceCommit,node_version:process.version,gpu:gpuInfo,prompt_version:PROMPT_VERSION+'/schema-v1',
+ source_commit:sourceCommit,node_version:process.version,gpu:gpuInfo,prompt_version:service.catalog().models[0].prompt_version,
  cases_sha256:hash(rawCases),reference_sha256:hash(rawReference),reference_client_approved:false,cases,
- configuration:{repetitions:2,temperature:0,num_ctx:4096,max_output_tokens:512,scored_call_timeout_ms:30000,model_load_timeout_ms:240000,reasoning:'none',execution:'sequential'},
+ configuration:{repetitions:2,temperature:0,num_ctx:4096,max_output_tokens:512,evaluation_total_budget_ms:service.catalog().evaluation_timeout_ms,interactive_total_budget_ms:service.catalog().interactive_timeout_ms,reasoning:'none',execution:'sequential',transport:'native Ollama structured chat; one generation per request',cold_load:'Included in evaluation budget; first warmup may fall back while the model loads'},
  inventory:inventory.models.map(m=>({name:m.name??m.model,digest:m.digest,size:m.size})),results:[]};
 async function checkpoint(){await writeFile(output,JSON.stringify(data,null,2),{mode:0o600});}
 async function run(model,caseItem,phase,repetition){
@@ -34,7 +34,7 @@ async function run(model,caseItem,phase,repetition){
   if(Number.isFinite(n))peak=Math.max(peak??0,n);
  }catch{}finally{sampling=false;}})();};
  const timer=setInterval(sample,500);sample();let result;
- try{result=await service.generate(caseItem.report,{id:`synthetic-${model}-${caseItem.case_id}-${phase}-${repetition}`,role:'MANAGEMENT'},model,{refresh:true});}
+ try{result=await service.generate(caseItem.report,{id:`synthetic-${model}-${caseItem.case_id}-${phase}-${repetition}`,role:'MANAGEMENT'},model,{refresh:true,evaluation:true});}
  finally{clearInterval(timer);await pending;}
  data.results.push({model_id:model,phase,repetition,case_id:caseItem.case_id,use_case:caseItem.use_case,result,
   standard_baseline:standardSummary(caseItem.report,'standard'),sampled_whole_gpu_peak_mib:peak,

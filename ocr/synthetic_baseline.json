@@ -1,5 +1,8 @@
 {
   "dataset": "SYNTHETIC DO/SO/PO, clean/2-degree rotation/blur, 9 forms; 7 fields per form",
+  "sample_origin": "synthetic",
+  "split": "development",
+  "label_review": "generated synthetic truth",
   "client_samples": 0,
   "accuracy_scope": "Exact normalized field matches against generated ground truth, not client accuracy or calibrated recognition confidence.",
   "model_source_provenance": {
@@ -8,6 +11,7 @@
       "hf_repository": "RapidAI/RapidOCR",
       "hf_revision_queried": null,
       "hf_access_error": "ProxyError",
+      "hf_artifacts_verified": false,
       "artifact_source": "verified official RapidOCR wheel fallback",
       "files": {
         "ch_PP-OCRv3_det_infer.onnx": "3439588c030faea393a54515f51e983d8e155b19a2e8aba7891934c1cf0de526",
@@ -21,6 +25,7 @@
       "hf_repository": "RapidAI/RapidOCR",
       "hf_revision_queried": null,
       "hf_access_error": "ProxyError",
+      "hf_artifacts_verified": false,
       "artifact_source": "verified official RapidOCR wheel fallback",
       "files": {
         "ch_PP-OCRv4_det_infer.onnx": "d2a7720d45a54257208b1e13e36a8479894cb74155a5efe29462512d42f49da9",
@@ -39,19 +44,182 @@
       "field_exact_match_pct": 69.84,
       "character_error_rate_pct": 3.32,
       "word_error_rate_pct": 28.07,
-      "median_inference_s": 1.157
+      "median_inference_s": 1.284,
+      "p95_processing_s": 2.047,
+      "critical_document_confidence": {
+        "passed": 1,
+        "total": 9,
+        "observed_pct": 11.11,
+        "lower_95_pct": 1.99,
+        "upper_95_pct": 43.5
+      },
+      "field_recognition_calibration": {
+        "field_count": 63,
+        "brier_score": 0.1757984665079365,
+        "ece": 0.1258222222222222,
+        "bins": [
+          {
+            "from": 0,
+            "to": 0.5,
+            "count": 6,
+            "mean_raw_score": 0.0,
+            "observed_field_match_pct": 0.0
+          },
+          {
+            "from": 0.5,
+            "to": 0.8,
+            "count": 0,
+            "mean_raw_score": null,
+            "observed_field_match_pct": null
+          },
+          {
+            "from": 0.8,
+            "to": 0.9,
+            "count": 21,
+            "mean_raw_score": 0.8772952380952381,
+            "observed_field_match_pct": 76.19
+          },
+          {
+            "from": 0.9,
+            "to": 0.95,
+            "count": 26,
+            "mean_raw_score": 0.9192384615384614,
+            "observed_field_match_pct": 73.08
+          },
+          {
+            "from": 0.95,
+            "to": 1,
+            "count": 10,
+            "mean_raw_score": 0.9604100000000001,
+            "observed_field_match_pct": 90.0
+          }
+        ],
+        "note": "Raw line-associated recognizer scores versus exact field matches. Small correlated synthetic samples cannot establish client calibration; missing reads have score zero."
+      },
+      "per_field": {
+        "reference_number": {
+          "correct": 2,
+          "total": 9
+        },
+        "so_number": {
+          "correct": 6,
+          "total": 9
+        },
+        "po_number": {
+          "correct": 8,
+          "total": 9
+        },
+        "customer_name": {
+          "correct": 6,
+          "total": 9
+        },
+        "delivery_address": {
+          "correct": 4,
+          "total": 9
+        },
+        "document_date": {
+          "correct": 9,
+          "total": 9
+        },
+        "amount_rm": {
+          "correct": 9,
+          "total": 9
+        }
+      }
     },
     {
       "model_id": "ppocr-v4",
       "forms": 9,
-      "correct_fields": 50,
+      "correct_fields": 54,
       "total_fields": 63,
-      "field_exact_match_pct": 79.37,
+      "field_exact_match_pct": 85.71,
       "character_error_rate_pct": 3.96,
       "word_error_rate_pct": 40.06,
-      "median_inference_s": 1.617
+      "median_inference_s": 1.768,
+      "p95_processing_s": 2.156,
+      "critical_document_confidence": {
+        "passed": 4,
+        "total": 9,
+        "observed_pct": 44.44,
+        "lower_95_pct": 18.88,
+        "upper_95_pct": 73.34
+      },
+      "field_recognition_calibration": {
+        "field_count": 63,
+        "brier_score": 0.1353755361904762,
+        "ece": 0.12280000000000002,
+        "bins": [
+          {
+            "from": 0,
+            "to": 0.5,
+            "count": 0,
+            "mean_raw_score": null,
+            "observed_field_match_pct": null
+          },
+          {
+            "from": 0.5,
+            "to": 0.8,
+            "count": 0,
+            "mean_raw_score": null,
+            "observed_field_match_pct": null
+          },
+          {
+            "from": 0.8,
+            "to": 0.9,
+            "count": 0,
+            "mean_raw_score": null,
+            "observed_field_match_pct": null
+          },
+          {
+            "from": 0.9,
+            "to": 0.95,
+            "count": 1,
+            "mean_raw_score": 0.9423,
+            "observed_field_match_pct": 0.0
+          },
+          {
+            "from": 0.95,
+            "to": 1,
+            "count": 62,
+            "mean_raw_score": 0.9805822580645162,
+            "observed_field_match_pct": 87.1
+          }
+        ],
+        "note": "Raw line-associated recognizer scores versus exact field matches. Small correlated synthetic samples cannot establish client calibration; missing reads have score zero."
+      },
+      "per_field": {
+        "reference_number": {
+          "correct": 8,
+          "total": 9
+        },
+        "so_number": {
+          "correct": 5,
+          "total": 9
+        },
+        "po_number": {
+          "correct": 9,
+          "total": 9
+        },
+        "customer_name": {
+          "correct": 5,
+          "total": 9
+        },
+        "delivery_address": {
+          "correct": 9,
+          "total": 9
+        },
+        "document_date": {
+          "correct": 9,
+          "total": 9
+        },
+        "amount_rm": {
+          "correct": 9,
+          "total": 9
+        }
+      }
     }
   ],
-  "recorded_date_myt": "2026-10-28",
-  "measurement": "Field exact matches after OCR plus fixed header parser; processing time excludes engine initialization. CPU only."
+  "validation_version": "w9-first-page-headers-v1",
+  "validation_date": "2026-11-12",
+  "scope_note": "Re-run after the W9 parser update; synthetic fixtures only. Actual client sample evaluation is separate."
 }

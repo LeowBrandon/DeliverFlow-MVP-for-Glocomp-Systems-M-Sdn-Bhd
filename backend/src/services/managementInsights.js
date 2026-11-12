@@ -27,6 +27,8 @@ const messageFor = {
   rate_limited: 'Please wait briefly before generating another draft. The standard summary remains available.',
   unavailable: 'The AI service could not produce a valid draft. The standard summary remains available.',
   audit_unavailable: 'The AI audit record could not be saved. The standard summary remains available.',
+  cold_model: 'This model is not loaded. The standard summary is ready; load models only in the evaluation workspace.',
+  deadline_exceeded: 'AI exceeded its response-time budget. Use the available standard summary and review the timing before selecting this model.',
 };
 
 export function candidates(report) {

@@ -1,0 +1,312 @@
+{
+  "sample_origin": "client_sample",
+  "reference_review": "Manually transcribed and visually checked against supplied originals; independent client reference sign-off pending. These four examples were used during parser development.",
+  "client_acceptance": false,
+  "scope": "Page-one printed header agreement on supplied development samples, not held-out acceptance, line-item or handwriting accuracy.",
+  "normalisation": "Strict: NFKC/case/whitespace. Secondary canonical diagnostic additionally ignores spacing and punctuation; it is not exact-text accuracy.",
+  "reference_sha256": "270aaec335ba95f279afbcf86f0a72af0709cab763e6e53e26d915d6911d088f",
+  "summary": [
+    {
+      "model_id": "ppocr-v3",
+      "documents": 4,
+      "populated_fields": 21,
+      "strict_correct": 20,
+      "strict_field_agreement_pct": 95.24,
+      "canonical_field_agreement_pct": 100.0,
+      "blank_field_false_positives": 0,
+      "reference_and_date_documents": 4,
+      "critical_document_confidence": {
+        "passed": 3,
+        "total": 4,
+        "observed_pct": 75.0,
+        "lower_95_pct": 30.06,
+        "upper_95_pct": 95.44
+      },
+      "processing_seconds_total": 16.518
+    },
+    {
+      "model_id": "ppocr-v4",
+      "documents": 4,
+      "populated_fields": 21,
+      "strict_correct": 14,
+      "strict_field_agreement_pct": 66.67,
+      "canonical_field_agreement_pct": 100.0,
+      "blank_field_false_positives": 0,
+      "reference_and_date_documents": 4,
+      "critical_document_confidence": {
+        "passed": 0,
+        "total": 4,
+        "observed_pct": 0.0,
+        "lower_95_pct": 0.0,
+        "upper_95_pct": 48.99
+      },
+      "processing_seconds_total": 22.341
+    }
+  ],
+  "runs": [
+    {
+      "case_id": "do_a",
+      "model_id": "ppocr-v3",
+      "model_revision": "b1a6c703a45a1742fd27cc98dcf387f9cf93499780bca6fac55417b031db683d",
+      "pipeline_version": "992a717ab8ba9c5db12d0e153bc07c0a78549099276c5ca9f3705d9503322707",
+      "source_pages": 2,
+      "processed_pages": 1,
+      "populated_fields": 5,
+      "strict_correct": 5,
+      "canonical_correct": 5,
+      "blank_field_false_positives": 0,
+      "strict_critical_document_pass": true,
+      "reference_and_date_pass": true,
+      "field_matches": {
+        "reference_number": true,
+        "so_number": true,
+        "po_number": true,
+        "customer_name": true,
+        "delivery_address": true,
+        "document_date": true,
+        "amount_rm": true
+      },
+      "canonical_field_matches": {
+        "reference_number": true,
+        "so_number": true,
+        "po_number": true,
+        "customer_name": true,
+        "delivery_address": true,
+        "document_date": true,
+        "amount_rm": true
+      },
+      "elapsed_s": 5.174
+    },
+    {
+      "case_id": "do_a",
+      "model_id": "ppocr-v4",
+      "model_revision": "b486a5a81ecd267655574b726c5e6d5c22690eae036283b57f710eb1fa5e230a",
+      "pipeline_version": "992a717ab8ba9c5db12d0e153bc07c0a78549099276c5ca9f3705d9503322707",
+      "source_pages": 2,
+      "processed_pages": 1,
+      "populated_fields": 5,
+      "strict_correct": 3,
+      "canonical_correct": 5,
+      "blank_field_false_positives": 0,
+      "strict_critical_document_pass": false,
+      "reference_and_date_pass": true,
+      "field_matches": {
+        "reference_number": true,
+        "so_number": true,
+        "po_number": true,
+        "customer_name": false,
+        "delivery_address": false,
+        "document_date": true,
+        "amount_rm": true
+      },
+      "canonical_field_matches": {
+        "reference_number": true,
+        "so_number": true,
+        "po_number": true,
+        "customer_name": true,
+        "delivery_address": true,
+        "document_date": true,
+        "amount_rm": true
+      },
+      "elapsed_s": 5.371
+    },
+    {
+      "case_id": "do_b",
+      "model_id": "ppocr-v3",
+      "model_revision": "b1a6c703a45a1742fd27cc98dcf387f9cf93499780bca6fac55417b031db683d",
+      "pipeline_version": "992a717ab8ba9c5db12d0e153bc07c0a78549099276c5ca9f3705d9503322707",
+      "source_pages": 5,
+      "processed_pages": 1,
+      "populated_fields": 5,
+      "strict_correct": 4,
+      "canonical_correct": 5,
+      "blank_field_false_positives": 0,
+      "strict_critical_document_pass": false,
+      "reference_and_date_pass": true,
+      "field_matches": {
+        "reference_number": true,
+        "so_number": true,
+        "po_number": true,
+        "customer_name": true,
+        "delivery_address": false,
+        "document_date": true,
+        "amount_rm": true
+      },
+      "canonical_field_matches": {
+        "reference_number": true,
+        "so_number": true,
+        "po_number": true,
+        "customer_name": true,
+        "delivery_address": true,
+        "document_date": true,
+        "amount_rm": true
+      },
+      "elapsed_s": 4.879
+    },
+    {
+      "case_id": "do_b",
+      "model_id": "ppocr-v4",
+      "model_revision": "b486a5a81ecd267655574b726c5e6d5c22690eae036283b57f710eb1fa5e230a",
+      "pipeline_version": "992a717ab8ba9c5db12d0e153bc07c0a78549099276c5ca9f3705d9503322707",
+      "source_pages": 5,
+      "processed_pages": 1,
+      "populated_fields": 5,
+      "strict_correct": 3,
+      "canonical_correct": 5,
+      "blank_field_false_positives": 0,
+      "strict_critical_document_pass": false,
+      "reference_and_date_pass": true,
+      "field_matches": {
+        "reference_number": true,
+        "so_number": true,
+        "po_number": true,
+        "customer_name": false,
+        "delivery_address": false,
+        "document_date": true,
+        "amount_rm": true
+      },
+      "canonical_field_matches": {
+        "reference_number": true,
+        "so_number": true,
+        "po_number": true,
+        "customer_name": true,
+        "delivery_address": true,
+        "document_date": true,
+        "amount_rm": true
+      },
+      "elapsed_s": 6.471
+    },
+    {
+      "case_id": "so",
+      "model_id": "ppocr-v3",
+      "model_revision": "b1a6c703a45a1742fd27cc98dcf387f9cf93499780bca6fac55417b031db683d",
+      "pipeline_version": "992a717ab8ba9c5db12d0e153bc07c0a78549099276c5ca9f3705d9503322707",
+      "source_pages": 1,
+      "processed_pages": 1,
+      "populated_fields": 6,
+      "strict_correct": 6,
+      "canonical_correct": 6,
+      "blank_field_false_positives": 0,
+      "strict_critical_document_pass": true,
+      "reference_and_date_pass": true,
+      "field_matches": {
+        "reference_number": true,
+        "so_number": true,
+        "po_number": true,
+        "customer_name": true,
+        "delivery_address": true,
+        "document_date": true,
+        "amount_rm": true
+      },
+      "canonical_field_matches": {
+        "reference_number": true,
+        "so_number": true,
+        "po_number": true,
+        "customer_name": true,
+        "delivery_address": true,
+        "document_date": true,
+        "amount_rm": true
+      },
+      "elapsed_s": 2.447
+    },
+    {
+      "case_id": "so",
+      "model_id": "ppocr-v4",
+      "model_revision": "b486a5a81ecd267655574b726c5e6d5c22690eae036283b57f710eb1fa5e230a",
+      "pipeline_version": "992a717ab8ba9c5db12d0e153bc07c0a78549099276c5ca9f3705d9503322707",
+      "source_pages": 1,
+      "processed_pages": 1,
+      "populated_fields": 6,
+      "strict_correct": 4,
+      "canonical_correct": 6,
+      "blank_field_false_positives": 0,
+      "strict_critical_document_pass": false,
+      "reference_and_date_pass": true,
+      "field_matches": {
+        "reference_number": true,
+        "so_number": true,
+        "po_number": true,
+        "customer_name": false,
+        "delivery_address": false,
+        "document_date": true,
+        "amount_rm": true
+      },
+      "canonical_field_matches": {
+        "reference_number": true,
+        "so_number": true,
+        "po_number": true,
+        "customer_name": true,
+        "delivery_address": true,
+        "document_date": true,
+        "amount_rm": true
+      },
+      "elapsed_s": 4.209
+    },
+    {
+      "case_id": "po",
+      "model_id": "ppocr-v3",
+      "model_revision": "b1a6c703a45a1742fd27cc98dcf387f9cf93499780bca6fac55417b031db683d",
+      "pipeline_version": "992a717ab8ba9c5db12d0e153bc07c0a78549099276c5ca9f3705d9503322707",
+      "source_pages": 2,
+      "processed_pages": 1,
+      "populated_fields": 5,
+      "strict_correct": 5,
+      "canonical_correct": 5,
+      "blank_field_false_positives": 0,
+      "strict_critical_document_pass": true,
+      "reference_and_date_pass": true,
+      "field_matches": {
+        "reference_number": true,
+        "so_number": true,
+        "po_number": true,
+        "customer_name": true,
+        "delivery_address": true,
+        "document_date": true,
+        "amount_rm": true
+      },
+      "canonical_field_matches": {
+        "reference_number": true,
+        "so_number": true,
+        "po_number": true,
+        "customer_name": true,
+        "delivery_address": true,
+        "document_date": true,
+        "amount_rm": true
+      },
+      "elapsed_s": 4.018
+    },
+    {
+      "case_id": "po",
+      "model_id": "ppocr-v4",
+      "model_revision": "b486a5a81ecd267655574b726c5e6d5c22690eae036283b57f710eb1fa5e230a",
+      "pipeline_version": "992a717ab8ba9c5db12d0e153bc07c0a78549099276c5ca9f3705d9503322707",
+      "source_pages": 2,
+      "processed_pages": 1,
+      "populated_fields": 5,
+      "strict_correct": 4,
+      "canonical_correct": 5,
+      "blank_field_false_positives": 0,
+      "strict_critical_document_pass": false,
+      "reference_and_date_pass": true,
+      "field_matches": {
+        "reference_number": true,
+        "so_number": true,
+        "po_number": true,
+        "customer_name": true,
+        "delivery_address": false,
+        "document_date": true,
+        "amount_rm": true
+      },
+      "canonical_field_matches": {
+        "reference_number": true,
+        "so_number": true,
+        "po_number": true,
+        "customer_name": true,
+        "delivery_address": true,
+        "document_date": true,
+        "amount_rm": true
+      },
+      "elapsed_s": 6.29
+    }
+  ]
+}

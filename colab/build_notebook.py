@@ -40,7 +40,7 @@ def md(text):
 def code(text):
     cells.append(dict(cell_type='code',metadata={},execution_count=None,outputs=[],source=text.splitlines(keepends=True)))
 
-md('''# DeliverFlow: OCR and business insight evaluation
+md('''# DeliverFlow W9: daily reconciliation, OCR and business insights
 
 This notebook runs the **GitHub DeliverFlow app, its backend, workspace database and integrated three-model feature inside Colab**. Your laptop only opens the app in a browser. It is an interactive app launcher: it does not run the previous benchmark or delete weights after a model is used.
 
@@ -126,7 +126,7 @@ else:
 ''')
 md('''## 4. Start inference and download all three models
 
-All three downloads stay on Colab disk. Only the selected model loads into GPU memory. Selecting a different model in DeliverFlow unloads the previous model and completes a representative warm-up before generating your answer. Switching models can therefore take a few minutes; the app shows the active loading status.
+All three downloads stay on Colab disk; one model is active on the GPU at a time. Standard reports do not wait for AI. Explicit evaluation can load/switch a model within a 30-second total budget per model; an ordinary optional AI request uses a resident model with a 10-second budget. A cold or over-budget call returns a labelled standard result. Background preparation of the default model has a separate budget and does not delay app readiness.
 ''')
 code('''if 'OLLAMA_PROCESS' not in globals() or OLLAMA_PROCESS.poll() is not None:
     OLLAMA_PROCESS = runtime.start_server(ROOT, OLLAMA)
@@ -148,7 +148,7 @@ print('All three model downloads are available to DeliverFlow.')
 ''')
 md('''## 5. Start DeliverFlow and open the app
 
-The first launch creates sample delivery records and prepares Qwen3 8B. Startup uses actual inference, but does not run a benchmark. If a model cannot start or return a valid selection, the app displays its labelled standard summary; a failed response is never presented as an AI answer.
+The first launch creates labelled sample delivery records and begins preparing Qwen3 8B in the background. The app becomes available without waiting for model loading or generation. If a model cannot start or return a valid selection within its budget, the app displays its labelled standard summary. The launch does not run the controlled three-model benchmark.
 
 The generated access tokens are private to this temporary workspace and expire after `TOKEN_HOURS` (seven days by default). The sign-in box shows the exact expiry in Malaysia time. Use **ADMIN** or **MANAGEMENT** for the model controls. Other role tokens are available if you want to use the corresponding app screens. Keep these notebook outputs private.
 ''')
@@ -211,11 +211,13 @@ if not APP_BROWSER_VERIFIED:
     access_controls.offer_temporary_link(globals())
 print('The app stays running after Run all finishes. Keep this Colab runtime connected.')
 ''')
-md('''## W8: scanned forms, confidence and feedback
+md('''## W9: daily reconciliation and incomplete deliveries
 
-Open **Scanned forms** in DeliverFlow to upload a PNG/JPEG/PDF, compare two local OCR readers, correct the fields and save a human-confirmed record. Reviewed dated forms contribute separate form metrics to Management reports. They never create or approve deliveries automatically.
+Open **End-of-day report** to cross-check delivery jobs, DOs, drivers, failures, POD metadata and return confirmations. Choose a Malaysia date, save a snapshot, then print/save PDF or export CSV/JSON. Saved snapshots are immutable. Drivers have an own-assignment manifest. The Planning page automatically lists outstanding work from the next calendar day; a recorded customer-agreed date takes priority. Logistics still reserves resources using the existing scheduling and approval checks. A planning obligation is not a confirmed departure.
 
-AI options are hidden from ordinary recommendations until the approved confidence policy is met. In **Management reports**, load a report and open the **evaluation workspace** to compare options and collect detailed feedback. No business-accuracy percentage is fabricated from the earlier format-validity benchmark. Client DO/SO/PO samples and acceptance approval are still pending.
+Open **Scanned forms** to upload a PNG/JPEG/PDF as its correct DO/SO/PO type and choose **Client sample for review** for Felicia\'s actual forms. Both local OCR readers extract printed page-one headers, retaining the complete original for review. Correct and confirm the fields before saving. Product tables, serial attachments, terms and handwriting require manual checking; scanned forms do not automatically create or approve operational deliveries.
+
+AI options stay outside normal accepted recommendations until the confidence/approval policy is met. Load a standard **Management report** first, then open the **evaluation workspace** to compare options and collect business feedback. Four actual client development samples were checked locally; independent client acceptance remains pending. The W9 handoff reports 20/21 strict header agreement for V3 and 14/21 for V4, not general accuracy. Client files and private reference values are not embedded in this notebook. No current W9 live T4 performance is claimed.
 
 The form readers run on CPU, preserving the GPU for the report model. Setup tries Hugging Face and records provenance, with checksum-verified official RapidOCR package artifacts as the fallback.
 ''')
@@ -293,10 +295,10 @@ md('''## Use the models inside DeliverFlow
 1. Open **DeliverFlow**, paste your workspace token, and select **Open workspace**.
 2. Open **Management reports** in the sidebar, then select **Load report**.
 3. Check **Open evaluation workspace**, choose a report review option (technical model names appear beside the outputs) and select **Generate review topics**.
-4. Use **Compare review options** to display all three model cards for one report snapshot. Switching loads each model in turn; keep the page open while it works. Record **Evaluate business usefulness** for each model and open **Model evaluation** to compare confidence, validity, latency and added business value.
+4. Use **Compare review options** to display all three model cards for one report snapshot. Explicit evaluation loads each model in turn, with up to 30 seconds per model (roughly 90 seconds for three, plus overhead). A timeout is a labelled fallback, not a successful AI answer. Record **Evaluate business usefulness** for each model and open **Model evaluation** to compare confidence, validity, latency and added business value.
 5. After generating with one model, wait at least ten seconds before repeating the same model or comparing all three; the existing per-model/user throttle remains active.
 
-These are fresh model calls from the app backend, not the saved Colab benchmark results. Qwen3 8B is the default from your previous results. The integrated backend uses a strict selection schema to prevent the earlier 4B input-copying response shape, while retaining the original output validator. This structured-response configuration still needs its first live run on your Colab session; local browser validation used controlled inference responses.
+The app backend performs one native structured generation for each uncached request; repeated eligible cache hits reuse that exact report result. It validates topic/action IDs and renders figures from recorded data. Qwen3 8B is a provisional evaluation candidate from historical results. The W9 configuration `management-focus-v2-forms/schema-v1/native-single-v1` still needs a fresh live T4 run and Felicia\'s final model/integration decision. Older benchmark results and controlled local inference tests do not establish W9 GPU latency or business usefulness.
 
 If the new browser window is blocked, run the optional inline-view cell below. The app has its own sign-in; the Ollama port stays private. Colab may stop a free runtime; reconnecting a deleted runtime requires starting the app again. Restoring a downloaded workspace backup restores your records but does not restore old access tokens.
 ''')
@@ -340,7 +342,7 @@ for i, cell in enumerate(cells):
     cell['id'] = f'deliverflow-app-{i:02}'
     if cell['cell_type']=='code':
         compile(''.join(cell['source']),cell['id'],'exec')
-doc=dict(nbformat=4,nbformat_minor=5,metadata={'colab':{'name':'DeliverFlow_GitHub_Colab.ipynb','provenance':[]},
+doc=dict(nbformat=4,nbformat_minor=5,metadata={'colab':{'name':path.name,'provenance':[]},
     'kernelspec':{'display_name':'Python 3','language':'python','name':'python3'},'language_info':{'name':'python'},'accelerator':'GPU'},cells=cells)
 path=args.output
 path.parent.mkdir(parents=True, exist_ok=True)
@@ -388,7 +390,7 @@ if args.recovery_output:
     recovery = '''"""Run inside the original DeliverFlow Colab notebook to repair browser access.
 
 This restores an exact repository revision, keeps the workspace/model files and
-repairs web access and rotates credentials. No model downloads or source overlays are performed.
+updates the integrated app, repairs web access and rotates credentials. Existing model downloads are retained; no runtime source overlays are performed.
 """
 from pathlib import Path
 import html, importlib.util, json

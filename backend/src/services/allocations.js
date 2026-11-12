@@ -1,4 +1,4 @@
-import {batchContext,batchRequest,notifyBatchSchedule} from './batches.js';
+import {batchContext,retryRequest,notifyBatchSchedule} from './batches.js';
 import {check} from '../errors.js';
 import {bodyObject,driverPhone,id,number,scheduleInput,text} from '../validation.js';
 import {transaction,scheduleInTransaction,canRead} from './deliveries.js';
@@ -143,7 +143,7 @@ export async function confirmAllocation(pool,actor,requestId,body) {
       check(input.provider_confirmed && input.outsourcing_reason,422,'Confirm provider availability and enter the outsourcing reason');
       provider=(await db.query("SELECT * FROM transport_services WHERE code=$1 AND code<>'OWN' AND is_active=TRUE FOR SHARE",[input.provider_code])).rows[0];
       check(provider,422,'Choose an active external transport provider');
-      scheduleInput({vehicle_id:'1',scheduled_start:input.scheduled_start,scheduled_end:end},batchRequest(request,batch,input.scheduled_start)); // Time validation only; no fake vehicle is stored.
+      scheduleInput({vehicle_id:'1',scheduled_start:input.scheduled_start,scheduled_end:end},await retryRequest(db,request,batch,input.scheduled_start)); // Time validation only; no fake vehicle is stored.
       check(!(await db.query("SELECT 1 FROM delivery_schedules WHERE delivery_request_id=$1 AND ($2::bigint IS NULL OR batch_id=$2) AND status<>'CANCELLED'",[requestId,batch?.id ?? null])).rowCount,409,'Request already has a booking');
       if(input.external_kind==='DRIVER') {
         check(input.external_driver_name && input.external_driver_phone,422,'Enter the external driver name and phone');

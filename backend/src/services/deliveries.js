@@ -5,7 +5,7 @@ import { selectApprovalWorkflow } from './approvalRuleEngine.js';
 import { SCHEDULING_LOCK, resourceConflict } from './trips.js';
 import { resolveBusinessDetails } from './businessDetails.js';
 import {notifyRequestAmendment} from './requestUpdates.js';
-import {batchList,batchProgress,batchContext,batchRequest,notifyBatchSchedule} from './batches.js';
+import {batchList,batchProgress,batchContext,retryRequest,notifyBatchSchedule} from './batches.js';
 
 export async function transaction(pool, work) {
   const db = await pool.connect();
@@ -181,7 +181,7 @@ export async function scheduleInTransaction(db, actor, requestId, body) {
     check(!request.priority_review_required,409,'Logistics or Management must review priority and urgency before scheduling');
     bodyObject(body,['vehicle_id','driver_id','scheduled_start','scheduled_end','batch_id']);
     const batch=await batchContext(db,request,body.batch_id);
-    request=batchRequest(request,batch,body.scheduled_start);
+    request=await retryRequest(db,request,batch,body.scheduled_start);
     const {batch_id,...scheduleBody}=body;
     const input = scheduleInput(scheduleBody, request);
     // Every scheduler locks the resource rows before checking overlaps.

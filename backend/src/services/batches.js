@@ -38,6 +38,25 @@ export function batchRequest(request,batch,start) {
  const run=local?.slice(11,16)==='10:00'?'MORNING':local?.slice(11,16)==='15:00'?'AFTERNOON':batch.preferred_run;
  return {...request,shipment_weight_kg:batch.weight_kg,packages:batch.packages,requested_date:local?.slice(0,10) ?? batch.requested_date,preferred_run:run};
 }
+export async function retryRequest(db,request,batch,start){
+ const effective=batchRequest(request,batch,start);
+ if(!start||!Number.isFinite(+new Date(start)))return effective;
+ const day=new Date(+new Date(start)+8*3600000).toISOString().slice(0,10),key=batch?'batch:'+batch.id:'request:'+request.id;
+ const previous=(await db.query('SELECT s.id,s.status,p.submitted_at,p.outcome FROM delivery_schedules s LEFT JOIN pod_submissions p ON p.schedule_id=s.id WHERE s.delivery_request_id=$1 AND s.batch_id IS NOT DISTINCT FROM $2::bigint ORDER BY s.id DESC LIMIT 1',[request.id,batch?.id??null])).rows[0];
+ const agreed=(await db.query("SELECT to_char(retry_date,'YYYY-MM-DD') AS retry_date,source_schedule_id FROM delivery_followup_dates WHERE job_key=$1",[key])).rows[0];
+ if(agreed&&String(agreed.source_schedule_id??'')===String(previous?.id??''))check(day===agreed.retry_date,422,'Use the customer-agreed follow-up date, or update that agreement with a reason first');
+ else if(previous?.outcome==='CANCELLED'){
+  const next=new Date(+new Date(previous.submitted_at)+8*3600000+86400000).toISOString().slice(0,10);
+  check(day>=next,422,'A failed attempt carries forward to the next calendar day; record an agreed date for a same-day retry');
+ }
+ if(!batch&&day!==request.requested_date){
+  const today=new Date(Date.now()+8*3600000).toISOString().slice(0,10);
+  check((previous?.status==='CANCELLED'||(!previous&&request.requested_date<today))&&day>=today,422,'Changing the date requires an incomplete delivery or the normal request-amendment process');
+  const hour=new Date(+new Date(start)+8*3600000).toISOString().slice(11,16);
+  return {...effective,requested_date:day,preferred_run:request.delivery_type==='NORMAL'?(hour==='10:00'?'MORNING':hour==='15:00'?'AFTERNOON':request.preferred_run):null};
+ }
+ return effective;
+}
 export async function saveBatchPlan(pool,actor,requestId,body) {
  check(actor.role==='LOGISTICS',403,'Only Logistics can define delivery batches and DO numbers');
  bodyObject(body,['batches','reason','approval_instance_id','expected_batch_ids']);const reason=text(body.reason,'Batch plan reason',1000),expected=id(String(body.approval_instance_id ?? ''));
