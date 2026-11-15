@@ -5,7 +5,9 @@ import { publicBaseUrl, newSecret } from './podLinks.js';
 
 // A login link travels through chat, so it works once and dies quickly.
 export const LOGIN_LINK_TTL_MINUTES = Number(process.env.DRIVER_LOGIN_TTL_MINUTES ?? 15);
-export const SESSION_TTL_HOURS = Number(process.env.DRIVER_SESSION_TTL_HOURS ?? 12);
+// A driver signs in once, at the office, then stays signed in on that phone.
+// 30 days keeps that visit roughly monthly rather than daily.
+export const SESSION_TTL_DAYS = Number(process.env.DRIVER_SESSION_TTL_DAYS ?? 30);
 
 // Logistics, Management or Admin makes a link for one driver.
 export async function createLoginLink(pool, actor, driverId) {
@@ -47,9 +49,9 @@ export async function redeemLoginLink(pool, secret) {
     const token = newSecret();
     await db.query(
       `INSERT INTO driver_sessions(driver_id,token_hash,login_link_id,expires_at)
-       VALUES ($1,$2,$3,NOW()+($4 || ' hours')::interval)`,
-      [link.driver_id, hashToken(token), link.id, SESSION_TTL_HOURS]);
-    return {token, driver_id: link.driver_id, expires_in_hours: SESSION_TTL_HOURS};
+       VALUES ($1,$2,$3,NOW()+($4 || ' days')::interval)`,
+            [link.driver_id, hashToken(token), link.id, SESSION_TTL_DAYS]);
+       return {token, driver_id: link.driver_id, expires_in_days: SESSION_TTL_DAYS};
   });
 }
 
