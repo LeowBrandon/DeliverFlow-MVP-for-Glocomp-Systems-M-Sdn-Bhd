@@ -37,6 +37,7 @@ export async function renderDriverDeliveryPage(pool, scheduleId) {
   button.rm{width:auto;margin:0;padding:6px 12px;font-size:13px;background:#fff;color:#c8102e;border:1px solid #e0b4bb}
   .done{text-align:center;padding:24px 0} .tick{font-size:44px;line-height:1}
   a.back{display:inline-block;margin-top:14px;color:#007c93;font-size:14px}
+    button.retry{font:inherit;padding:4px 12px;border-radius:6px;border:0;background:#a3111f;color:#fff;font-weight:600;cursor:pointer;margin-left:6px}
 </style></head>
 <body><main>
   <h1>Delivery ${escape(d.schedule_id)}</h1>
@@ -77,6 +78,25 @@ export async function renderDriverDeliveryPage(pool, scheduleId) {
     const HEADERS={'X-Requested-With':'driver-app'};
     const msg=document.getElementById('msg');
     const notify=(text,ok)=>{msg.className='msg '+(ok?'ok':'err');msg.textContent=text;msg.style.display='block'};
+          // A failed upload keeps its file in memory so the driver can try again.
+      const failedUploads=[];
+      const notifyRetry=(text,files)=>{
+        failedUploads.length=0;
+        failedUploads.push(...files);
+        msg.className='msg err';
+        msg.innerHTML='';
+        msg.append(text+' ');
+        const retry=document.createElement('button');
+        retry.type='button'; retry.textContent='Retry'; retry.className='retry';
+        retry.onclick=async()=>{
+          const pending=failedUploads.slice();
+          failedUploads.length=0;
+          for(const f of pending) await sendFile(f);
+        };
+        msg.appendChild(retry);
+        msg.style.display='block';
+      };
+
     const items=[];
     function render(){
       const box=document.getElementById('media'); box.innerHTML='';
@@ -98,19 +118,24 @@ export async function renderDriverDeliveryPage(pool, scheduleId) {
         li.appendChild(label); li.appendChild(rm); box.appendChild(li);
       }
     }
-    async function upload(input){
-      for(const f of input.files){
+          async function sendFile(f){
         try{
           const r=await fetch(API+'/media',{method:'POST',headers:{...HEADERS,'Content-Type':'application/octet-stream'},body:f});
           const data=await r.json();
           if(!r.ok) throw Error(data.error||'Upload failed');
           items.push({id:data.id,name:f.name,size:data.byte_size}); render();
           notify('Uploaded. Remove it if it is the wrong file.',true);
-        }catch(e){ notify(e.message,false); }
+        }catch(e){
+          notifyRetry(e.message+' Tap Retry to upload it again.',[f]);
+        }
       }
-      input.value='';
-    }
-    document.getElementById('file').onchange=e=>upload(e.target);
+      async function upload(input){
+        const files=[...input.files];
+        input.value='';
+        for(const f of files) await sendFile(f);
+      }
+
+   document.getElementById('file').onchange=e=>upload(e.target);
     document.getElementById('camera').onchange=e=>upload(e.target);
     document.getElementById('videos').onchange=e=>upload(e.target);
 
