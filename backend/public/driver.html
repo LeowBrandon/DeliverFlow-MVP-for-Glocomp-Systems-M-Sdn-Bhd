@@ -26,10 +26,20 @@
   .msg{border-radius:8px;padding:12px;margin:0 0 14px;font-size:14px;display:none}
   .ok{background:#e6f4ea;color:#1c6b32} .err{background:#fdeaea;color:#a3111f}
   #logout{width:100%;font:inherit;padding:12px;border-radius:8px;border:1px solid #e0b4bb;background:#fff;color:#c8102e;cursor:pointer;font-weight:600;margin-top:8px}
+  .install{background:#fff;border:1px solid #c51e2f;border-radius:12px;padding:14px;margin:0 0 14px;font-size:14px}
+  .install strong{color:#262626}
+  .install p{margin:6px 0 10px;color:#767676}
+  .install button{font:inherit;padding:10px;border-radius:8px;border:0;background:#c51e2f;color:#fff;font-weight:600;cursor:pointer;width:100%;margin-top:6px}
+  .install button.link{background:none;color:#767676;font-weight:400;text-decoration:underline}
 </style></head>
 <body><main>
   <h1 id="greeting">My deliveries</h1>
   <p class="sub" id="today"></p>
+  <div id="install" class="install" hidden>
+    <strong>Install this app</strong>
+    <p id="install-text"></p>
+    <button id="install-btn" hidden>Install</button>
+    <button id="install-close" class="link">Close</button>
   <div id="msg" class="msg" role="alert"></div>
   <div class="tabs" role="tablist">
     <button type="button" role="tab" data-tab="today" aria-selected="true">Today</button>
@@ -48,7 +58,12 @@
   // A 401 means the session ended: send the driver back to ask for a new link.
   async function api(path, options = {}) {
     const response = await fetch('/api' + path, {...options, headers: {...HEADERS, ...(options.headers ?? {})}});
-    if (response.status === 401) { notify('Your session has ended. Please ask Logistics for a new login link.', false); throw Error('signed out'); }
+    if (response.status === 401) {
+      document.querySelector('main').innerHTML =
+        '<div class="done"><div class="tick">🔒</div><h1>Please sign in again</h1>' +
+        '<p class="sub">Your sign-in has ended. Ask Logistics to set up your phone again — it takes a moment.</p></div>';
+      throw Error('signed out');
+    }
     const data = await response.json();
     if (!response.ok) throw Error(data.error || 'Something went wrong');
     return data;
@@ -88,6 +103,50 @@
     document.getElementById('greeting').textContent = 'Hello, ' + me.full_name;
     document.getElementById('today').textContent = new Date().toLocaleDateString('en-MY', {timeZone: 'Asia/Kuala_Lumpur', dateStyle: 'full'});
     load('today');
+
+    // Install help. Android fires beforeinstallprompt; iPhone has no prompt at all,
+  // so it gets the Share -> Add to Home Screen steps instead.
+  const installBox = document.getElementById('install');
+  const installText = document.getElementById('install-text');
+  const installBtn = document.getElementById('install-btn');
+  let deferredPrompt = null;
+
+  const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  const dismissed = localStorage.getItem('df_install_dismissed') === '1';
+  const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
+
+  if (!standalone && !dismissed) {
+    installBox.hidden = false;
+    installText.textContent = isIOS
+      ? 'Tap the Share button below, then choose "Add to Home Screen".'
+      : 'Add this app to your home screen so it opens with one tap.';
+  }
+
+  window.addEventListener('beforeinstallprompt', e => {
+    e.preventDefault();
+    deferredPrompt = e;
+    if (!dismissed) {installBox.hidden = false; installBtn.hidden = false;}
+  });
+
+  installBtn.onclick = async () => {
+    if (!deferredPrompt) return;
+    deferredPrompt.prompt();
+    await deferredPrompt.userChoice;
+    deferredPrompt = null;
+    installBox.hidden = true;
+  };
+
+  document.getElementById('install-close').onclick = () => {
+    installBox.hidden = true;
+    localStorage.setItem('df_install_dismissed', '1');
+  };
+
+  window.addEventListener('appinstalled', () => {installBox.hidden = true;});
+
   }).catch(() => {});
+    if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('/api/driver-sw.js', {scope: '/api/'}).catch(() => {});
+  }
+
 </script>
 </body></html>

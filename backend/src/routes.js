@@ -86,6 +86,8 @@ export function apiRouter(pool, insightService) {
   for (const name of ['driver-icon-192.png', 'driver-icon-512.png', 'driver-icon-maskable.png', 'apple-touch-icon.png']) {
     router.get('/' + name, async (req, res) => res.type('png').send(await readFile(`public/${name}`)));
   }
+  router.get('/driver-sw.js', async (req, res) =>
+    res.type('application/javascript').set('Service-Worker-Allowed', '/api/').send(await readFile('public/driver-sw.js', 'utf8')));
 
   // --- end driver account login ---
   router.use(authenticate(pool));
