@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
-import { resolveLink } from './podLinks.js';
+import { resolveLink, deliveryLinksEnabled } from './podLinks.js';
+
 
 export const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
@@ -42,6 +43,14 @@ export async function renderPodPage(pool, secret) {
   if (!link) return {status: 410, html: shell(randomBytes(18).toString('base64'),
     `<h1>Link not available</h1><p class="sub">This delivery link has expired, was already used, or has been revoked.</p>
      <p class="note">Please contact the logistics team for a new link.</p>`, 'Link not available')};
+       // The per-delivery link flow is retired. A link that still resolves points the
+  // driver at the app instead of opening the form.
+  if (!deliveryLinksEnabled()) return {status: 410, html: shell(randomBytes(18).toString('base64'),
+    `<h1>Please use the DeliverFlow app</h1>
+     <p class="sub">Deliveries are now confirmed in the DeliverFlow driver app, not through a link.</p>
+     <p class="note">If you have not installed it, ask the logistics team to set it up on your phone.</p>`,
+    'Please use the app')};
+
 
   const d = (await pool.query(`SELECT s.id AS schedule_id, s.scheduled_start, s.scheduled_end,
       v.plate_number, r.customer_name, r.delivery_address, r.delivery_zone,
