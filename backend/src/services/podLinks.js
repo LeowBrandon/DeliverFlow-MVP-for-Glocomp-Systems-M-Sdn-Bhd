@@ -7,6 +7,8 @@ import { SCHEDULING_LOCK } from './trips.js';
 // How long a driver link stays usable. Revoked or used links die sooner.
 // Temporary default of 72 hours, waiting for confirmation from Felicia. Override with POD_LINK_TTL_HOURS.
 export const LINK_TTL_HOURS = Number(process.env.POD_LINK_TTL_HOURS ?? 72);
+// Read at call time, not module load, so a test can set the variable before use.
+export const deliveryLinksEnabled = () => process.env.POD_DELIVERY_LINKS === 'true';
 
 // Production must use a configured HTTPS address. Localhost is allowed in development only.
 export function publicBaseUrl() {
@@ -24,6 +26,7 @@ export const newSecret = () => randomBytes(32).toString('hex');
 // Logistics creates one live link for a schedule. Any earlier live link is revoked
 // in the same transaction, so the partial unique index can never be violated.
 export async function createLink(pool, actor, scheduleId) {
+  check(deliveryLinksEnabled(), 410, 'Delivery links are no longer used. Please use the DeliverFlow driver app.');
   const base = publicBaseUrl();
   check(Number.isFinite(LINK_TTL_HOURS) && LINK_TTL_HOURS > 0 && LINK_TTL_HOURS <= 720, 500, 'POD_LINK_TTL_HOURS must be greater than zero and at most 720');
   const secret = newSecret();

@@ -1,3 +1,4 @@
+process.env.POD_DELIVERY_LINKS = 'true';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
