@@ -64,7 +64,7 @@ export function apiRouter(pool, insightService) {
     // --- Driver account login (the cookie is the credential; no bearer token) ---
   router.get('/driver-login/:secret', async (req, res) => {
     const s = await redeemLoginLink(pool, req.params.secret);
-    setSessionCookie(res, s.token, s.expires_in_hours * 3600);
+    setSessionCookie(res, s.token, s.expires_in_days * 86400);
     res.redirect(302, '/api/driver-app/');
   });
   router.post('/driver/logout', requireSameOrigin, async (req, res) => {
