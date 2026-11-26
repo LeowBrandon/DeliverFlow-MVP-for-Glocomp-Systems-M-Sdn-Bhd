@@ -894,7 +894,7 @@ test('PostgreSQL + HTTP critical workflows in an isolated schema', {timeout: 120
       const blocker=await db.connect();
       try {
         await blocker.query('BEGIN');await blocker.query('SELECT pg_advisory_xact_lock(7512403)');
-        const pending=call(null,'POST',`/pod/${stale}/submit`,{outcome: 'COMPLETED', recipient_name: 'UAT Receiver', recipient_phone: '012-3456789'});
+                   const pending=call(null,'POST',`/pod/${stale}/submit`,{outcome: 'COMPLETED', recipient_name: 'UAT Receiver', recipient_phone: '012-3456789'});
         await blocker.query('UPDATE pod_links SET revoked_at=NOW() WHERE schedule_id=$1 AND used_at IS NULL AND revoked_at IS NULL',[retry.id]);
         await blocker.query('COMMIT');
         assert.equal((await pending).status,404);
