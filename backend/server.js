@@ -3,8 +3,10 @@ import express from 'express';
 import pool from './src/config/db.js';
 import { apiRouter } from './src/routes.js';
 import { pathToFileURL } from 'node:url';
+import {podPageRouter} from './src/podRoutes.js';
+import {startOverdueNotifier} from './src/services/overdueNotifications.js';
 
-export function createApp(database = pool) {
+export function createApp(database = pool, insightService) {
 const app = express();
 const PORT = Number(process.env.PORT) || 3001;
 
@@ -45,7 +47,8 @@ if (process.env.NODE_ENV !== 'production') {
   });
 }
 
-app.use('/api', apiRouter(database));
+app.use('/pod',podPageRouter(database));
+app.use('/api', apiRouter(database, insightService));
 app.use((req, res) => res.status(404).json({error: 'Endpoint not found'}));
 app.use((error, req, res, next) => {
   if (res.headersSent) return next(error);
@@ -69,7 +72,8 @@ const PORT = Number(process.env.PORT) || 3001;
 const server = app.listen(PORT, '127.0.0.1', () => {
   console.log(`DeliverFlow API: http://127.0.0.1:${PORT}`);
 });
+const stopOverdue=startOverdueNotifier(pool);
 for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => {
-  server.close(() => pool.end().then(() => process.exit(0)));
+  server.close(() => stopOverdue().then(()=>pool.end()).then(() => process.exit(0)));
 });
 }

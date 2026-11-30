@@ -1,0 +1,22 @@
+.pod-form,.pod-form *{box-sizing:border-box}
+.pod-form{font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#404040}
+.pod-form{max-width:560px;margin:0 auto;background:#fff;border-radius:12px;padding:20px;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.pod-form h1{font-size:20px;color:#262626;margin:0 0 4px}
+.pod-form h2{font-size:14px;color:#007c93;margin:26px 0 8px;text-transform:uppercase;letter-spacing:.04em}
+.pod-form .sub{color:#767676;font-size:14px;margin:0 0 18px}
+.pod-form dl{margin:0;display:grid;grid-template-columns:40% 1fr;gap:8px 12px}
+.pod-form dt{color:#767676;font-size:14px}.pod-form dd{margin:0;font-weight:600;color:#262626;word-break:break-word}
+.pod-form label{display:block;margin:14px 0;font-size:14px;color:#767676}
+.pod-form input,.pod-form select,.pod-form textarea,.pod-form button{font:inherit;width:100%;padding:12px;border-radius:8px;border:1px solid #bbb;margin-top:6px;background:#fff;color:#262626}
+.pod-form button{background:#007c93;color:#fff;border:0;cursor:pointer;font-weight:600;margin-top:8px}
+.pod-form button:disabled{opacity:.55;cursor:default}
+.pod-form button.alt{background:#fff;color:#c8102e;border:1px solid #e0b4bb}
+.pod-form .note{font-size:13px;color:#767676;margin:10px 0 0}
+.pod-form .msg{border-radius:8px;padding:12px;margin:16px 0;font-size:14px;display:none}
+.pod-form .ok{background:#e6f4ea;color:#1c6b32}.pod-form .err{background:#fdeaea;color:#a3111f}
+.pod-form ul.media{list-style:none;padding:0;margin:8px 0 0}
+.pod-form ul.media li{font-size:14px;color:#404040;padding:8px 0;border-bottom:1px solid #eee;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.pod-form ul.media img{width:64px;height:64px;object-fit:cover;border-radius:6px}
+.pod-form .filename{flex:1;overflow-wrap:anywhere;min-width:100px}
+.pod-form button.rm{width:auto;margin:0;padding:10px 12px;background:#fff;color:#c8102e;border:1px solid #e0b4bb}
+.pod-form .done{text-align:center;padding:24px 0}.pod-form .tick{font-size:44px;line-height:1}

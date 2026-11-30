@@ -26,6 +26,12 @@ The paragraph above describes the original scaffold. The local backend now inclu
 
 Start with the setup guide: existing migrations 001-004 must be baselined once before migration 005. Submission requires Management-configured pricing; no production rates are assumed. Production SSO/deployment, human UAT and 50-user load testing remain pending.
 
+### React integration — 13 October 2026
+
+Glocomp business details now include region/zone mappings, preferred transport providers, per-package-type rows and server-derived gross weight. Migration 013 and the private resource import process are documented in [business details and driver merge notes](docs/glocomp-business-details.md). Real driver contacts are not stored in the repository.
+
+The local frontend now provides authenticated delivery forms, records/history, approval actions, planning/resource assignment and Management configuration screens connected to the existing API. It follows the supplied prototype's visual structure. See [frontend setup and scope](docs/frontend-integration.md) and [browser verification](docs/frontend-verification.md). Run `npm.cmd run dev` inside `frontend/` while the backend is running, then sign in with an operator-issued token. Production SSO and the driver's screens remain separate integrations.
+
 ## Requirements
 
 - Git
@@ -95,6 +101,11 @@ npm.cmd run build
 - `frontend/`: React interface and Vite configuration.
 - `backend/`: Express API.
 - `docs/`: Team documentation and API agreements.
+
+Management/Admin reporting: see [management-reporting.md](docs/management-reporting.md)
+for report definitions, AI configuration, API access and UAT. Reporting works
+without a model; AI-assisted topic selection requires a separately configured
+internal inference service.
 
 ## Troubleshooting
 
