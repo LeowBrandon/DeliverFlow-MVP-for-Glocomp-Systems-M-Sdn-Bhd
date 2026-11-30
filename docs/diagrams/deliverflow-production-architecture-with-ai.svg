@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1900" height="1520" viewBox="0 0 1900 1520" role="img" aria-labelledby="title description">
+<title id="title">DeliverFlow proposed production architecture</title>
+<desc id="description">Staff use an HTTPS reverse proxy serving React. Express listens on loopback port 3001, and connects to PostgreSQL on private TLS port 5432. Protected driver access, corporate SSO, POD storage, WhatsApp and backups are planned. Two VMs each have an estimated 4 vCPU and 8 GB RAM. Glocomp provides 1 TB; five-year capacity is unvalidated.</desc>
+<rect width="100%" height="100%" fill="white"/>
+<text x="55" y="35" dominant-baseline="text-before-edge" text-anchor="start" font-family="Segoe UI,Arial,sans-serif" font-size="32" font-weight="700" fill="#202020">DeliverFlow - Proposed Production Architecture with Optional AI</text>
+<text x="55" y="83" dominant-baseline="text-before-edge" text-anchor="start" font-family="Segoe UI,Arial,sans-serif" font-size="19" font-weight="400" fill="#505050">Glocomp Systems | 14 October 2026 | 50 concurrent users</text>
+<rect x="710" y="230" width="1135" height="1045" rx="0" fill="white" stroke="#909090" stroke-width="2"/>
+<text x="730" y="247" dominant-baseline="text-before-edge" text-anchor="start" font-family="Segoe UI,Arial,sans-serif" font-size="17" font-weight="700" fill="#202020">INTERNAL NETWORK</text>
+<rect x="750" y="305" width="485" height="510" rx="0" fill="white" stroke="#909090" stroke-width="2"/>
+<text x="770" y="325" dominant-baseline="text-before-edge" text-anchor="start" font-family="Segoe UI,Arial,sans-serif" font-size="24" font-weight="700" fill="#202020">Application VM</text>
+<text x="770" y="364" dominant-baseline="text-before-edge" text-anchor="start" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="400" fill="#303030">4 vCPU / 8 GB RAM</text>
+<rect x="775" y="410" width="435" height="125" rx="0" fill="white" stroke="#707070" stroke-width="2"/>
+<text x="795" y="431" dominant-baseline="text-before-edge" text-anchor="start" font-family="Segoe UI,Arial,sans-serif" font-size="23" font-weight="700" fill="#202020">Nginx or IIS</text>
+<text x="795" y="469" dominant-baseline="text-before-edge" text-anchor="start" font-family="Segoe UI,Arial,sans-serif" font-size="19" font-weight="400" fill="#303030">React static files + API reverse proxy</text>
+<text x="795" y="501" dominant-baseline="text-before-edge" text-anchor="start" font-family="Segoe UI,Arial,sans-serif" font-size="17" font-weight="400" fill="#505050">HTTPS 443</text>
+<rect x="775" y="635" width="435" height="140" rx="0" fill="white" stroke="#707070" stroke-width="2"/>
+<text x="795" y="657" dominant-baseline="text-before-edge" text-anchor="start" font-family="Segoe UI,Arial,sans-serif" font-size="23" font-weight="700" fill="#202020">Node.js / Express API</text>
+<text x="795" y="698" dominant-baseline="text-before-edge" text-anchor="start" font-family="Segoe UI,Arial,sans-serif" font-size="18" font-weight="400" fill="#303030">Requests, approvals, scheduling, POD*</text>
+<text x="795" y="739" dominant-baseline="text-before-edge" text-anchor="start" font-family="Segoe UI,Arial,sans-serif" font-size="18" font-weight="400" fill="#505050">127.0.0.1:3001 - loopback only</text>
+<rect x="55" y="390" width="255" height="145" rx="0" fill="white" stroke="#707070" stroke-width="2"/>
+<text x="75" y="415" dominant-baseline="text-before-edge" text-anchor="start" font-family="Segoe UI,Arial,sans-serif" font-size="24" font-weight="700" fill="#202020">Staff browser</text>
+<text x="75" y="460" dominant-baseline="text-before-edge" text-anchor="start" font-family="Segoe UI,Arial,sans-serif" font-size="19" font-weight="400" fill="#303030">Corporate LAN / VPN</text>
+<text x="75" y="497" dominant-baseline="text-before-edge" text-anchor="start" font-family="Segoe UI,Arial,sans-serif" font-size="18" font-weight="400" fill="#505050">Staff portal</text>
+<rect x="55" y="665" width="255" height="140" rx="0" fill="white" stroke="#707070" stroke-width="2"/>
+<text x="75" y="688" dominant-baseline="text-before-edge" text-anchor="start" font-family="Segoe UI,Arial,sans-serif" font-size="24" font-weight="700" fill="#202020">Driver mobile*</text>
+<text x="75" y="733" dominant-baseline="text-before-edge" text-anchor="start" font-family="Segoe UI,Arial,sans-serif" font-size="19" font-weight="400" fill="#303030">Mobile Internet</text>
+<text x="75" y="770" dominant-baseline="text-before-edge" text-anchor="start" font-family="Segoe UI,Arial,sans-serif" font-size="18" font-weight="400" fill="#505050">Job link / PWA</text>
+<rect x="385" y="650" width="270" height="170" rx="0" fill="white" stroke="#707070" stroke-width="2"/>
+<text x="405" y="672" dominant-baseline="text-before-edge" text-anchor="start" font-family="Segoe UI,Arial,sans-serif" font-size="24" font-weight="700" fill="#202020">Driver gateway*</text>
+<text x="405" y="717" dominant-baseline="text-before-edge" text-anchor="start" font-family="Segoe UI,Arial,sans-serif" font-size="19" font-weight="400" fill="#303030">Approved routes only</text>
+<text x="405" y="753" dominant-baseline="text-before-edge" text-anchor="start" font-family="Segoe UI,Arial,sans-serif" font-size="18" font-weight="400" fill="#505050">TLS + rate / size limits</text>
+<text x="405" y="787" dominant-baseline="text-before-edge" text-anchor="start" font-family="Segoe UI,Arial,sans-serif" font-size="17" font-weight="400" fill="#505050">IT-managed edge</text>
+<rect x="1460" y="335" width="345" height="195" rx="0" fill="white" stroke="#707070" stroke-width="2"/>
+<text x="1480" y="357" dominant-baseline="text-before-edge" text-anchor="start" font-family="Segoe UI,Arial,sans-serif" font-size="24" font-weight="700" fill="#202020">Database VM</text>
+<text x="1480" y="398" dominant-baseline="text-before-edge" text-anchor="start" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="400" fill="#303030">4 vCPU / 8 GB RAM</text>
+<text x="1480" y="440" dominant-baseline="text-before-edge" text-anchor="start" font-family="Segoe UI,Arial,sans-serif" font-size="23" font-weight="700" fill="#202020">PostgreSQL 18</text>
+<text x="1480" y="480" dominant-baseline="text-before-edge" text-anchor="start" font-family="Segoe UI,Arial,sans-serif" font-size="18" font-weight="400" fill="#505050">Records, audit, file references</text>
+<rect x="1460" y="640" width="345" height="135" rx="0" fill="white" stroke="#707070" stroke-width="2"/>
+<text x="1480" y="663" dominant-baseline="text-before-edge" text-anchor="start" font-family="Segoe UI,Arial,sans-serif" font-size="23" font-weight="700" fill="#202020">Private POD storage*</text>
+<text x="1480" y="704" dominant-baseline="text-before-edge" text-anchor="start" font-family="Segoe UI,Arial,sans-serif" font-size="19" font-weight="400" fill="#303030">Photos / signed documents</text>
+<text x="1480" y="744" dominant-baseline="text-before-edge" text-anchor="start" font-family="Segoe UI,Arial,sans-serif" font-size="18" font-weight="400" fill="#505050">IT file or object storage</text>
+<rect x="1310" y="870" width="495" height="105" rx="0" fill="white" stroke="#707070" stroke-width="2"/>
+<text x="1330" y="892" dominant-baseline="text-before-edge" text-anchor="start" font-family="Segoe UI,Arial,sans-serif" font-size="23" font-weight="700" fill="#202020">Encrypted backup destination*</text>
+<text x="1330" y="933" dominant-baseline="text-before-edge" text-anchor="start" font-family="Segoe UI,Arial,sans-serif" font-size="19" font-weight="400" fill="#505050">Separate from live data; test restores</text>
+<rect x="750" y="130" width="485" height="100" rx="0" fill="white" stroke="#707070" stroke-width="2"/>
+<text x="770" y="149" dominant-baseline="text-before-edge" text-anchor="start" font-family="Segoe UI,Arial,sans-serif" font-size="23" font-weight="700" fill="#202020">Corporate identity provider*</text>
+<text x="770" y="188" dominant-baseline="text-before-edge" text-anchor="start" font-family="Segoe UI,Arial,sans-serif" font-size="18" font-weight="400" fill="#505050">Entra / Google; AD federation if needed</text>
+<rect x="55" y="915" width="600" height="100" rx="0" fill="white" stroke="#707070" stroke-width="2"/>
+<text x="75" y="936" dominant-baseline="text-before-edge" text-anchor="start" font-family="Segoe UI,Arial,sans-serif" font-size="23" font-weight="700" fill="#202020">WhatsApp Business API*</text>
+<text x="75" y="976" dominant-baseline="text-before-edge" text-anchor="start" font-family="Segoe UI,Arial,sans-serif" font-size="19" font-weight="400" fill="#505050">Job link notification; manual / PWA fallback</text>
+<polyline points="310,450 775,450" fill="none" stroke="#303030" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polygon points="775,450 764.1946347717678,455.21958640933474 764.1946347717678,444.78041359066526" fill="#303030"/>
+<text x="520" y="418" dominant-baseline="text-before-edge" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif" font-size="19" font-weight="400" fill="#303030">HTTPS 443</text>
+<polyline points="990,535 990,635" fill="none" stroke="#303030" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polygon points="990,635 984.7804135906653,624.1946347717678 995.2195864093347,624.1946347717678" fill="#303030"/>
+<text x="1010" y="575" dominant-baseline="text-before-edge" text-anchor="start" font-family="Segoe UI,Arial,sans-serif" font-size="18" font-weight="400" fill="#303030">HTTP 3001</text>
+<polyline points="310,735 385,735" fill="none" stroke="#303030" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polygon points="385,735 374.1946347717679,740.2195864093347 374.1946347717679,729.7804135906653" fill="#303030"/>
+<text x="348" y="699" dominant-baseline="text-before-edge" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif" font-size="17" font-weight="400" fill="#303030">443</text>
+<polyline points="655,735 685,735 685,505 775,505" fill="none" stroke="#303030" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polygon points="775,505 764.1946347717678,510.21958640933474 764.1946347717678,499.78041359066526" fill="#303030"/>
+<text x="580" y="558" dominant-baseline="text-before-edge" text-anchor="start" font-family="Segoe UI,Arial,sans-serif" font-size="18" font-weight="400" fill="#303030">HTTPS 443</text>
+<polyline points="1210,665 1350,665 1350,435 1460,435" fill="none" stroke="#303030" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polygon points="1460,435 1449.1946347717678,440.21958640933474 1449.1946347717678,429.78041359066526" fill="#303030"/>
+<text x="1368" y="552" dominant-baseline="text-before-edge" text-anchor="start" font-family="Segoe UI,Arial,sans-serif" font-size="18" font-weight="400" fill="#303030">TLS 5432</text>
+<polyline points="1210,725 1460,725" fill="none" stroke="#303030" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polygon points="1460,725 1449.1946347717678,730.2195864093347 1449.1946347717678,719.7804135906653" fill="#303030"/>
+<text x="1335" y="690" dominant-baseline="text-before-edge" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif" font-size="17" font-weight="400" fill="#303030">Private storage</text>
+<text x="1335" y="749" dominant-baseline="text-before-edge" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif" font-size="14" font-weight="400" fill="#505050">Protocol: IT to confirm</text>
+<polyline points="1210,650 1275,650 1275,180 1235,180" fill="none" stroke="#303030" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="9 8"/>
+<polygon points="1235,180 1245.8053652282322,174.78041359066523 1245.8053652282322,185.21958640933477" fill="#303030"/>
+<text x="1295" y="275" dominant-baseline="text-before-edge" text-anchor="start" font-family="Segoe UI,Arial,sans-serif" font-size="18" font-weight="400" fill="#303030">OIDC / HTTPS 443</text>
+<polyline points="775,760 695,760 695,960 655,960" fill="none" stroke="#303030" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="9 8"/>
+<polygon points="655,960 665.8053652282322,954.7804135906653 665.8053652282322,965.2195864093347" fill="#303030"/>
+<text x="457" y="869" dominant-baseline="text-before-edge" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif" font-size="18" font-weight="400" fill="#303030">Outbound HTTPS 443</text>
+<polyline points="1805,435 1825,435 1825,835 1570,835 1570,870" fill="none" stroke="#303030" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="9 8"/>
+<polygon points="1570,870 1564.7804135906651,859.1946347717678 1575.2195864093349,859.1946347717678" fill="#303030"/>
+<polyline points="1630,775 1630,835" fill="none" stroke="#303030" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="9 8"/>
+<text x="1500" y="798" dominant-baseline="text-before-edge" text-anchor="start" font-family="Segoe UI,Arial,sans-serif" font-size="17" font-weight="400" fill="#505050">DB + file backups</text>
+<rect x="750" y="1070" width="1055" height="170" rx="0" fill="white" stroke="#707070" stroke-width="2"/>
+<text x="770" y="1090" dominant-baseline="text-before-edge" text-anchor="start" font-family="Segoe UI,Arial,sans-serif" font-size="24" font-weight="700" fill="#202020">Optional AI inference service*</text>
+<text x="770" y="1130" dominant-baseline="text-before-edge" text-anchor="start" font-family="Segoe UI,Arial,sans-serif" font-size="21" font-weight="400" fill="#303030">Evaluation: 8 vCPU / 32 GB RAM / 16 GB GPU VRAM / 100 GB SSD</text>
+<text x="770" y="1170" dominant-baseline="text-before-edge" text-anchor="start" font-family="Segoe UI,Arial,sans-serif" font-size="19" font-weight="400" fill="#303030">Model under evaluation | Queue: start with 1-2 active requests | Backend access only</text>
+<text x="770" y="1206" dominant-baseline="text-before-edge" text-anchor="start" font-family="Segoe UI,Arial,sans-serif" font-size="18" font-weight="400" fill="#505050">Separate from application and database VMs. Final hardware sizing pending benchmark.</text>
+<polyline points="990,775 990,1070" fill="none" stroke="#303030" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="9 8"/>
+<polygon points="990,1070 984.7804135906653,1059.1946347717678 995.2195864093347,1059.1946347717678" fill="#303030"/>
+<text x="1010" y="985" dominant-baseline="text-before-edge" text-anchor="start" font-family="Segoe UI,Arial,sans-serif" font-size="18" font-weight="400" fill="#303030">Private API - authenticated</text>
+<text x="1010" y="1017" dominant-baseline="text-before-edge" text-anchor="start" font-family="Segoe UI,Arial,sans-serif" font-size="16" font-weight="400" fill="#505050">Port / TLS endpoint: IT to confirm</text>
+<text x="1010" y="1039" dominant-baseline="text-before-edge" text-anchor="start" font-family="Segoe UI,Arial,sans-serif" font-size="16" font-weight="400" fill="#505050">Report data in; advisory results returned on the same connection</text>
+<polyline points="55,1325 1845,1325" fill="none" stroke="#a0a0a0" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="55" y="1350" dominant-baseline="text-before-edge" text-anchor="start" font-family="Segoe UI,Arial,sans-serif" font-size="19" font-weight="400" fill="#303030">Sizing: initial estimates; load test required. AI allocation is optional and for evaluation only.</text>
+<text x="55" y="1390" dominant-baseline="text-before-edge" text-anchor="start" font-family="Segoe UI,Arial,sans-serif" font-size="19" font-weight="400" fill="#303030">Storage: Glocomp provides 1 TB for core data planning; AI SSD is additional. Five-year capacity needs validation.</text>
+<text x="55" y="1430" dominant-baseline="text-before-edge" text-anchor="start" font-family="Segoe UI,Arial,sans-serif" font-size="19" font-weight="400" fill="#303030">Security: no public API, database or AI ports. AI provides suggestions; approval decisions remain in the core system.</text>
+<text x="55" y="1470" dominant-baseline="text-before-edge" text-anchor="start" font-family="Segoe UI,Arial,sans-serif" font-size="18" font-weight="400" fill="#505050">* Planned integration / IT confirmation required. Backup capacity and retention to be agreed separately.</text>
+</svg>

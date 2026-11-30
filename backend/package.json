@@ -4,8 +4,9 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "node --test test/unit.test.js",
-    "test:integration": "node --test test/integration.test.js",
+    "test": "node --test test/unit.test.js test/insights.test.js",
+    "test:ai:db": "node --test test/insights.database.test.js",
+    "test:integration": "node --test test/integration.test.js test/departureStatus.integration.test.js test/multiplePo.integration.test.js test/requestImports.integration.test.js test/carrierPod.integration.test.js test/actualCosts.integration.test.js test/deliveryRecords.integration.test.js test/outsourcingQuotes.integration.test.js",
     "test:approval-demo": "node scripts/testApprovalRules.js",
     "migrate": "node scripts/migrate.js",
     "db:status": "node scripts/dbStatus.js",
@@ -21,7 +22,14 @@
   "private": true,
   "dependencies": {
     "dotenv": "^18.0.7",
+    "exceljs": "^4.4.0",
     "express": "^5.2.1",
+    "pdfkit": "^0.20.2",
     "pg": "^8.23.1"
+  },
+  "overrides": {
+    "exceljs": {
+      "uuid": "11.1.1"
+    }
   }
 }

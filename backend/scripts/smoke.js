@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import pool from '../src/config/db.js';
 import { createApp } from '../server.js';
+import { readdir } from 'node:fs/promises';
 
 let server;
 try {
@@ -16,8 +17,9 @@ try {
   assert.equal((await fetch(root + '/api/requests')).status, 401);
   console.log('PASS unauthenticated requests are blocked');
   const result = await pool.query("SELECT filename FROM schema_migrations ORDER BY filename");
-  assert.equal(result.rows.length, 5);
-  console.log('PASS local schema migration ledger contains 001-005');
+  const expected = (await readdir(new URL('../../database/migrations/', import.meta.url))).filter(name => /^\d{3}_.+\.sql$/.test(name)).sort();
+  for (const filename of expected) assert.ok(result.rows.some(row => row.filename === filename), `Missing migration: ${filename}`);
+  console.log(`PASS local schema ledger contains all ${expected.length} repository migrations`);
 } catch (error) { console.error(error.message); process.exitCode = 1; }
 finally {
   if (server) await new Promise(resolve => server.close(resolve));
