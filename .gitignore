@@ -152,3 +152,5 @@ vite.config.ts.timestamp-*
 /docs/frontend-evidence/remote-demo-*.png
 
 uploads/pod/
+backend/uploads/
+backend/scripts/check-tables.js
