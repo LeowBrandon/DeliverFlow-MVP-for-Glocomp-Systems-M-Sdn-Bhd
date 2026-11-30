@@ -6,6 +6,11 @@ It does not replace the current router or POD services with the older branch.
 SO/PO/DO snapshots, batch weights/packages, partial completion notifications,
 shared-trip capacity and Management-controlled schedule changes are retained.
 
+Follow-up source reviewed: `feature/driver-pod` at `cadfa7b`. The UAT
+integration uses `codex/glocomp-business-data` as the baseline and adapts
+driver branding, installation guidance, session expiry feedback and upload
+retry. The driver gateway continues to use the existing route paths.
+
 ## Database
 
 New additive migration: `026_driver_sessions.sql`. Existing migration
@@ -26,6 +31,12 @@ npm.cmd run migrate
 The migration has been exercised in isolated test schemas. Applying code or
 committing it does not apply the migration to the business database or demo.
 
+The follow-up adds no database migration. The live feature branch's driver
+017 has the same SQL as 026. Its recipient-phone 018 imposes a rule on
+historical completed POD rows. A mandatory recipient name and phone would
+require an agreed rule for both staff and driver POD, plus an upgrade plan for
+existing rows. Verify the target database's migration ledger before rollout.
+
 ## Login and access
 
 - Logistics, Management and Admin: `POST /api/drivers/:id/login-link` with a staff
@@ -39,12 +50,14 @@ committing it does not apply the migration to the business database or demo.
   a configured HTTPS public origin. Session/link values are stored only as hashes.
 - Configure `PUBLIC_BASE_URL` for the externally reachable HTTPS origin.
   Optional settings: `DRIVER_LOGIN_TTL_MINUTES`, `DRIVER_SESSION_TTL_HOURS`.
+  The session setting permits up to 720 hours. Confirm the UAT session policy
+  before configuring a 30-day session.
 - `POST /api/drivers/:id/revoke-sessions` is staff-only. Lost-phone revocation
   invalidates existing sessions, unused login/POD links and legacy bearer tokens
   for that driver. Resource deactivation, phone changes and Admin role/status
   changes also revoke old access; reactivation never revives it. Logistics must
   issue fresh links when access is restored. Logout affects the current session
-  only and does not rotate the independent WhatsApp delivery link.
+  only. The independently issued job-specific POD link keeps its own lifecycle.
 - Today's date and delivery tabs use Malaysia time. Drivers only see assigned
   deliveries; prices, rule snapshots and internal storage keys are excluded.
 
@@ -56,10 +69,11 @@ mutation transactions, after the scheduling lock, to reject stale ownership.
 
 ## POD and PWA
 
-The same protected form and services support both session and WhatsApp access.
-Opening an assigned delivery does not generate, rotate or revoke its WhatsApp
-link. Closing an attempt invalidates remaining links. Concurrent submissions
-create one attempt and one completion notification.
+The same protected form and services support the driver session,
+per-delivery POD links and Logistics submission. The external carrier job
+link and staff submission remain supported. Closing an attempt invalidates
+remaining links. Concurrent submissions create one attempt and one completion
+notification. WhatsApp delivery is outside the current UAT scope.
 
 R054: successful completion requires an uploaded JPEG/PNG photo for this schedule.
 No photos, videos only, deleted photos and another delivery's photos do not
@@ -74,6 +88,12 @@ customer deliveries, credentials, media or API responses. Submission/uploading
 requires Internet. Real Android/iOS installation and camera behaviour remain
 device UAT, not proven by server tests.
 
+The shared form keeps failed uploads in memory and lets the user retry a
+temporary failure per file. An uncertain response prompts the user to check
+whether the server received the attachment before retrying. Invalid files
+can be dismissed and reselected. Refreshing the form reloads server-confirmed
+pending evidence.
+
 ## UAT checklist
 
 1. Issue a login link to a driver with a saved phone, open it once and verify
@@ -81,16 +101,17 @@ device UAT, not proven by server tests.
 2. Open a listed delivery without a staff token. Verify customer/address,
    SO/PO/DO and this batch's weight/packages. Another driver cannot open it.
 3. Complete without a photo, with video only, and after removing the last photo:
-   each is rejected without closing the attempt or consuming the WhatsApp link.
+   each is rejected without closing the attempt or consuming its POD link.
 4. Upload a photo, reload the form and verify the pending attachment remains
    visible. Complete it and check immutable order snapshots, correct batch
    progress and the requester's completion notification.
-5. Submit through session and WhatsApp concurrently: exactly one succeeds.
+5. Submit through a session and a per-delivery POD link concurrently: exactly one succeeds.
    Closed history is read-only and submitted evidence cannot be removed.
 6. Check expired login/session, logout, lost-phone revocation and driver
    deactivation/reactivation. Old access must remain invalid.
 7. On real devices, verify installation, camera/gallery/video, upload limits,
-   denied GPS and reconnect behaviour. No offline delivery submission is claimed.
+   denied GPS and reconnect behaviour. Check that only the failed file is
+   retried after reconnecting. Submission requires internet access.
 
 The isolated `remoteDemo` launcher enables the new DRIVER app shortcut. It
 reuses/provisions an assigned synthetic delivery, issues a single-use driver

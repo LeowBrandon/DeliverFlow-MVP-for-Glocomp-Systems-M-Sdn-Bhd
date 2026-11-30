@@ -4,6 +4,7 @@ export function mountPodForm(root,{PATH,SESSION_MODE=false,AUTH_HEADERS={},initi
       const msg=root.querySelector('#msg'),media=root.querySelector('#media');
       const notify=(text,ok)=>{if(!active)return;msg.className='msg '+(ok?'ok':'err');msg.textContent=text;msg.style.display='block';msg.scrollIntoView({block:'nearest'})};
       const items=initial.map(item=>({...item}));
+      const failedUploads=new Map();
       let position=null,pendingUploads=0,submitting=false,active=true;
       const sync=()=>{
         if(!active)return;
@@ -30,40 +31,85 @@ export function mountPodForm(root,{PATH,SESSION_MODE=false,AUTH_HEADERS={},initi
           };
           li.appendChild(button);media.appendChild(li);
         }
+        for(const [file,failure] of failedUploads){
+          const li=document.createElement('li');
+          const label=document.createElement('span');label.className='filename';label.textContent=file.name+' — '+failure.message;li.appendChild(label);
+          if(failure.retryable){
+            const retry=document.createElement('button');retry.type='button';retry.className='rm';retry.textContent='Retry upload';
+            retry.onclick=()=>{
+              if(submitting||pendingUploads||!active)return;
+              if(failure.uncertain&&!window.confirm('The server may already have received this file. Cancel and reload to check whether it is already attached if you are unsure. Retry upload?'))return;
+              return uploadFiles([file]);
+            };
+            li.appendChild(retry);
+          }
+          const dismiss=document.createElement('button');dismiss.type='button';dismiss.className='rm';dismiss.textContent='Dismiss';
+          dismiss.onclick=()=>{if(!pendingUploads&&!submitting&&active){failedUploads.delete(file);render();sync();}};
+          li.appendChild(dismiss);media.appendChild(li);
+        }
       };
       render();sync();
       if(navigator.geolocation){navigator.geolocation.getCurrentPosition(
         p=>{if(!active)return;position=p.coords;root.querySelector('#geo').textContent='Location captured (accuracy '+Math.round(p.coords.accuracy)+' m).'},
         ()=>{if(!active)return;root.querySelector('#geo').textContent='Location not available — you can still submit.';},{timeout:8000});}
       async function upload(input){
-        if(submitting||pendingUploads) return;
+        if(submitting||pendingUploads||!active) return;
         const selected=Array.from(input.files);
+        input.value='';
+        return uploadFiles(selected);
+      }
+      async function uploadFiles(selected){
+        if(!selected.length)return;
         pendingUploads++;
         sync();
-        for(const f of selected){
-          notify('Uploading '+f.name+'… Please wait.',true);
-          try{
-            const r=await fetcher(PATH+(SESSION_MODE?'/media':f.type.startsWith('video')?'/videos':'/photos'),{method:'POST',headers:{...AUTH_HEADERS,'Content-Type':'application/octet-stream'},body:f});
-            const data=await r.json();
-            if(!r.ok) throw Error(data.error||'Upload failed');
+        try{
+          for(const f of selected){
             if(!active)return;
-            items.push({id:data.id,kind:data.media_kind,name:f.name,size:data.byte_size,preview:data.media_kind==='PHOTO'?URL.createObjectURL(f):null});
-            render();sync();notify('Uploaded. Check your attachment before submitting.',true);
-          }catch(e){notify(e.message,false);}
+            failedUploads.delete(f);
+            notify('Uploading '+f.name+'… Please wait.',true);
+            if(navigator.onLine===false){
+              failedUploads.set(f,{message:'Offline. Reconnect and retry.',retryable:true});
+              continue;
+            }
+            try{
+              const r=await fetcher(PATH+(SESSION_MODE?'/media':f.type.startsWith('video')?'/videos':'/photos'),{method:'POST',headers:{...AUTH_HEADERS,'Content-Type':'application/octet-stream'},body:f});
+              if(!active)return;
+              if(!r.ok){
+                const data=await r.json().catch(()=>null);
+                if(!active)return;
+                failedUploads.set(f,{
+                  message:r.status>=500?'Upload could not be confirmed.':data?.error||'Upload failed.',
+                  retryable:r.status===429||r.status>=500,
+                  uncertain:r.status>=500
+                });
+                continue;
+              }
+              const data=await r.json();
+              if(!active)return;
+              items.push({id:data.id,kind:data.media_kind,name:f.name,size:data.byte_size,preview:data.media_kind==='PHOTO'?URL.createObjectURL(f):null});
+            }catch{
+              if(!active)return;
+              failedUploads.set(f,{message:'Upload could not be confirmed.',retryable:true,uncertain:true});
+            }
+          }
+          render();
+          if(failedUploads.size)notify('Check the files below. Retry or dismiss the files that did not upload.',false);
+          else notify('Uploaded. Check your attachment before submitting.',true);
+        }finally{
+          pendingUploads--;
+          sync();
         }
-        input.value='';
-        pendingUploads--;
-        sync();
       }
       root.querySelector('#file').onchange=e=>upload(e.target);
       root.querySelector('#camera').onchange=e=>upload(e.target);
       root.querySelector('#videos').onchange=e=>upload(e.target);
-      const release=()=>{active=false;for(const item of items) if(item.preview?.startsWith('blob:')) URL.revokeObjectURL(item.preview);};
+      const release=()=>{active=false;failedUploads.clear();for(const item of items) if(item.preview?.startsWith('blob:')) URL.revokeObjectURL(item.preview);};
       window.addEventListener('pagehide',release);
       if(serviceWorker&&'serviceWorker' in navigator) navigator.serviceWorker.register(SESSION_MODE?'/api/driver/sw.js':'/pod/sw.js',{scope:SESSION_MODE?'/api/driver/':'/pod/'}).catch(()=>{});
       const send=async(payload)=>{
         if(pendingUploads||submitting) return notify('Wait for file operations to finish.',false);
         if(payload.outcome==='COMPLETED'&&!items.some(item=>item.kind==='PHOTO'))return notify('Upload at least one POD photo before completing this delivery.',false);
+        if(payload.outcome==='COMPLETED'&&failedUploads.size)return notify('Retry or dismiss the failed uploads before completing this delivery.',false);
         if(!window.confirm(payload.outcome==='COMPLETED'?'Confirm delivery completed? Check the order and attachments. This closes the delivery link.':'Record a failed delivery? This closes the delivery link.')) return;
         submitting=true;sync();notify('Sending…',true);
         try{

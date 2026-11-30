@@ -75,8 +75,18 @@ test('Driver app: sessions, protected pages, shared POD transactions and require
     new Script(/<script nonce="[^"]+">([\s\S]*?)<\/script>/.exec(html)[1]);
     if(path.endsWith('/page')){assert.match(html,/SO-DRIVER-/);assert.match(html,/PO-DRIVER-/);assert.match(html,/DO-DRIVER-/);assert.match(html,/2 × BX/);assert.ok(!html.includes('Driver app <test>'));}
    }
-   const manifest=await j('/api/driver/manifest.webmanifest');assert.equal(manifest.scope,'/api/driver/');
-   for(const icon of manifest.icons)await request(icon.src);
+   const manifest=await j('/api/driver/manifest.webmanifest');
+   assert.equal(manifest.scope,'/api/driver/');
+   assert.equal(manifest.start_url,'/api/driver/app');
+   assert.deepEqual(manifest.icons.map(icon=>icon.sizes),['192x192','512x512']);
+   for(const icon of manifest.icons){
+    const res=await request(icon.src);
+    assert.match(res.headers.get('content-type'),/^image\/png/);
+    const img=Buffer.from(await res.arrayBuffer()),size=Number(icon.sizes.split('x')[0]);
+    assert.equal(img.subarray(0,8).toString('hex'),'89504e470d0a1a0a');
+    assert.equal(img.readUInt32BE(16),size);
+    assert.equal(img.readUInt32BE(20),size);
+   }
    const sw=await (await request('/api/driver/sw.js')).text();assert.ok(!sw.includes('cache.put'));new Script(sw);
    await request(api(f)+'/page',{},401);await request(api(f)+'/page',{cookie:cookieB},404);
   });
