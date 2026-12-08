@@ -1,0 +1,1970 @@
+[
+  {
+    "sha": "2a5bb73cf602c9488c75b55cba1df58de332b137",
+    "node_id": "C_kwDOUik1qNoAKDJhNWJiNzNjZjYwMmM5NDg4Yzc1YjU1Y2JhMWRmNThkZTMzMmIxMzc",
+    "commit": {
+      "author": {
+        "name": "Loi Teck Shen",
+        "email": "Shenloiteck@gmail.com",
+        "date": "2026-10-19T07:21:46Z"
+      },
+      "committer": {
+        "name": "Loi Teck Shen",
+        "email": "Shenloiteck@gmail.com",
+        "date": "2026-10-19T07:21:46Z"
+      },
+      "message": "feat: integrate Glocomp portal with weekly availability and scheduling",
+      "tree": {
+        "sha": "bbe581e58dc07ac92d0119657453e155e9e13c38",
+        "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/trees/bbe581e58dc07ac92d0119657453e155e9e13c38"
+      },
+      "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/commits/2a5bb73cf602c9488c75b55cba1df58de332b137",
+      "comment_count": 0,
+      "verification": {
+        "verified": false,
+        "reason": "unsigned",
+        "signature": null,
+        "payload": null,
+        "verified_at": null
+      }
+    },
+    "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/commits/2a5bb73cf602c9488c75b55cba1df58de332b137",
+    "html_url": "https://github.com/LOITECKSHEN/deliverflow/commit/2a5bb73cf602c9488c75b55cba1df58de332b137",
+    "comments_url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/commits/2a5bb73cf602c9488c75b55cba1df58de332b137/comments",
+    "author": {
+      "login": "LOITECKSHEN",
+      "id": 203442919,
+      "node_id": "U_kgDODCBK5w",
+      "avatar_url": "https://avatars.githubusercontent.com/u/203442919?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/LOITECKSHEN",
+      "html_url": "https://github.com/LOITECKSHEN",
+      "followers_url": "https://api.github.com/users/LOITECKSHEN/followers",
+      "following_url": "https://api.github.com/users/LOITECKSHEN/following{/other_user}",
+      "gists_url": "https://api.github.com/users/LOITECKSHEN/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/LOITECKSHEN/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/LOITECKSHEN/subscriptions",
+      "organizations_url": "https://api.github.com/users/LOITECKSHEN/orgs",
+      "repos_url": "https://api.github.com/users/LOITECKSHEN/repos",
+      "events_url": "https://api.github.com/users/LOITECKSHEN/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/LOITECKSHEN/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "committer": {
+      "login": "LOITECKSHEN",
+      "id": 203442919,
+      "node_id": "U_kgDODCBK5w",
+      "avatar_url": "https://avatars.githubusercontent.com/u/203442919?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/LOITECKSHEN",
+      "html_url": "https://github.com/LOITECKSHEN",
+      "followers_url": "https://api.github.com/users/LOITECKSHEN/followers",
+      "following_url": "https://api.github.com/users/LOITECKSHEN/following{/other_user}",
+      "gists_url": "https://api.github.com/users/LOITECKSHEN/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/LOITECKSHEN/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/LOITECKSHEN/subscriptions",
+      "organizations_url": "https://api.github.com/users/LOITECKSHEN/orgs",
+      "repos_url": "https://api.github.com/users/LOITECKSHEN/repos",
+      "events_url": "https://api.github.com/users/LOITECKSHEN/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/LOITECKSHEN/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "parents": [
+      {
+        "sha": "7bbab6c21046e6ad0da318971e1ba1f02f94edcb",
+        "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/commits/7bbab6c21046e6ad0da318971e1ba1f02f94edcb",
+        "html_url": "https://github.com/LOITECKSHEN/deliverflow/commit/7bbab6c21046e6ad0da318971e1ba1f02f94edcb"
+      }
+    ]
+  },
+  {
+    "sha": "7fb1d4c25f03a9de79c372a0f41827555e2a69cb",
+    "node_id": "C_kwDOUik1qNoAKDdmYjFkNGMyNWYwM2E5ZGU3OWMzNzJhMGY0MTgyNzU1NWUyYTY5Y2I",
+    "commit": {
+      "author": {
+        "name": "Loi Teck Shen",
+        "email": "Shenloiteck@gmail.com",
+        "date": "2026-10-20T17:05:07Z"
+      },
+      "committer": {
+        "name": "Loi Teck Shen",
+        "email": "Shenloiteck@gmail.com",
+        "date": "2026-10-20T17:05:07Z"
+      },
+      "message": "feat: add Glocomp business catalog and package details",
+      "tree": {
+        "sha": "7f2ec75f7e17503d518156d2856d1d7542ff2520",
+        "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/trees/7f2ec75f7e17503d518156d2856d1d7542ff2520"
+      },
+      "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/commits/7fb1d4c25f03a9de79c372a0f41827555e2a69cb",
+      "comment_count": 0,
+      "verification": {
+        "verified": false,
+        "reason": "unsigned",
+        "signature": null,
+        "payload": null,
+        "verified_at": null
+      }
+    },
+    "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/commits/7fb1d4c25f03a9de79c372a0f41827555e2a69cb",
+    "html_url": "https://github.com/LOITECKSHEN/deliverflow/commit/7fb1d4c25f03a9de79c372a0f41827555e2a69cb",
+    "comments_url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/commits/7fb1d4c25f03a9de79c372a0f41827555e2a69cb/comments",
+    "author": {
+      "login": "LOITECKSHEN",
+      "id": 203442919,
+      "node_id": "U_kgDODCBK5w",
+      "avatar_url": "https://avatars.githubusercontent.com/u/203442919?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/LOITECKSHEN",
+      "html_url": "https://github.com/LOITECKSHEN",
+      "followers_url": "https://api.github.com/users/LOITECKSHEN/followers",
+      "following_url": "https://api.github.com/users/LOITECKSHEN/following{/other_user}",
+      "gists_url": "https://api.github.com/users/LOITECKSHEN/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/LOITECKSHEN/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/LOITECKSHEN/subscriptions",
+      "organizations_url": "https://api.github.com/users/LOITECKSHEN/orgs",
+      "repos_url": "https://api.github.com/users/LOITECKSHEN/repos",
+      "events_url": "https://api.github.com/users/LOITECKSHEN/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/LOITECKSHEN/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "committer": {
+      "login": "LOITECKSHEN",
+      "id": 203442919,
+      "node_id": "U_kgDODCBK5w",
+      "avatar_url": "https://avatars.githubusercontent.com/u/203442919?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/LOITECKSHEN",
+      "html_url": "https://github.com/LOITECKSHEN",
+      "followers_url": "https://api.github.com/users/LOITECKSHEN/followers",
+      "following_url": "https://api.github.com/users/LOITECKSHEN/following{/other_user}",
+      "gists_url": "https://api.github.com/users/LOITECKSHEN/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/LOITECKSHEN/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/LOITECKSHEN/subscriptions",
+      "organizations_url": "https://api.github.com/users/LOITECKSHEN/orgs",
+      "repos_url": "https://api.github.com/users/LOITECKSHEN/repos",
+      "events_url": "https://api.github.com/users/LOITECKSHEN/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/LOITECKSHEN/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "parents": [
+      {
+        "sha": "2a5bb73cf602c9488c75b55cba1df58de332b137",
+        "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/commits/2a5bb73cf602c9488c75b55cba1df58de332b137",
+        "html_url": "https://github.com/LOITECKSHEN/deliverflow/commit/2a5bb73cf602c9488c75b55cba1df58de332b137"
+      }
+    ]
+  },
+  {
+    "sha": "42049b90eb3b8623c3096cd05f23b117c2ea2152",
+    "node_id": "C_kwDOUik1qNoAKDQyMDQ5YjkwZWIzYjg2MjNjMzA5NmNkMDVmMjNiMTE3YzJlYTIxNTI",
+    "commit": {
+      "author": {
+        "name": "Loi Teck Shen",
+        "email": "Shenloiteck@gmail.com",
+        "date": "2026-10-21T04:28:11Z"
+      },
+      "committer": {
+        "name": "Loi Teck Shen",
+        "email": "Shenloiteck@gmail.com",
+        "date": "2026-10-21T04:28:11Z"
+      },
+      "message": "feat: add management reports and isolated UAT demo",
+      "tree": {
+        "sha": "bcbfb1dbe90d11b778a3912200496f128224a9b0",
+        "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/trees/bcbfb1dbe90d11b778a3912200496f128224a9b0"
+      },
+      "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/commits/42049b90eb3b8623c3096cd05f23b117c2ea2152",
+      "comment_count": 0,
+      "verification": {
+        "verified": false,
+        "reason": "unsigned",
+        "signature": null,
+        "payload": null,
+        "verified_at": null
+      }
+    },
+    "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/commits/42049b90eb3b8623c3096cd05f23b117c2ea2152",
+    "html_url": "https://github.com/LOITECKSHEN/deliverflow/commit/42049b90eb3b8623c3096cd05f23b117c2ea2152",
+    "comments_url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/commits/42049b90eb3b8623c3096cd05f23b117c2ea2152/comments",
+    "author": {
+      "login": "LOITECKSHEN",
+      "id": 203442919,
+      "node_id": "U_kgDODCBK5w",
+      "avatar_url": "https://avatars.githubusercontent.com/u/203442919?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/LOITECKSHEN",
+      "html_url": "https://github.com/LOITECKSHEN",
+      "followers_url": "https://api.github.com/users/LOITECKSHEN/followers",
+      "following_url": "https://api.github.com/users/LOITECKSHEN/following{/other_user}",
+      "gists_url": "https://api.github.com/users/LOITECKSHEN/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/LOITECKSHEN/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/LOITECKSHEN/subscriptions",
+      "organizations_url": "https://api.github.com/users/LOITECKSHEN/orgs",
+      "repos_url": "https://api.github.com/users/LOITECKSHEN/repos",
+      "events_url": "https://api.github.com/users/LOITECKSHEN/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/LOITECKSHEN/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "committer": {
+      "login": "LOITECKSHEN",
+      "id": 203442919,
+      "node_id": "U_kgDODCBK5w",
+      "avatar_url": "https://avatars.githubusercontent.com/u/203442919?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/LOITECKSHEN",
+      "html_url": "https://github.com/LOITECKSHEN",
+      "followers_url": "https://api.github.com/users/LOITECKSHEN/followers",
+      "following_url": "https://api.github.com/users/LOITECKSHEN/following{/other_user}",
+      "gists_url": "https://api.github.com/users/LOITECKSHEN/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/LOITECKSHEN/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/LOITECKSHEN/subscriptions",
+      "organizations_url": "https://api.github.com/users/LOITECKSHEN/orgs",
+      "repos_url": "https://api.github.com/users/LOITECKSHEN/repos",
+      "events_url": "https://api.github.com/users/LOITECKSHEN/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/LOITECKSHEN/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "parents": [
+      {
+        "sha": "7fb1d4c25f03a9de79c372a0f41827555e2a69cb",
+        "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/commits/7fb1d4c25f03a9de79c372a0f41827555e2a69cb",
+        "html_url": "https://github.com/LOITECKSHEN/deliverflow/commit/7fb1d4c25f03a9de79c372a0f41827555e2a69cb"
+      }
+    ]
+  },
+  {
+    "sha": "fcf9e5f1dfef77153bf3ef1db046589c50544329",
+    "node_id": "C_kwDOUik1qNoAKGZjZjllNWYxZGZlZjc3MTUzYmYzZWYxZGIwNDY1ODljNTA1NDQzMjk",
+    "commit": {
+      "author": {
+        "name": "Loi Teck Shen",
+        "email": "Shenloiteck@gmail.com",
+        "date": "2026-10-21T04:28:53Z"
+      },
+      "committer": {
+        "name": "Loi Teck Shen",
+        "email": "Shenloiteck@gmail.com",
+        "date": "2026-10-21T04:28:53Z"
+      },
+      "message": "docs: add production architecture and deployment diagrams",
+      "tree": {
+        "sha": "7a357b20ef02602ea1f0d28214fd4f9d63df3fcd",
+        "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/trees/7a357b20ef02602ea1f0d28214fd4f9d63df3fcd"
+      },
+      "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/commits/fcf9e5f1dfef77153bf3ef1db046589c50544329",
+      "comment_count": 0,
+      "verification": {
+        "verified": false,
+        "reason": "unsigned",
+        "signature": null,
+        "payload": null,
+        "verified_at": null
+      }
+    },
+    "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/commits/fcf9e5f1dfef77153bf3ef1db046589c50544329",
+    "html_url": "https://github.com/LOITECKSHEN/deliverflow/commit/fcf9e5f1dfef77153bf3ef1db046589c50544329",
+    "comments_url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/commits/fcf9e5f1dfef77153bf3ef1db046589c50544329/comments",
+    "author": {
+      "login": "LOITECKSHEN",
+      "id": 203442919,
+      "node_id": "U_kgDODCBK5w",
+      "avatar_url": "https://avatars.githubusercontent.com/u/203442919?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/LOITECKSHEN",
+      "html_url": "https://github.com/LOITECKSHEN",
+      "followers_url": "https://api.github.com/users/LOITECKSHEN/followers",
+      "following_url": "https://api.github.com/users/LOITECKSHEN/following{/other_user}",
+      "gists_url": "https://api.github.com/users/LOITECKSHEN/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/LOITECKSHEN/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/LOITECKSHEN/subscriptions",
+      "organizations_url": "https://api.github.com/users/LOITECKSHEN/orgs",
+      "repos_url": "https://api.github.com/users/LOITECKSHEN/repos",
+      "events_url": "https://api.github.com/users/LOITECKSHEN/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/LOITECKSHEN/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "committer": {
+      "login": "LOITECKSHEN",
+      "id": 203442919,
+      "node_id": "U_kgDODCBK5w",
+      "avatar_url": "https://avatars.githubusercontent.com/u/203442919?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/LOITECKSHEN",
+      "html_url": "https://github.com/LOITECKSHEN",
+      "followers_url": "https://api.github.com/users/LOITECKSHEN/followers",
+      "following_url": "https://api.github.com/users/LOITECKSHEN/following{/other_user}",
+      "gists_url": "https://api.github.com/users/LOITECKSHEN/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/LOITECKSHEN/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/LOITECKSHEN/subscriptions",
+      "organizations_url": "https://api.github.com/users/LOITECKSHEN/orgs",
+      "repos_url": "https://api.github.com/users/LOITECKSHEN/repos",
+      "events_url": "https://api.github.com/users/LOITECKSHEN/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/LOITECKSHEN/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "parents": [
+      {
+        "sha": "42049b90eb3b8623c3096cd05f23b117c2ea2152",
+        "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/commits/42049b90eb3b8623c3096cd05f23b117c2ea2152",
+        "html_url": "https://github.com/LOITECKSHEN/deliverflow/commit/42049b90eb3b8623c3096cd05f23b117c2ea2152"
+      }
+    ]
+  },
+  {
+    "sha": "84b19ff0eb8306108a3102805ce00a370958a5b0",
+    "node_id": "C_kwDOUik1qNoAKDg0YjE5ZmYwZWI4MzA2MTA4YTMxMDI4MDVjZTAwYTM3MDk1OGE1YjA",
+    "commit": {
+      "author": {
+        "name": "Loi Teck Shen",
+        "email": "Shenloiteck@gmail.com",
+        "date": "2026-10-21T05:37:04Z"
+      },
+      "committer": {
+        "name": "Loi Teck Shen",
+        "email": "Shenloiteck@gmail.com",
+        "date": "2026-10-21T05:37:04Z"
+      },
+      "message": "fix: use canonical driver contacts after migration 012",
+      "tree": {
+        "sha": "1ea213b7709542d1c6c5d592b147dd5c074b95ce",
+        "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/trees/1ea213b7709542d1c6c5d592b147dd5c074b95ce"
+      },
+      "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/commits/84b19ff0eb8306108a3102805ce00a370958a5b0",
+      "comment_count": 0,
+      "verification": {
+        "verified": false,
+        "reason": "unsigned",
+        "signature": null,
+        "payload": null,
+        "verified_at": null
+      }
+    },
+    "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/commits/84b19ff0eb8306108a3102805ce00a370958a5b0",
+    "html_url": "https://github.com/LOITECKSHEN/deliverflow/commit/84b19ff0eb8306108a3102805ce00a370958a5b0",
+    "comments_url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/commits/84b19ff0eb8306108a3102805ce00a370958a5b0/comments",
+    "author": {
+      "login": "LOITECKSHEN",
+      "id": 203442919,
+      "node_id": "U_kgDODCBK5w",
+      "avatar_url": "https://avatars.githubusercontent.com/u/203442919?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/LOITECKSHEN",
+      "html_url": "https://github.com/LOITECKSHEN",
+      "followers_url": "https://api.github.com/users/LOITECKSHEN/followers",
+      "following_url": "https://api.github.com/users/LOITECKSHEN/following{/other_user}",
+      "gists_url": "https://api.github.com/users/LOITECKSHEN/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/LOITECKSHEN/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/LOITECKSHEN/subscriptions",
+      "organizations_url": "https://api.github.com/users/LOITECKSHEN/orgs",
+      "repos_url": "https://api.github.com/users/LOITECKSHEN/repos",
+      "events_url": "https://api.github.com/users/LOITECKSHEN/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/LOITECKSHEN/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "committer": {
+      "login": "LOITECKSHEN",
+      "id": 203442919,
+      "node_id": "U_kgDODCBK5w",
+      "avatar_url": "https://avatars.githubusercontent.com/u/203442919?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/LOITECKSHEN",
+      "html_url": "https://github.com/LOITECKSHEN",
+      "followers_url": "https://api.github.com/users/LOITECKSHEN/followers",
+      "following_url": "https://api.github.com/users/LOITECKSHEN/following{/other_user}",
+      "gists_url": "https://api.github.com/users/LOITECKSHEN/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/LOITECKSHEN/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/LOITECKSHEN/subscriptions",
+      "organizations_url": "https://api.github.com/users/LOITECKSHEN/orgs",
+      "repos_url": "https://api.github.com/users/LOITECKSHEN/repos",
+      "events_url": "https://api.github.com/users/LOITECKSHEN/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/LOITECKSHEN/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "parents": [
+      {
+        "sha": "fcf9e5f1dfef77153bf3ef1db046589c50544329",
+        "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/commits/fcf9e5f1dfef77153bf3ef1db046589c50544329",
+        "html_url": "https://github.com/LOITECKSHEN/deliverflow/commit/fcf9e5f1dfef77153bf3ef1db046589c50544329"
+      }
+    ]
+  },
+  {
+    "sha": "a43df04700b2999047f7a72d2aa18a4558c7740b",
+    "node_id": "C_kwDOUik1qNoAKGE0M2RmMDQ3MDBiMjk5OTA0N2Y3YTcyZDJhYTE4YTQ1NThjNzc0MGI",
+    "commit": {
+      "author": {
+        "name": "Loi Teck Shen",
+        "email": "Shenloiteck@gmail.com",
+        "date": "2026-10-23T12:30:43Z"
+      },
+      "committer": {
+        "name": "Loi Teck Shen",
+        "email": "Shenloiteck@gmail.com",
+        "date": "2026-10-23T12:30:43Z"
+      },
+      "message": "feat: move packaging entry to Logistics review",
+      "tree": {
+        "sha": "1d298e5347a9b1cf49baf7c6c4cc043b3baf0082",
+        "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/trees/1d298e5347a9b1cf49baf7c6c4cc043b3baf0082"
+      },
+      "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/commits/a43df04700b2999047f7a72d2aa18a4558c7740b",
+      "comment_count": 0,
+      "verification": {
+        "verified": false,
+        "reason": "unsigned",
+        "signature": null,
+        "payload": null,
+        "verified_at": null
+      }
+    },
+    "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/commits/a43df04700b2999047f7a72d2aa18a4558c7740b",
+    "html_url": "https://github.com/LOITECKSHEN/deliverflow/commit/a43df04700b2999047f7a72d2aa18a4558c7740b",
+    "comments_url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/commits/a43df04700b2999047f7a72d2aa18a4558c7740b/comments",
+    "author": {
+      "login": "LOITECKSHEN",
+      "id": 203442919,
+      "node_id": "U_kgDODCBK5w",
+      "avatar_url": "https://avatars.githubusercontent.com/u/203442919?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/LOITECKSHEN",
+      "html_url": "https://github.com/LOITECKSHEN",
+      "followers_url": "https://api.github.com/users/LOITECKSHEN/followers",
+      "following_url": "https://api.github.com/users/LOITECKSHEN/following{/other_user}",
+      "gists_url": "https://api.github.com/users/LOITECKSHEN/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/LOITECKSHEN/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/LOITECKSHEN/subscriptions",
+      "organizations_url": "https://api.github.com/users/LOITECKSHEN/orgs",
+      "repos_url": "https://api.github.com/users/LOITECKSHEN/repos",
+      "events_url": "https://api.github.com/users/LOITECKSHEN/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/LOITECKSHEN/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "committer": {
+      "login": "LOITECKSHEN",
+      "id": 203442919,
+      "node_id": "U_kgDODCBK5w",
+      "avatar_url": "https://avatars.githubusercontent.com/u/203442919?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/LOITECKSHEN",
+      "html_url": "https://github.com/LOITECKSHEN",
+      "followers_url": "https://api.github.com/users/LOITECKSHEN/followers",
+      "following_url": "https://api.github.com/users/LOITECKSHEN/following{/other_user}",
+      "gists_url": "https://api.github.com/users/LOITECKSHEN/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/LOITECKSHEN/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/LOITECKSHEN/subscriptions",
+      "organizations_url": "https://api.github.com/users/LOITECKSHEN/orgs",
+      "repos_url": "https://api.github.com/users/LOITECKSHEN/repos",
+      "events_url": "https://api.github.com/users/LOITECKSHEN/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/LOITECKSHEN/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "parents": [
+      {
+        "sha": "84b19ff0eb8306108a3102805ce00a370958a5b0",
+        "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/commits/84b19ff0eb8306108a3102805ce00a370958a5b0",
+        "html_url": "https://github.com/LOITECKSHEN/deliverflow/commit/84b19ff0eb8306108a3102805ce00a370958a5b0"
+      }
+    ]
+  },
+  {
+    "sha": "25dfb57cccf565f6d7fc6bcc7b42717421d52dc1",
+    "node_id": "C_kwDOUik1qNoAKDI1ZGZiNTdjY2NmNTY1ZjZkN2ZjNmJjYzdiNDI3MTc0MjFkNTJkYzE",
+    "commit": {
+      "author": {
+        "name": "Loi Teck Shen",
+        "email": "Shenloiteck@gmail.com",
+        "date": "2026-10-23T12:48:05Z"
+      },
+      "committer": {
+        "name": "Loi Teck Shen",
+        "email": "Shenloiteck@gmail.com",
+        "date": "2026-10-23T12:48:05Z"
+      },
+      "message": "feat: add audited Admin user and access management",
+      "tree": {
+        "sha": "31806d94445c9b0587514f3c629010e27eda170a",
+        "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/trees/31806d94445c9b0587514f3c629010e27eda170a"
+      },
+      "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/commits/25dfb57cccf565f6d7fc6bcc7b42717421d52dc1",
+      "comment_count": 0,
+      "verification": {
+        "verified": false,
+        "reason": "unsigned",
+        "signature": null,
+        "payload": null,
+        "verified_at": null
+      }
+    },
+    "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/commits/25dfb57cccf565f6d7fc6bcc7b42717421d52dc1",
+    "html_url": "https://github.com/LOITECKSHEN/deliverflow/commit/25dfb57cccf565f6d7fc6bcc7b42717421d52dc1",
+    "comments_url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/commits/25dfb57cccf565f6d7fc6bcc7b42717421d52dc1/comments",
+    "author": {
+      "login": "LOITECKSHEN",
+      "id": 203442919,
+      "node_id": "U_kgDODCBK5w",
+      "avatar_url": "https://avatars.githubusercontent.com/u/203442919?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/LOITECKSHEN",
+      "html_url": "https://github.com/LOITECKSHEN",
+      "followers_url": "https://api.github.com/users/LOITECKSHEN/followers",
+      "following_url": "https://api.github.com/users/LOITECKSHEN/following{/other_user}",
+      "gists_url": "https://api.github.com/users/LOITECKSHEN/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/LOITECKSHEN/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/LOITECKSHEN/subscriptions",
+      "organizations_url": "https://api.github.com/users/LOITECKSHEN/orgs",
+      "repos_url": "https://api.github.com/users/LOITECKSHEN/repos",
+      "events_url": "https://api.github.com/users/LOITECKSHEN/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/LOITECKSHEN/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "committer": {
+      "login": "LOITECKSHEN",
+      "id": 203442919,
+      "node_id": "U_kgDODCBK5w",
+      "avatar_url": "https://avatars.githubusercontent.com/u/203442919?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/LOITECKSHEN",
+      "html_url": "https://github.com/LOITECKSHEN",
+      "followers_url": "https://api.github.com/users/LOITECKSHEN/followers",
+      "following_url": "https://api.github.com/users/LOITECKSHEN/following{/other_user}",
+      "gists_url": "https://api.github.com/users/LOITECKSHEN/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/LOITECKSHEN/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/LOITECKSHEN/subscriptions",
+      "organizations_url": "https://api.github.com/users/LOITECKSHEN/orgs",
+      "repos_url": "https://api.github.com/users/LOITECKSHEN/repos",
+      "events_url": "https://api.github.com/users/LOITECKSHEN/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/LOITECKSHEN/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "parents": [
+      {
+        "sha": "a43df04700b2999047f7a72d2aa18a4558c7740b",
+        "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/commits/a43df04700b2999047f7a72d2aa18a4558c7740b",
+        "html_url": "https://github.com/LOITECKSHEN/deliverflow/commit/a43df04700b2999047f7a72d2aa18a4558c7740b"
+      }
+    ]
+  },
+  {
+    "sha": "af4de05d5869866cfac0cd8a34a23903f8ad9308",
+    "node_id": "C_kwDOUik1qNoAKGFmNGRlMDVkNTg2OTg2NmNmYWMwY2Q4YTM0YTIzOTAzZjhhZDkzMDg",
+    "commit": {
+      "author": {
+        "name": "Loi Teck Shen",
+        "email": "Shenloiteck@gmail.com",
+        "date": "2026-10-23T14:33:26Z"
+      },
+      "committer": {
+        "name": "Loi Teck Shen",
+        "email": "Shenloiteck@gmail.com",
+        "date": "2026-10-23T14:33:26Z"
+      },
+      "message": "feat: add logistics allocation and driver POD UAT handoff",
+      "tree": {
+        "sha": "8dec4c4d6a75992c99e4f0765dd67d4a4142fd86",
+        "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/trees/8dec4c4d6a75992c99e4f0765dd67d4a4142fd86"
+      },
+      "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/commits/af4de05d5869866cfac0cd8a34a23903f8ad9308",
+      "comment_count": 0,
+      "verification": {
+        "verified": false,
+        "reason": "unsigned",
+        "signature": null,
+        "payload": null,
+        "verified_at": null
+      }
+    },
+    "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/commits/af4de05d5869866cfac0cd8a34a23903f8ad9308",
+    "html_url": "https://github.com/LOITECKSHEN/deliverflow/commit/af4de05d5869866cfac0cd8a34a23903f8ad9308",
+    "comments_url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/commits/af4de05d5869866cfac0cd8a34a23903f8ad9308/comments",
+    "author": {
+      "login": "LOITECKSHEN",
+      "id": 203442919,
+      "node_id": "U_kgDODCBK5w",
+      "avatar_url": "https://avatars.githubusercontent.com/u/203442919?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/LOITECKSHEN",
+      "html_url": "https://github.com/LOITECKSHEN",
+      "followers_url": "https://api.github.com/users/LOITECKSHEN/followers",
+      "following_url": "https://api.github.com/users/LOITECKSHEN/following{/other_user}",
+      "gists_url": "https://api.github.com/users/LOITECKSHEN/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/LOITECKSHEN/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/LOITECKSHEN/subscriptions",
+      "organizations_url": "https://api.github.com/users/LOITECKSHEN/orgs",
+      "repos_url": "https://api.github.com/users/LOITECKSHEN/repos",
+      "events_url": "https://api.github.com/users/LOITECKSHEN/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/LOITECKSHEN/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "committer": {
+      "login": "LOITECKSHEN",
+      "id": 203442919,
+      "node_id": "U_kgDODCBK5w",
+      "avatar_url": "https://avatars.githubusercontent.com/u/203442919?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/LOITECKSHEN",
+      "html_url": "https://github.com/LOITECKSHEN",
+      "followers_url": "https://api.github.com/users/LOITECKSHEN/followers",
+      "following_url": "https://api.github.com/users/LOITECKSHEN/following{/other_user}",
+      "gists_url": "https://api.github.com/users/LOITECKSHEN/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/LOITECKSHEN/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/LOITECKSHEN/subscriptions",
+      "organizations_url": "https://api.github.com/users/LOITECKSHEN/orgs",
+      "repos_url": "https://api.github.com/users/LOITECKSHEN/repos",
+      "events_url": "https://api.github.com/users/LOITECKSHEN/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/LOITECKSHEN/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "parents": [
+      {
+        "sha": "25dfb57cccf565f6d7fc6bcc7b42717421d52dc1",
+        "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/commits/25dfb57cccf565f6d7fc6bcc7b42717421d52dc1",
+        "html_url": "https://github.com/LOITECKSHEN/deliverflow/commit/25dfb57cccf565f6d7fc6bcc7b42717421d52dc1"
+      }
+    ]
+  },
+  {
+    "sha": "3d300436e02a69a5cf8e8e9624e4400a1be03c4d",
+    "node_id": "C_kwDOUik1qNoAKDNkMzAwNDM2ZTAyYTY5YTVjZjhlOGU5NjI0ZTQ0MDBhMWJlMDNjNGQ",
+    "commit": {
+      "author": {
+        "name": "Loi Teck Shen",
+        "email": "Shenloiteck@gmail.com",
+        "date": "2026-10-23T15:44:50Z"
+      },
+      "committer": {
+        "name": "Loi Teck Shen",
+        "email": "Shenloiteck@gmail.com",
+        "date": "2026-10-23T15:44:50Z"
+      },
+      "message": "feat: trace orders through POD and require Logistics priority review",
+      "tree": {
+        "sha": "cceef0752992a1a13deda8875b96439046d7aacb",
+        "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/trees/cceef0752992a1a13deda8875b96439046d7aacb"
+      },
+      "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/commits/3d300436e02a69a5cf8e8e9624e4400a1be03c4d",
+      "comment_count": 0,
+      "verification": {
+        "verified": false,
+        "reason": "unsigned",
+        "signature": null,
+        "payload": null,
+        "verified_at": null
+      }
+    },
+    "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/commits/3d300436e02a69a5cf8e8e9624e4400a1be03c4d",
+    "html_url": "https://github.com/LOITECKSHEN/deliverflow/commit/3d300436e02a69a5cf8e8e9624e4400a1be03c4d",
+    "comments_url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/commits/3d300436e02a69a5cf8e8e9624e4400a1be03c4d/comments",
+    "author": {
+      "login": "LOITECKSHEN",
+      "id": 203442919,
+      "node_id": "U_kgDODCBK5w",
+      "avatar_url": "https://avatars.githubusercontent.com/u/203442919?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/LOITECKSHEN",
+      "html_url": "https://github.com/LOITECKSHEN",
+      "followers_url": "https://api.github.com/users/LOITECKSHEN/followers",
+      "following_url": "https://api.github.com/users/LOITECKSHEN/following{/other_user}",
+      "gists_url": "https://api.github.com/users/LOITECKSHEN/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/LOITECKSHEN/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/LOITECKSHEN/subscriptions",
+      "organizations_url": "https://api.github.com/users/LOITECKSHEN/orgs",
+      "repos_url": "https://api.github.com/users/LOITECKSHEN/repos",
+      "events_url": "https://api.github.com/users/LOITECKSHEN/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/LOITECKSHEN/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "committer": {
+      "login": "LOITECKSHEN",
+      "id": 203442919,
+      "node_id": "U_kgDODCBK5w",
+      "avatar_url": "https://avatars.githubusercontent.com/u/203442919?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/LOITECKSHEN",
+      "html_url": "https://github.com/LOITECKSHEN",
+      "followers_url": "https://api.github.com/users/LOITECKSHEN/followers",
+      "following_url": "https://api.github.com/users/LOITECKSHEN/following{/other_user}",
+      "gists_url": "https://api.github.com/users/LOITECKSHEN/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/LOITECKSHEN/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/LOITECKSHEN/subscriptions",
+      "organizations_url": "https://api.github.com/users/LOITECKSHEN/orgs",
+      "repos_url": "https://api.github.com/users/LOITECKSHEN/repos",
+      "events_url": "https://api.github.com/users/LOITECKSHEN/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/LOITECKSHEN/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "parents": [
+      {
+        "sha": "af4de05d5869866cfac0cd8a34a23903f8ad9308",
+        "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/commits/af4de05d5869866cfac0cd8a34a23903f8ad9308",
+        "html_url": "https://github.com/LOITECKSHEN/deliverflow/commit/af4de05d5869866cfac0cd8a34a23903f8ad9308"
+      }
+    ]
+  },
+  {
+    "sha": "e39d9177e5a059c149f386ad8b5c7a22c03c0982",
+    "node_id": "C_kwDOUik1qNoAKGUzOWQ5MTc3ZTVhMDU5YzE0OWYzODZhZDhiNWM3YTIyYzAzYzA5ODI",
+    "commit": {
+      "author": {
+        "name": "Loi Teck Shen",
+        "email": "Shenloiteck@gmail.com",
+        "date": "2026-10-23T15:54:16Z"
+      },
+      "committer": {
+        "name": "Loi Teck Shen",
+        "email": "Shenloiteck@gmail.com",
+        "date": "2026-10-23T15:54:16Z"
+      },
+      "message": "feat: allow Management to review priority and urgency",
+      "tree": {
+        "sha": "3f432a43dcc57029ecef9a5386342490f793399f",
+        "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/trees/3f432a43dcc57029ecef9a5386342490f793399f"
+      },
+      "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/commits/e39d9177e5a059c149f386ad8b5c7a22c03c0982",
+      "comment_count": 0,
+      "verification": {
+        "verified": false,
+        "reason": "unsigned",
+        "signature": null,
+        "payload": null,
+        "verified_at": null
+      }
+    },
+    "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/commits/e39d9177e5a059c149f386ad8b5c7a22c03c0982",
+    "html_url": "https://github.com/LOITECKSHEN/deliverflow/commit/e39d9177e5a059c149f386ad8b5c7a22c03c0982",
+    "comments_url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/commits/e39d9177e5a059c149f386ad8b5c7a22c03c0982/comments",
+    "author": {
+      "login": "LOITECKSHEN",
+      "id": 203442919,
+      "node_id": "U_kgDODCBK5w",
+      "avatar_url": "https://avatars.githubusercontent.com/u/203442919?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/LOITECKSHEN",
+      "html_url": "https://github.com/LOITECKSHEN",
+      "followers_url": "https://api.github.com/users/LOITECKSHEN/followers",
+      "following_url": "https://api.github.com/users/LOITECKSHEN/following{/other_user}",
+      "gists_url": "https://api.github.com/users/LOITECKSHEN/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/LOITECKSHEN/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/LOITECKSHEN/subscriptions",
+      "organizations_url": "https://api.github.com/users/LOITECKSHEN/orgs",
+      "repos_url": "https://api.github.com/users/LOITECKSHEN/repos",
+      "events_url": "https://api.github.com/users/LOITECKSHEN/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/LOITECKSHEN/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "committer": {
+      "login": "LOITECKSHEN",
+      "id": 203442919,
+      "node_id": "U_kgDODCBK5w",
+      "avatar_url": "https://avatars.githubusercontent.com/u/203442919?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/LOITECKSHEN",
+      "html_url": "https://github.com/LOITECKSHEN",
+      "followers_url": "https://api.github.com/users/LOITECKSHEN/followers",
+      "following_url": "https://api.github.com/users/LOITECKSHEN/following{/other_user}",
+      "gists_url": "https://api.github.com/users/LOITECKSHEN/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/LOITECKSHEN/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/LOITECKSHEN/subscriptions",
+      "organizations_url": "https://api.github.com/users/LOITECKSHEN/orgs",
+      "repos_url": "https://api.github.com/users/LOITECKSHEN/repos",
+      "events_url": "https://api.github.com/users/LOITECKSHEN/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/LOITECKSHEN/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "parents": [
+      {
+        "sha": "3d300436e02a69a5cf8e8e9624e4400a1be03c4d",
+        "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/commits/3d300436e02a69a5cf8e8e9624e4400a1be03c4d",
+        "html_url": "https://github.com/LOITECKSHEN/deliverflow/commit/3d300436e02a69a5cf8e8e9624e4400a1be03c4d"
+      }
+    ]
+  },
+  {
+    "sha": "44af082e048e31793f0a41d3add749723994937b",
+    "node_id": "C_kwDOUik1qNoAKDQ0YWYwODJlMDQ4ZTMxNzkzZjBhNDFkM2FkZDc0OTcyMzk5NDkzN2I",
+    "commit": {
+      "author": {
+        "name": "Loi Teck Shen",
+        "email": "Shenloiteck@gmail.com",
+        "date": "2026-10-24T02:41:08Z"
+      },
+      "committer": {
+        "name": "Loi Teck Shen",
+        "email": "Shenloiteck@gmail.com",
+        "date": "2026-10-24T02:41:08Z"
+      },
+      "message": "feat: integrate driver media controls and secure PWA shell",
+      "tree": {
+        "sha": "d98df8aaa264325220ed3fe20d9fc2b3c12dff7b",
+        "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/trees/d98df8aaa264325220ed3fe20d9fc2b3c12dff7b"
+      },
+      "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/commits/44af082e048e31793f0a41d3add749723994937b",
+      "comment_count": 0,
+      "verification": {
+        "verified": false,
+        "reason": "unsigned",
+        "signature": null,
+        "payload": null,
+        "verified_at": null
+      }
+    },
+    "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/commits/44af082e048e31793f0a41d3add749723994937b",
+    "html_url": "https://github.com/LOITECKSHEN/deliverflow/commit/44af082e048e31793f0a41d3add749723994937b",
+    "comments_url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/commits/44af082e048e31793f0a41d3add749723994937b/comments",
+    "author": {
+      "login": "LOITECKSHEN",
+      "id": 203442919,
+      "node_id": "U_kgDODCBK5w",
+      "avatar_url": "https://avatars.githubusercontent.com/u/203442919?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/LOITECKSHEN",
+      "html_url": "https://github.com/LOITECKSHEN",
+      "followers_url": "https://api.github.com/users/LOITECKSHEN/followers",
+      "following_url": "https://api.github.com/users/LOITECKSHEN/following{/other_user}",
+      "gists_url": "https://api.github.com/users/LOITECKSHEN/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/LOITECKSHEN/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/LOITECKSHEN/subscriptions",
+      "organizations_url": "https://api.github.com/users/LOITECKSHEN/orgs",
+      "repos_url": "https://api.github.com/users/LOITECKSHEN/repos",
+      "events_url": "https://api.github.com/users/LOITECKSHEN/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/LOITECKSHEN/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "committer": {
+      "login": "LOITECKSHEN",
+      "id": 203442919,
+      "node_id": "U_kgDODCBK5w",
+      "avatar_url": "https://avatars.githubusercontent.com/u/203442919?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/LOITECKSHEN",
+      "html_url": "https://github.com/LOITECKSHEN",
+      "followers_url": "https://api.github.com/users/LOITECKSHEN/followers",
+      "following_url": "https://api.github.com/users/LOITECKSHEN/following{/other_user}",
+      "gists_url": "https://api.github.com/users/LOITECKSHEN/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/LOITECKSHEN/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/LOITECKSHEN/subscriptions",
+      "organizations_url": "https://api.github.com/users/LOITECKSHEN/orgs",
+      "repos_url": "https://api.github.com/users/LOITECKSHEN/repos",
+      "events_url": "https://api.github.com/users/LOITECKSHEN/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/LOITECKSHEN/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "parents": [
+      {
+        "sha": "e39d9177e5a059c149f386ad8b5c7a22c03c0982",
+        "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/commits/e39d9177e5a059c149f386ad8b5c7a22c03c0982",
+        "html_url": "https://github.com/LOITECKSHEN/deliverflow/commit/e39d9177e5a059c149f386ad8b5c7a22c03c0982"
+      }
+    ]
+  },
+  {
+    "sha": "5237b0aaca044c24b198e32cbf38995d427ee9ad",
+    "node_id": "C_kwDOUik1qNoAKDUyMzdiMGFhY2EwNDRjMjRiMTk4ZTMyY2JmMzg5OTVkNDI3ZWU5YWQ",
+    "commit": {
+      "author": {
+        "name": "Loi Teck Shen",
+        "email": "Shenloiteck@gmail.com",
+        "date": "2026-10-24T03:09:10Z"
+      },
+      "committer": {
+        "name": "Loi Teck Shen",
+        "email": "Shenloiteck@gmail.com",
+        "date": "2026-10-24T03:09:10Z"
+      },
+      "message": "feat: notify requesters of request amendments",
+      "tree": {
+        "sha": "10776341ed2fcc1ff0b4c9a585ccb02b34ed3772",
+        "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/trees/10776341ed2fcc1ff0b4c9a585ccb02b34ed3772"
+      },
+      "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/commits/5237b0aaca044c24b198e32cbf38995d427ee9ad",
+      "comment_count": 0,
+      "verification": {
+        "verified": false,
+        "reason": "unsigned",
+        "signature": null,
+        "payload": null,
+        "verified_at": null
+      }
+    },
+    "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/commits/5237b0aaca044c24b198e32cbf38995d427ee9ad",
+    "html_url": "https://github.com/LOITECKSHEN/deliverflow/commit/5237b0aaca044c24b198e32cbf38995d427ee9ad",
+    "comments_url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/commits/5237b0aaca044c24b198e32cbf38995d427ee9ad/comments",
+    "author": {
+      "login": "LOITECKSHEN",
+      "id": 203442919,
+      "node_id": "U_kgDODCBK5w",
+      "avatar_url": "https://avatars.githubusercontent.com/u/203442919?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/LOITECKSHEN",
+      "html_url": "https://github.com/LOITECKSHEN",
+      "followers_url": "https://api.github.com/users/LOITECKSHEN/followers",
+      "following_url": "https://api.github.com/users/LOITECKSHEN/following{/other_user}",
+      "gists_url": "https://api.github.com/users/LOITECKSHEN/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/LOITECKSHEN/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/LOITECKSHEN/subscriptions",
+      "organizations_url": "https://api.github.com/users/LOITECKSHEN/orgs",
+      "repos_url": "https://api.github.com/users/LOITECKSHEN/repos",
+      "events_url": "https://api.github.com/users/LOITECKSHEN/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/LOITECKSHEN/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "committer": {
+      "login": "LOITECKSHEN",
+      "id": 203442919,
+      "node_id": "U_kgDODCBK5w",
+      "avatar_url": "https://avatars.githubusercontent.com/u/203442919?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/LOITECKSHEN",
+      "html_url": "https://github.com/LOITECKSHEN",
+      "followers_url": "https://api.github.com/users/LOITECKSHEN/followers",
+      "following_url": "https://api.github.com/users/LOITECKSHEN/following{/other_user}",
+      "gists_url": "https://api.github.com/users/LOITECKSHEN/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/LOITECKSHEN/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/LOITECKSHEN/subscriptions",
+      "organizations_url": "https://api.github.com/users/LOITECKSHEN/orgs",
+      "repos_url": "https://api.github.com/users/LOITECKSHEN/repos",
+      "events_url": "https://api.github.com/users/LOITECKSHEN/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/LOITECKSHEN/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "parents": [
+      {
+        "sha": "44af082e048e31793f0a41d3add749723994937b",
+        "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/commits/44af082e048e31793f0a41d3add749723994937b",
+        "html_url": "https://github.com/LOITECKSHEN/deliverflow/commit/44af082e048e31793f0a41d3add749723994937b"
+      }
+    ]
+  },
+  {
+    "sha": "fd6c4b0160cef83af910079697e0636cecca3f20",
+    "node_id": "C_kwDOUik1qNoAKGZkNmM0YjAxNjBjZWY4M2FmOTEwMDc5Njk3ZTA2MzZjZWNjYTNmMjA",
+    "commit": {
+      "author": {
+        "name": "Loi Teck Shen",
+        "email": "Shenloiteck@gmail.com",
+        "date": "2026-10-24T07:10:40Z"
+      },
+      "committer": {
+        "name": "Loi Teck Shen",
+        "email": "Shenloiteck@gmail.com",
+        "date": "2026-10-24T07:10:40Z"
+      },
+      "message": "feat: support split delivery batches with DO traceability",
+      "tree": {
+        "sha": "2eb1ec4000024aee6a692b67aa4aa82397a273f5",
+        "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/trees/2eb1ec4000024aee6a692b67aa4aa82397a273f5"
+      },
+      "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/commits/fd6c4b0160cef83af910079697e0636cecca3f20",
+      "comment_count": 0,
+      "verification": {
+        "verified": false,
+        "reason": "unsigned",
+        "signature": null,
+        "payload": null,
+        "verified_at": null
+      }
+    },
+    "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/commits/fd6c4b0160cef83af910079697e0636cecca3f20",
+    "html_url": "https://github.com/LOITECKSHEN/deliverflow/commit/fd6c4b0160cef83af910079697e0636cecca3f20",
+    "comments_url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/commits/fd6c4b0160cef83af910079697e0636cecca3f20/comments",
+    "author": {
+      "login": "LOITECKSHEN",
+      "id": 203442919,
+      "node_id": "U_kgDODCBK5w",
+      "avatar_url": "https://avatars.githubusercontent.com/u/203442919?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/LOITECKSHEN",
+      "html_url": "https://github.com/LOITECKSHEN",
+      "followers_url": "https://api.github.com/users/LOITECKSHEN/followers",
+      "following_url": "https://api.github.com/users/LOITECKSHEN/following{/other_user}",
+      "gists_url": "https://api.github.com/users/LOITECKSHEN/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/LOITECKSHEN/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/LOITECKSHEN/subscriptions",
+      "organizations_url": "https://api.github.com/users/LOITECKSHEN/orgs",
+      "repos_url": "https://api.github.com/users/LOITECKSHEN/repos",
+      "events_url": "https://api.github.com/users/LOITECKSHEN/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/LOITECKSHEN/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "committer": {
+      "login": "LOITECKSHEN",
+      "id": 203442919,
+      "node_id": "U_kgDODCBK5w",
+      "avatar_url": "https://avatars.githubusercontent.com/u/203442919?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/LOITECKSHEN",
+      "html_url": "https://github.com/LOITECKSHEN",
+      "followers_url": "https://api.github.com/users/LOITECKSHEN/followers",
+      "following_url": "https://api.github.com/users/LOITECKSHEN/following{/other_user}",
+      "gists_url": "https://api.github.com/users/LOITECKSHEN/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/LOITECKSHEN/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/LOITECKSHEN/subscriptions",
+      "organizations_url": "https://api.github.com/users/LOITECKSHEN/orgs",
+      "repos_url": "https://api.github.com/users/LOITECKSHEN/repos",
+      "events_url": "https://api.github.com/users/LOITECKSHEN/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/LOITECKSHEN/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "parents": [
+      {
+        "sha": "5237b0aaca044c24b198e32cbf38995d427ee9ad",
+        "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/commits/5237b0aaca044c24b198e32cbf38995d427ee9ad",
+        "html_url": "https://github.com/LOITECKSHEN/deliverflow/commit/5237b0aaca044c24b198e32cbf38995d427ee9ad"
+      }
+    ]
+  },
+  {
+    "sha": "4a7be5361adb57f5a231cb6ecab6d5ed99d0431f",
+    "node_id": "C_kwDOUik1qNoAKDRhN2JlNTM2MWFkYjU3ZjVhMjMxY2I2ZWNhYjZkNWVkOTlkMDQzMWY",
+    "commit": {
+      "author": {
+        "name": "Loi Teck Shen",
+        "email": "Shenloiteck@gmail.com",
+        "date": "2026-10-24T10:43:09Z"
+      },
+      "committer": {
+        "name": "Loi Teck Shen",
+        "email": "Shenloiteck@gmail.com",
+        "date": "2026-10-24T10:43:09Z"
+      },
+      "message": "feat: clarify delivery schedule capacity and route review",
+      "tree": {
+        "sha": "bf47da4043ca9baedc5cd58523d08354c07767ec",
+        "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/trees/bf47da4043ca9baedc5cd58523d08354c07767ec"
+      },
+      "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/commits/4a7be5361adb57f5a231cb6ecab6d5ed99d0431f",
+      "comment_count": 0,
+      "verification": {
+        "verified": false,
+        "reason": "unsigned",
+        "signature": null,
+        "payload": null,
+        "verified_at": null
+      }
+    },
+    "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/commits/4a7be5361adb57f5a231cb6ecab6d5ed99d0431f",
+    "html_url": "https://github.com/LOITECKSHEN/deliverflow/commit/4a7be5361adb57f5a231cb6ecab6d5ed99d0431f",
+    "comments_url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/commits/4a7be5361adb57f5a231cb6ecab6d5ed99d0431f/comments",
+    "author": {
+      "login": "LOITECKSHEN",
+      "id": 203442919,
+      "node_id": "U_kgDODCBK5w",
+      "avatar_url": "https://avatars.githubusercontent.com/u/203442919?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/LOITECKSHEN",
+      "html_url": "https://github.com/LOITECKSHEN",
+      "followers_url": "https://api.github.com/users/LOITECKSHEN/followers",
+      "following_url": "https://api.github.com/users/LOITECKSHEN/following{/other_user}",
+      "gists_url": "https://api.github.com/users/LOITECKSHEN/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/LOITECKSHEN/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/LOITECKSHEN/subscriptions",
+      "organizations_url": "https://api.github.com/users/LOITECKSHEN/orgs",
+      "repos_url": "https://api.github.com/users/LOITECKSHEN/repos",
+      "events_url": "https://api.github.com/users/LOITECKSHEN/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/LOITECKSHEN/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "committer": {
+      "login": "LOITECKSHEN",
+      "id": 203442919,
+      "node_id": "U_kgDODCBK5w",
+      "avatar_url": "https://avatars.githubusercontent.com/u/203442919?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/LOITECKSHEN",
+      "html_url": "https://github.com/LOITECKSHEN",
+      "followers_url": "https://api.github.com/users/LOITECKSHEN/followers",
+      "following_url": "https://api.github.com/users/LOITECKSHEN/following{/other_user}",
+      "gists_url": "https://api.github.com/users/LOITECKSHEN/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/LOITECKSHEN/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/LOITECKSHEN/subscriptions",
+      "organizations_url": "https://api.github.com/users/LOITECKSHEN/orgs",
+      "repos_url": "https://api.github.com/users/LOITECKSHEN/repos",
+      "events_url": "https://api.github.com/users/LOITECKSHEN/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/LOITECKSHEN/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "parents": [
+      {
+        "sha": "fd6c4b0160cef83af910079697e0636cecca3f20",
+        "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/commits/fd6c4b0160cef83af910079697e0636cecca3f20",
+        "html_url": "https://github.com/LOITECKSHEN/deliverflow/commit/fd6c4b0160cef83af910079697e0636cecca3f20"
+      }
+    ]
+  },
+  {
+    "sha": "31a2433f88308b71a4bc17fdabaa7f938810e069",
+    "node_id": "C_kwDOUik1qNoAKDMxYTI0MzNmODgzMDhiNzFhNGJjMTdmZGFiYWE3ZjkzODgxMGUwNjk",
+    "commit": {
+      "author": {
+        "name": "Loi Teck Shen",
+        "email": "Shenloiteck@gmail.com",
+        "date": "2026-10-26T10:40:48Z"
+      },
+      "committer": {
+        "name": "Loi Teck Shen",
+        "email": "Shenloiteck@gmail.com",
+        "date": "2026-10-26T10:40:48Z"
+      },
+      "message": "feat: manage business catalog and learn regional delivery areas",
+      "tree": {
+        "sha": "744f685f4b6abc81e6467dc2bbbb0626a4b0140f",
+        "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/trees/744f685f4b6abc81e6467dc2bbbb0626a4b0140f"
+      },
+      "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/commits/31a2433f88308b71a4bc17fdabaa7f938810e069",
+      "comment_count": 0,
+      "verification": {
+        "verified": false,
+        "reason": "unsigned",
+        "signature": null,
+        "payload": null,
+        "verified_at": null
+      }
+    },
+    "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/commits/31a2433f88308b71a4bc17fdabaa7f938810e069",
+    "html_url": "https://github.com/LOITECKSHEN/deliverflow/commit/31a2433f88308b71a4bc17fdabaa7f938810e069",
+    "comments_url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/commits/31a2433f88308b71a4bc17fdabaa7f938810e069/comments",
+    "author": {
+      "login": "LOITECKSHEN",
+      "id": 203442919,
+      "node_id": "U_kgDODCBK5w",
+      "avatar_url": "https://avatars.githubusercontent.com/u/203442919?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/LOITECKSHEN",
+      "html_url": "https://github.com/LOITECKSHEN",
+      "followers_url": "https://api.github.com/users/LOITECKSHEN/followers",
+      "following_url": "https://api.github.com/users/LOITECKSHEN/following{/other_user}",
+      "gists_url": "https://api.github.com/users/LOITECKSHEN/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/LOITECKSHEN/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/LOITECKSHEN/subscriptions",
+      "organizations_url": "https://api.github.com/users/LOITECKSHEN/orgs",
+      "repos_url": "https://api.github.com/users/LOITECKSHEN/repos",
+      "events_url": "https://api.github.com/users/LOITECKSHEN/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/LOITECKSHEN/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "committer": {
+      "login": "LOITECKSHEN",
+      "id": 203442919,
+      "node_id": "U_kgDODCBK5w",
+      "avatar_url": "https://avatars.githubusercontent.com/u/203442919?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/LOITECKSHEN",
+      "html_url": "https://github.com/LOITECKSHEN",
+      "followers_url": "https://api.github.com/users/LOITECKSHEN/followers",
+      "following_url": "https://api.github.com/users/LOITECKSHEN/following{/other_user}",
+      "gists_url": "https://api.github.com/users/LOITECKSHEN/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/LOITECKSHEN/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/LOITECKSHEN/subscriptions",
+      "organizations_url": "https://api.github.com/users/LOITECKSHEN/orgs",
+      "repos_url": "https://api.github.com/users/LOITECKSHEN/repos",
+      "events_url": "https://api.github.com/users/LOITECKSHEN/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/LOITECKSHEN/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "parents": [
+      {
+        "sha": "4a7be5361adb57f5a231cb6ecab6d5ed99d0431f",
+        "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/commits/4a7be5361adb57f5a231cb6ecab6d5ed99d0431f",
+        "html_url": "https://github.com/LOITECKSHEN/deliverflow/commit/4a7be5361adb57f5a231cb6ecab6d5ed99d0431f"
+      }
+    ]
+  },
+  {
+    "sha": "994c2209f0ddd845d34e427040bfed2d0a717217",
+    "node_id": "C_kwDOUik1qNoAKDk5NGMyMjA5ZjBkZGQ4NDVkMzRlNDI3MDQwYmZlZDJkMGE3MTcyMTc",
+    "commit": {
+      "author": {
+        "name": "Loi Teck Shen",
+        "email": "Shenloiteck@gmail.com",
+        "date": "2026-10-26T10:44:10Z"
+      },
+      "committer": {
+        "name": "Loi Teck Shen",
+        "email": "Shenloiteck@gmail.com",
+        "date": "2026-10-26T10:44:10Z"
+      },
+      "message": "test: verify locality migration rollback and safe retry",
+      "tree": {
+        "sha": "ac9fec8848daaeccc120cc2e1563812ad9c4d86c",
+        "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/trees/ac9fec8848daaeccc120cc2e1563812ad9c4d86c"
+      },
+      "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/commits/994c2209f0ddd845d34e427040bfed2d0a717217",
+      "comment_count": 0,
+      "verification": {
+        "verified": false,
+        "reason": "unsigned",
+        "signature": null,
+        "payload": null,
+        "verified_at": null
+      }
+    },
+    "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/commits/994c2209f0ddd845d34e427040bfed2d0a717217",
+    "html_url": "https://github.com/LOITECKSHEN/deliverflow/commit/994c2209f0ddd845d34e427040bfed2d0a717217",
+    "comments_url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/commits/994c2209f0ddd845d34e427040bfed2d0a717217/comments",
+    "author": {
+      "login": "LOITECKSHEN",
+      "id": 203442919,
+      "node_id": "U_kgDODCBK5w",
+      "avatar_url": "https://avatars.githubusercontent.com/u/203442919?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/LOITECKSHEN",
+      "html_url": "https://github.com/LOITECKSHEN",
+      "followers_url": "https://api.github.com/users/LOITECKSHEN/followers",
+      "following_url": "https://api.github.com/users/LOITECKSHEN/following{/other_user}",
+      "gists_url": "https://api.github.com/users/LOITECKSHEN/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/LOITECKSHEN/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/LOITECKSHEN/subscriptions",
+      "organizations_url": "https://api.github.com/users/LOITECKSHEN/orgs",
+      "repos_url": "https://api.github.com/users/LOITECKSHEN/repos",
+      "events_url": "https://api.github.com/users/LOITECKSHEN/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/LOITECKSHEN/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "committer": {
+      "login": "LOITECKSHEN",
+      "id": 203442919,
+      "node_id": "U_kgDODCBK5w",
+      "avatar_url": "https://avatars.githubusercontent.com/u/203442919?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/LOITECKSHEN",
+      "html_url": "https://github.com/LOITECKSHEN",
+      "followers_url": "https://api.github.com/users/LOITECKSHEN/followers",
+      "following_url": "https://api.github.com/users/LOITECKSHEN/following{/other_user}",
+      "gists_url": "https://api.github.com/users/LOITECKSHEN/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/LOITECKSHEN/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/LOITECKSHEN/subscriptions",
+      "organizations_url": "https://api.github.com/users/LOITECKSHEN/orgs",
+      "repos_url": "https://api.github.com/users/LOITECKSHEN/repos",
+      "events_url": "https://api.github.com/users/LOITECKSHEN/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/LOITECKSHEN/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "parents": [
+      {
+        "sha": "31a2433f88308b71a4bc17fdabaa7f938810e069",
+        "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/commits/31a2433f88308b71a4bc17fdabaa7f938810e069",
+        "html_url": "https://github.com/LOITECKSHEN/deliverflow/commit/31a2433f88308b71a4bc17fdabaa7f938810e069"
+      }
+    ]
+  },
+  {
+    "sha": "3c5e78d6b451a75776a86a58e3e65bf43b618fa4",
+    "node_id": "C_kwDOUik1qNoAKDNjNWU3OGQ2YjQ1MWE3NTc3NmE4NmE1OGUzZTY1YmY0M2I2MThmYTQ",
+    "commit": {
+      "author": {
+        "name": "Loi Teck Shen",
+        "email": "Shenloiteck@gmail.com",
+        "date": "2026-10-27T02:09:22Z"
+      },
+      "committer": {
+        "name": "Loi Teck Shen",
+        "email": "Shenloiteck@gmail.com",
+        "date": "2026-10-27T02:09:22Z"
+      },
+      "message": "feat: add outsourcing analysis and PDF Excel report exports",
+      "tree": {
+        "sha": "7650632e34b04f98c9c3593062f75950cf7d3f8d",
+        "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/trees/7650632e34b04f98c9c3593062f75950cf7d3f8d"
+      },
+      "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/commits/3c5e78d6b451a75776a86a58e3e65bf43b618fa4",
+      "comment_count": 0,
+      "verification": {
+        "verified": false,
+        "reason": "unsigned",
+        "signature": null,
+        "payload": null,
+        "verified_at": null
+      }
+    },
+    "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/commits/3c5e78d6b451a75776a86a58e3e65bf43b618fa4",
+    "html_url": "https://github.com/LOITECKSHEN/deliverflow/commit/3c5e78d6b451a75776a86a58e3e65bf43b618fa4",
+    "comments_url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/commits/3c5e78d6b451a75776a86a58e3e65bf43b618fa4/comments",
+    "author": {
+      "login": "LOITECKSHEN",
+      "id": 203442919,
+      "node_id": "U_kgDODCBK5w",
+      "avatar_url": "https://avatars.githubusercontent.com/u/203442919?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/LOITECKSHEN",
+      "html_url": "https://github.com/LOITECKSHEN",
+      "followers_url": "https://api.github.com/users/LOITECKSHEN/followers",
+      "following_url": "https://api.github.com/users/LOITECKSHEN/following{/other_user}",
+      "gists_url": "https://api.github.com/users/LOITECKSHEN/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/LOITECKSHEN/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/LOITECKSHEN/subscriptions",
+      "organizations_url": "https://api.github.com/users/LOITECKSHEN/orgs",
+      "repos_url": "https://api.github.com/users/LOITECKSHEN/repos",
+      "events_url": "https://api.github.com/users/LOITECKSHEN/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/LOITECKSHEN/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "committer": {
+      "login": "LOITECKSHEN",
+      "id": 203442919,
+      "node_id": "U_kgDODCBK5w",
+      "avatar_url": "https://avatars.githubusercontent.com/u/203442919?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/LOITECKSHEN",
+      "html_url": "https://github.com/LOITECKSHEN",
+      "followers_url": "https://api.github.com/users/LOITECKSHEN/followers",
+      "following_url": "https://api.github.com/users/LOITECKSHEN/following{/other_user}",
+      "gists_url": "https://api.github.com/users/LOITECKSHEN/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/LOITECKSHEN/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/LOITECKSHEN/subscriptions",
+      "organizations_url": "https://api.github.com/users/LOITECKSHEN/orgs",
+      "repos_url": "https://api.github.com/users/LOITECKSHEN/repos",
+      "events_url": "https://api.github.com/users/LOITECKSHEN/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/LOITECKSHEN/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "parents": [
+      {
+        "sha": "994c2209f0ddd845d34e427040bfed2d0a717217",
+        "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/commits/994c2209f0ddd845d34e427040bfed2d0a717217",
+        "html_url": "https://github.com/LOITECKSHEN/deliverflow/commit/994c2209f0ddd845d34e427040bfed2d0a717217"
+      }
+    ]
+  },
+  {
+    "sha": "103cab340c1a2620c0c857e09bbaa9e7e6e301aa",
+    "node_id": "C_kwDOUik1qNoAKDEwM2NhYjM0MGMxYTI2MjBjMGM4NTdlMDliYmFhOWU3ZTZlMzAxYWE",
+    "commit": {
+      "author": {
+        "name": "Loi Teck Shen",
+        "email": "Shenloiteck@gmail.com",
+        "date": "2026-10-27T04:32:29Z"
+      },
+      "committer": {
+        "name": "Loi Teck Shen",
+        "email": "Shenloiteck@gmail.com",
+        "date": "2026-10-27T04:32:29Z"
+      },
+      "message": "feat: require contact phones and control schedule changes",
+      "tree": {
+        "sha": "ac530d0a1d9eada154959e830a78a254ef3fc82f",
+        "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/trees/ac530d0a1d9eada154959e830a78a254ef3fc82f"
+      },
+      "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/commits/103cab340c1a2620c0c857e09bbaa9e7e6e301aa",
+      "comment_count": 0,
+      "verification": {
+        "verified": false,
+        "reason": "unsigned",
+        "signature": null,
+        "payload": null,
+        "verified_at": null
+      }
+    },
+    "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/commits/103cab340c1a2620c0c857e09bbaa9e7e6e301aa",
+    "html_url": "https://github.com/LOITECKSHEN/deliverflow/commit/103cab340c1a2620c0c857e09bbaa9e7e6e301aa",
+    "comments_url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/commits/103cab340c1a2620c0c857e09bbaa9e7e6e301aa/comments",
+    "author": {
+      "login": "LOITECKSHEN",
+      "id": 203442919,
+      "node_id": "U_kgDODCBK5w",
+      "avatar_url": "https://avatars.githubusercontent.com/u/203442919?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/LOITECKSHEN",
+      "html_url": "https://github.com/LOITECKSHEN",
+      "followers_url": "https://api.github.com/users/LOITECKSHEN/followers",
+      "following_url": "https://api.github.com/users/LOITECKSHEN/following{/other_user}",
+      "gists_url": "https://api.github.com/users/LOITECKSHEN/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/LOITECKSHEN/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/LOITECKSHEN/subscriptions",
+      "organizations_url": "https://api.github.com/users/LOITECKSHEN/orgs",
+      "repos_url": "https://api.github.com/users/LOITECKSHEN/repos",
+      "events_url": "https://api.github.com/users/LOITECKSHEN/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/LOITECKSHEN/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "committer": {
+      "login": "LOITECKSHEN",
+      "id": 203442919,
+      "node_id": "U_kgDODCBK5w",
+      "avatar_url": "https://avatars.githubusercontent.com/u/203442919?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/LOITECKSHEN",
+      "html_url": "https://github.com/LOITECKSHEN",
+      "followers_url": "https://api.github.com/users/LOITECKSHEN/followers",
+      "following_url": "https://api.github.com/users/LOITECKSHEN/following{/other_user}",
+      "gists_url": "https://api.github.com/users/LOITECKSHEN/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/LOITECKSHEN/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/LOITECKSHEN/subscriptions",
+      "organizations_url": "https://api.github.com/users/LOITECKSHEN/orgs",
+      "repos_url": "https://api.github.com/users/LOITECKSHEN/repos",
+      "events_url": "https://api.github.com/users/LOITECKSHEN/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/LOITECKSHEN/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "parents": [
+      {
+        "sha": "3c5e78d6b451a75776a86a58e3e65bf43b618fa4",
+        "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/commits/3c5e78d6b451a75776a86a58e3e65bf43b618fa4",
+        "html_url": "https://github.com/LOITECKSHEN/deliverflow/commit/3c5e78d6b451a75776a86a58e3e65bf43b618fa4"
+      }
+    ]
+  },
+  {
+    "sha": "2879e6ed637803b4c739d7747b1efc5999c47819",
+    "node_id": "C_kwDOUik1qNoAKDI4NzllNmVkNjM3ODAzYjRjNzM5ZDc3NDdiMWVmYzU5OTljNDc4MTk",
+    "commit": {
+      "author": {
+        "name": "Loi Teck Shen",
+        "email": "Shenloiteck@gmail.com",
+        "date": "2026-10-27T06:52:00Z"
+      },
+      "committer": {
+        "name": "Loi Teck Shen",
+        "email": "Shenloiteck@gmail.com",
+        "date": "2026-10-27T06:52:00Z"
+      },
+      "message": "feat: integrate driver app sessions and require POD photos",
+      "tree": {
+        "sha": "cd3b77ab16da5ca94de505942a75313ad7f580ca",
+        "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/trees/cd3b77ab16da5ca94de505942a75313ad7f580ca"
+      },
+      "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/commits/2879e6ed637803b4c739d7747b1efc5999c47819",
+      "comment_count": 0,
+      "verification": {
+        "verified": false,
+        "reason": "unsigned",
+        "signature": null,
+        "payload": null,
+        "verified_at": null
+      }
+    },
+    "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/commits/2879e6ed637803b4c739d7747b1efc5999c47819",
+    "html_url": "https://github.com/LOITECKSHEN/deliverflow/commit/2879e6ed637803b4c739d7747b1efc5999c47819",
+    "comments_url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/commits/2879e6ed637803b4c739d7747b1efc5999c47819/comments",
+    "author": {
+      "login": "LOITECKSHEN",
+      "id": 203442919,
+      "node_id": "U_kgDODCBK5w",
+      "avatar_url": "https://avatars.githubusercontent.com/u/203442919?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/LOITECKSHEN",
+      "html_url": "https://github.com/LOITECKSHEN",
+      "followers_url": "https://api.github.com/users/LOITECKSHEN/followers",
+      "following_url": "https://api.github.com/users/LOITECKSHEN/following{/other_user}",
+      "gists_url": "https://api.github.com/users/LOITECKSHEN/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/LOITECKSHEN/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/LOITECKSHEN/subscriptions",
+      "organizations_url": "https://api.github.com/users/LOITECKSHEN/orgs",
+      "repos_url": "https://api.github.com/users/LOITECKSHEN/repos",
+      "events_url": "https://api.github.com/users/LOITECKSHEN/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/LOITECKSHEN/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "committer": {
+      "login": "LOITECKSHEN",
+      "id": 203442919,
+      "node_id": "U_kgDODCBK5w",
+      "avatar_url": "https://avatars.githubusercontent.com/u/203442919?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/LOITECKSHEN",
+      "html_url": "https://github.com/LOITECKSHEN",
+      "followers_url": "https://api.github.com/users/LOITECKSHEN/followers",
+      "following_url": "https://api.github.com/users/LOITECKSHEN/following{/other_user}",
+      "gists_url": "https://api.github.com/users/LOITECKSHEN/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/LOITECKSHEN/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/LOITECKSHEN/subscriptions",
+      "organizations_url": "https://api.github.com/users/LOITECKSHEN/orgs",
+      "repos_url": "https://api.github.com/users/LOITECKSHEN/repos",
+      "events_url": "https://api.github.com/users/LOITECKSHEN/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/LOITECKSHEN/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "parents": [
+      {
+        "sha": "103cab340c1a2620c0c857e09bbaa9e7e6e301aa",
+        "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/commits/103cab340c1a2620c0c857e09bbaa9e7e6e301aa",
+        "html_url": "https://github.com/LOITECKSHEN/deliverflow/commit/103cab340c1a2620c0c857e09bbaa9e7e6e301aa"
+      }
+    ]
+  },
+  {
+    "sha": "d90062c249267dccfed221336d8cf05c42d633c9",
+    "node_id": "C_kwDOUik1qNoAKGQ5MDA2MmMyNDkyNjdkY2NmZWQyMjEzMzZkOGNmMDVjNDJkNjMzYzk",
+    "commit": {
+      "author": {
+        "name": "Loi Teck Shen",
+        "email": "Shenloiteck@gmail.com",
+        "date": "2026-11-03T08:39:26Z"
+      },
+      "committer": {
+        "name": "Loi Teck Shen",
+        "email": "Shenloiteck@gmail.com",
+        "date": "2026-11-03T08:39:26Z"
+      },
+      "message": "feat: publish manual departure availability with audit history",
+      "tree": {
+        "sha": "47368053ca6a8de580fc0cba862597e39ea87619",
+        "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/trees/47368053ca6a8de580fc0cba862597e39ea87619"
+      },
+      "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/commits/d90062c249267dccfed221336d8cf05c42d633c9",
+      "comment_count": 0,
+      "verification": {
+        "verified": false,
+        "reason": "unsigned",
+        "signature": null,
+        "payload": null,
+        "verified_at": null
+      }
+    },
+    "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/commits/d90062c249267dccfed221336d8cf05c42d633c9",
+    "html_url": "https://github.com/LOITECKSHEN/deliverflow/commit/d90062c249267dccfed221336d8cf05c42d633c9",
+    "comments_url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/commits/d90062c249267dccfed221336d8cf05c42d633c9/comments",
+    "author": {
+      "login": "LOITECKSHEN",
+      "id": 203442919,
+      "node_id": "U_kgDODCBK5w",
+      "avatar_url": "https://avatars.githubusercontent.com/u/203442919?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/LOITECKSHEN",
+      "html_url": "https://github.com/LOITECKSHEN",
+      "followers_url": "https://api.github.com/users/LOITECKSHEN/followers",
+      "following_url": "https://api.github.com/users/LOITECKSHEN/following{/other_user}",
+      "gists_url": "https://api.github.com/users/LOITECKSHEN/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/LOITECKSHEN/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/LOITECKSHEN/subscriptions",
+      "organizations_url": "https://api.github.com/users/LOITECKSHEN/orgs",
+      "repos_url": "https://api.github.com/users/LOITECKSHEN/repos",
+      "events_url": "https://api.github.com/users/LOITECKSHEN/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/LOITECKSHEN/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "committer": {
+      "login": "LOITECKSHEN",
+      "id": 203442919,
+      "node_id": "U_kgDODCBK5w",
+      "avatar_url": "https://avatars.githubusercontent.com/u/203442919?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/LOITECKSHEN",
+      "html_url": "https://github.com/LOITECKSHEN",
+      "followers_url": "https://api.github.com/users/LOITECKSHEN/followers",
+      "following_url": "https://api.github.com/users/LOITECKSHEN/following{/other_user}",
+      "gists_url": "https://api.github.com/users/LOITECKSHEN/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/LOITECKSHEN/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/LOITECKSHEN/subscriptions",
+      "organizations_url": "https://api.github.com/users/LOITECKSHEN/orgs",
+      "repos_url": "https://api.github.com/users/LOITECKSHEN/repos",
+      "events_url": "https://api.github.com/users/LOITECKSHEN/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/LOITECKSHEN/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "parents": [
+      {
+        "sha": "2879e6ed637803b4c739d7747b1efc5999c47819",
+        "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/commits/2879e6ed637803b4c739d7747b1efc5999c47819",
+        "html_url": "https://github.com/LOITECKSHEN/deliverflow/commit/2879e6ed637803b4c739d7747b1efc5999c47819"
+      }
+    ]
+  },
+  {
+    "sha": "46bf92669c5b6cf2661c63a278f3f2ee6823db2d",
+    "node_id": "C_kwDOUik1qNoAKDQ2YmY5MjY2OWM1YjZjZjI2NjFjNjNhMjc4ZjNmMmVlNjgyM2RiMmQ",
+    "commit": {
+      "author": {
+        "name": "Loi Teck Shen",
+        "email": "Shenloiteck@gmail.com",
+        "date": "2026-11-04T00:10:08Z"
+      },
+      "committer": {
+        "name": "Loi Teck Shen",
+        "email": "Shenloiteck@gmail.com",
+        "date": "2026-11-04T00:10:08Z"
+      },
+      "message": "feat: extend delivery operations and approve outsourcing quotations",
+      "tree": {
+        "sha": "7d7dce945a7e76cdae6d615939f656fca14fa1d8",
+        "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/trees/7d7dce945a7e76cdae6d615939f656fca14fa1d8"
+      },
+      "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/commits/46bf92669c5b6cf2661c63a278f3f2ee6823db2d",
+      "comment_count": 0,
+      "verification": {
+        "verified": false,
+        "reason": "unsigned",
+        "signature": null,
+        "payload": null,
+        "verified_at": null
+      }
+    },
+    "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/commits/46bf92669c5b6cf2661c63a278f3f2ee6823db2d",
+    "html_url": "https://github.com/LOITECKSHEN/deliverflow/commit/46bf92669c5b6cf2661c63a278f3f2ee6823db2d",
+    "comments_url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/commits/46bf92669c5b6cf2661c63a278f3f2ee6823db2d/comments",
+    "author": {
+      "login": "LOITECKSHEN",
+      "id": 203442919,
+      "node_id": "U_kgDODCBK5w",
+      "avatar_url": "https://avatars.githubusercontent.com/u/203442919?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/LOITECKSHEN",
+      "html_url": "https://github.com/LOITECKSHEN",
+      "followers_url": "https://api.github.com/users/LOITECKSHEN/followers",
+      "following_url": "https://api.github.com/users/LOITECKSHEN/following{/other_user}",
+      "gists_url": "https://api.github.com/users/LOITECKSHEN/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/LOITECKSHEN/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/LOITECKSHEN/subscriptions",
+      "organizations_url": "https://api.github.com/users/LOITECKSHEN/orgs",
+      "repos_url": "https://api.github.com/users/LOITECKSHEN/repos",
+      "events_url": "https://api.github.com/users/LOITECKSHEN/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/LOITECKSHEN/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "committer": {
+      "login": "LOITECKSHEN",
+      "id": 203442919,
+      "node_id": "U_kgDODCBK5w",
+      "avatar_url": "https://avatars.githubusercontent.com/u/203442919?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/LOITECKSHEN",
+      "html_url": "https://github.com/LOITECKSHEN",
+      "followers_url": "https://api.github.com/users/LOITECKSHEN/followers",
+      "following_url": "https://api.github.com/users/LOITECKSHEN/following{/other_user}",
+      "gists_url": "https://api.github.com/users/LOITECKSHEN/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/LOITECKSHEN/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/LOITECKSHEN/subscriptions",
+      "organizations_url": "https://api.github.com/users/LOITECKSHEN/orgs",
+      "repos_url": "https://api.github.com/users/LOITECKSHEN/repos",
+      "events_url": "https://api.github.com/users/LOITECKSHEN/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/LOITECKSHEN/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "parents": [
+      {
+        "sha": "d90062c249267dccfed221336d8cf05c42d633c9",
+        "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/commits/d90062c249267dccfed221336d8cf05c42d633c9",
+        "html_url": "https://github.com/LOITECKSHEN/deliverflow/commit/d90062c249267dccfed221336d8cf05c42d633c9"
+      }
+    ]
+  },
+  {
+    "sha": "2408f1c69ec49b3622126a3b335f4658bdda54fc",
+    "node_id": "C_kwDOUik1qNoAKDI0MDhmMWM2OWVjNDliMzYyMjEyNmEzYjMzNWY0NjU4YmRkYTU0ZmM",
+    "commit": {
+      "author": {
+        "name": "Loi Teck Shen",
+        "email": "Shenloiteck@gmail.com",
+        "date": "2026-11-04T04:11:47Z"
+      },
+      "committer": {
+        "name": "Loi Teck Shen",
+        "email": "Shenloiteck@gmail.com",
+        "date": "2026-11-04T04:11:47Z"
+      },
+      "message": "feat: complete MVP reporting, fleet costs and operational alerts",
+      "tree": {
+        "sha": "9779d7177f7fcea1b778650982ec4efa80f01f80",
+        "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/trees/9779d7177f7fcea1b778650982ec4efa80f01f80"
+      },
+      "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/commits/2408f1c69ec49b3622126a3b335f4658bdda54fc",
+      "comment_count": 0,
+      "verification": {
+        "verified": false,
+        "reason": "unsigned",
+        "signature": null,
+        "payload": null,
+        "verified_at": null
+      }
+    },
+    "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/commits/2408f1c69ec49b3622126a3b335f4658bdda54fc",
+    "html_url": "https://github.com/LOITECKSHEN/deliverflow/commit/2408f1c69ec49b3622126a3b335f4658bdda54fc",
+    "comments_url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/commits/2408f1c69ec49b3622126a3b335f4658bdda54fc/comments",
+    "author": {
+      "login": "LOITECKSHEN",
+      "id": 203442919,
+      "node_id": "U_kgDODCBK5w",
+      "avatar_url": "https://avatars.githubusercontent.com/u/203442919?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/LOITECKSHEN",
+      "html_url": "https://github.com/LOITECKSHEN",
+      "followers_url": "https://api.github.com/users/LOITECKSHEN/followers",
+      "following_url": "https://api.github.com/users/LOITECKSHEN/following{/other_user}",
+      "gists_url": "https://api.github.com/users/LOITECKSHEN/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/LOITECKSHEN/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/LOITECKSHEN/subscriptions",
+      "organizations_url": "https://api.github.com/users/LOITECKSHEN/orgs",
+      "repos_url": "https://api.github.com/users/LOITECKSHEN/repos",
+      "events_url": "https://api.github.com/users/LOITECKSHEN/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/LOITECKSHEN/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "committer": {
+      "login": "LOITECKSHEN",
+      "id": 203442919,
+      "node_id": "U_kgDODCBK5w",
+      "avatar_url": "https://avatars.githubusercontent.com/u/203442919?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/LOITECKSHEN",
+      "html_url": "https://github.com/LOITECKSHEN",
+      "followers_url": "https://api.github.com/users/LOITECKSHEN/followers",
+      "following_url": "https://api.github.com/users/LOITECKSHEN/following{/other_user}",
+      "gists_url": "https://api.github.com/users/LOITECKSHEN/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/LOITECKSHEN/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/LOITECKSHEN/subscriptions",
+      "organizations_url": "https://api.github.com/users/LOITECKSHEN/orgs",
+      "repos_url": "https://api.github.com/users/LOITECKSHEN/repos",
+      "events_url": "https://api.github.com/users/LOITECKSHEN/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/LOITECKSHEN/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "parents": [
+      {
+        "sha": "46bf92669c5b6cf2661c63a278f3f2ee6823db2d",
+        "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/commits/46bf92669c5b6cf2661c63a278f3f2ee6823db2d",
+        "html_url": "https://github.com/LOITECKSHEN/deliverflow/commit/46bf92669c5b6cf2661c63a278f3f2ee6823db2d"
+      }
+    ]
+  },
+  {
+    "sha": "c5f1ca502d7f111d70798682086912ccf1776b8c",
+    "node_id": "C_kwDOUik1qNoAKGM1ZjFjYTUwMmQ3ZjExMWQ3MDc5ODY4MjA4NjkxMmNjZjE3NzZiOGM",
+    "commit": {
+      "author": {
+        "name": "Loi Teck Shen",
+        "email": "Shenloiteck@gmail.com",
+        "date": "2026-11-06T05:17:21Z"
+      },
+      "committer": {
+        "name": "Loi Teck Shen",
+        "email": "Shenloiteck@gmail.com",
+        "date": "2026-11-06T05:17:21Z"
+      },
+      "message": "feat: warn on driver working hours and clarify report scope",
+      "tree": {
+        "sha": "0a9a52a7b529c0f162656e19b8227269cba05b8f",
+        "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/trees/0a9a52a7b529c0f162656e19b8227269cba05b8f"
+      },
+      "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/commits/c5f1ca502d7f111d70798682086912ccf1776b8c",
+      "comment_count": 0,
+      "verification": {
+        "verified": false,
+        "reason": "unsigned",
+        "signature": null,
+        "payload": null,
+        "verified_at": null
+      }
+    },
+    "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/commits/c5f1ca502d7f111d70798682086912ccf1776b8c",
+    "html_url": "https://github.com/LOITECKSHEN/deliverflow/commit/c5f1ca502d7f111d70798682086912ccf1776b8c",
+    "comments_url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/commits/c5f1ca502d7f111d70798682086912ccf1776b8c/comments",
+    "author": {
+      "login": "LOITECKSHEN",
+      "id": 203442919,
+      "node_id": "U_kgDODCBK5w",
+      "avatar_url": "https://avatars.githubusercontent.com/u/203442919?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/LOITECKSHEN",
+      "html_url": "https://github.com/LOITECKSHEN",
+      "followers_url": "https://api.github.com/users/LOITECKSHEN/followers",
+      "following_url": "https://api.github.com/users/LOITECKSHEN/following{/other_user}",
+      "gists_url": "https://api.github.com/users/LOITECKSHEN/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/LOITECKSHEN/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/LOITECKSHEN/subscriptions",
+      "organizations_url": "https://api.github.com/users/LOITECKSHEN/orgs",
+      "repos_url": "https://api.github.com/users/LOITECKSHEN/repos",
+      "events_url": "https://api.github.com/users/LOITECKSHEN/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/LOITECKSHEN/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "committer": {
+      "login": "LOITECKSHEN",
+      "id": 203442919,
+      "node_id": "U_kgDODCBK5w",
+      "avatar_url": "https://avatars.githubusercontent.com/u/203442919?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/LOITECKSHEN",
+      "html_url": "https://github.com/LOITECKSHEN",
+      "followers_url": "https://api.github.com/users/LOITECKSHEN/followers",
+      "following_url": "https://api.github.com/users/LOITECKSHEN/following{/other_user}",
+      "gists_url": "https://api.github.com/users/LOITECKSHEN/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/LOITECKSHEN/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/LOITECKSHEN/subscriptions",
+      "organizations_url": "https://api.github.com/users/LOITECKSHEN/orgs",
+      "repos_url": "https://api.github.com/users/LOITECKSHEN/repos",
+      "events_url": "https://api.github.com/users/LOITECKSHEN/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/LOITECKSHEN/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "parents": [
+      {
+        "sha": "2408f1c69ec49b3622126a3b335f4658bdda54fc",
+        "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/commits/2408f1c69ec49b3622126a3b335f4658bdda54fc",
+        "html_url": "https://github.com/LOITECKSHEN/deliverflow/commit/2408f1c69ec49b3622126a3b335f4658bdda54fc"
+      }
+    ]
+  },
+  {
+    "sha": "22b52419cfc5f6773a88b04321cc4db7eaa0c5aa",
+    "node_id": "C_kwDOUik1qNoAKDIyYjUyNDE5Y2ZjNWY2NzczYTg4YjA0MzIxY2M0ZGI3ZWFhMGM1YWE",
+    "commit": {
+      "author": {
+        "name": "Loi Teck Shen",
+        "email": "Shenloiteck@gmail.com",
+        "date": "2026-11-30T08:20:19Z"
+      },
+      "committer": {
+        "name": "Loi Teck Shen",
+        "email": "Shenloiteck@gmail.com",
+        "date": "2026-11-30T08:20:19Z"
+      },
+      "message": "feat: integrate driver PWA updates for full UAT",
+      "tree": {
+        "sha": "8adc0d1a2f1c45719f2c6c70bc4399c2b92edeb8",
+        "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/trees/8adc0d1a2f1c45719f2c6c70bc4399c2b92edeb8"
+      },
+      "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/commits/22b52419cfc5f6773a88b04321cc4db7eaa0c5aa",
+      "comment_count": 0,
+      "verification": {
+        "verified": false,
+        "reason": "unsigned",
+        "signature": null,
+        "payload": null,
+        "verified_at": null
+      }
+    },
+    "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/commits/22b52419cfc5f6773a88b04321cc4db7eaa0c5aa",
+    "html_url": "https://github.com/LOITECKSHEN/deliverflow/commit/22b52419cfc5f6773a88b04321cc4db7eaa0c5aa",
+    "comments_url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/commits/22b52419cfc5f6773a88b04321cc4db7eaa0c5aa/comments",
+    "author": {
+      "login": "LOITECKSHEN",
+      "id": 203442919,
+      "node_id": "U_kgDODCBK5w",
+      "avatar_url": "https://avatars.githubusercontent.com/u/203442919?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/LOITECKSHEN",
+      "html_url": "https://github.com/LOITECKSHEN",
+      "followers_url": "https://api.github.com/users/LOITECKSHEN/followers",
+      "following_url": "https://api.github.com/users/LOITECKSHEN/following{/other_user}",
+      "gists_url": "https://api.github.com/users/LOITECKSHEN/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/LOITECKSHEN/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/LOITECKSHEN/subscriptions",
+      "organizations_url": "https://api.github.com/users/LOITECKSHEN/orgs",
+      "repos_url": "https://api.github.com/users/LOITECKSHEN/repos",
+      "events_url": "https://api.github.com/users/LOITECKSHEN/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/LOITECKSHEN/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "committer": {
+      "login": "LOITECKSHEN",
+      "id": 203442919,
+      "node_id": "U_kgDODCBK5w",
+      "avatar_url": "https://avatars.githubusercontent.com/u/203442919?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/LOITECKSHEN",
+      "html_url": "https://github.com/LOITECKSHEN",
+      "followers_url": "https://api.github.com/users/LOITECKSHEN/followers",
+      "following_url": "https://api.github.com/users/LOITECKSHEN/following{/other_user}",
+      "gists_url": "https://api.github.com/users/LOITECKSHEN/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/LOITECKSHEN/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/LOITECKSHEN/subscriptions",
+      "organizations_url": "https://api.github.com/users/LOITECKSHEN/orgs",
+      "repos_url": "https://api.github.com/users/LOITECKSHEN/repos",
+      "events_url": "https://api.github.com/users/LOITECKSHEN/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/LOITECKSHEN/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "parents": [
+      {
+        "sha": "c5f1ca502d7f111d70798682086912ccf1776b8c",
+        "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/commits/c5f1ca502d7f111d70798682086912ccf1776b8c",
+        "html_url": "https://github.com/LOITECKSHEN/deliverflow/commit/c5f1ca502d7f111d70798682086912ccf1776b8c"
+      }
+    ]
+  }
+]
