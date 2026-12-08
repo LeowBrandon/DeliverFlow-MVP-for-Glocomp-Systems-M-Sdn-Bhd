@@ -1,0 +1,930 @@
+[
+  {
+    "sha": "2a5bb73cf602c9488c75b55cba1df58de332b137",
+    "node_id": "C_kwDOUik1qNoAKDJhNWJiNzNjZjYwMmM5NDg4Yzc1YjU1Y2JhMWRmNThkZTMzMmIxMzc",
+    "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/commits/2a5bb73cf602c9488c75b55cba1df58de332b137",
+    "html_url": "https://github.com/LOITECKSHEN/deliverflow/commit/2a5bb73cf602c9488c75b55cba1df58de332b137",
+    "author": {
+      "name": "Loi Teck Shen",
+      "email": "Shenloiteck@gmail.com",
+      "date": "2026-10-19T07:21:46Z"
+    },
+    "committer": {
+      "name": "Loi Teck Shen",
+      "email": "Shenloiteck@gmail.com",
+      "date": "2026-10-19T07:21:46Z"
+    },
+    "tree": {
+      "sha": "bbe581e58dc07ac92d0119657453e155e9e13c38",
+      "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/trees/bbe581e58dc07ac92d0119657453e155e9e13c38"
+    },
+    "message": "feat: integrate Glocomp portal with weekly availability and scheduling",
+    "parents": [
+      {
+        "sha": "7bbab6c21046e6ad0da318971e1ba1f02f94edcb",
+        "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/commits/7bbab6c21046e6ad0da318971e1ba1f02f94edcb",
+        "html_url": "https://github.com/LOITECKSHEN/deliverflow/commit/7bbab6c21046e6ad0da318971e1ba1f02f94edcb"
+      }
+    ],
+    "verification": {
+      "verified": false,
+      "reason": "unsigned",
+      "signature": null,
+      "payload": null,
+      "verified_at": null
+    },
+    "event": "committed"
+  },
+  {
+    "sha": "7fb1d4c25f03a9de79c372a0f41827555e2a69cb",
+    "node_id": "C_kwDOUik1qNoAKDdmYjFkNGMyNWYwM2E5ZGU3OWMzNzJhMGY0MTgyNzU1NWUyYTY5Y2I",
+    "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/commits/7fb1d4c25f03a9de79c372a0f41827555e2a69cb",
+    "html_url": "https://github.com/LOITECKSHEN/deliverflow/commit/7fb1d4c25f03a9de79c372a0f41827555e2a69cb",
+    "author": {
+      "name": "Loi Teck Shen",
+      "email": "Shenloiteck@gmail.com",
+      "date": "2026-10-20T17:05:07Z"
+    },
+    "committer": {
+      "name": "Loi Teck Shen",
+      "email": "Shenloiteck@gmail.com",
+      "date": "2026-10-20T17:05:07Z"
+    },
+    "tree": {
+      "sha": "7f2ec75f7e17503d518156d2856d1d7542ff2520",
+      "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/trees/7f2ec75f7e17503d518156d2856d1d7542ff2520"
+    },
+    "message": "feat: add Glocomp business catalog and package details",
+    "parents": [
+      {
+        "sha": "2a5bb73cf602c9488c75b55cba1df58de332b137",
+        "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/commits/2a5bb73cf602c9488c75b55cba1df58de332b137",
+        "html_url": "https://github.com/LOITECKSHEN/deliverflow/commit/2a5bb73cf602c9488c75b55cba1df58de332b137"
+      }
+    ],
+    "verification": {
+      "verified": false,
+      "reason": "unsigned",
+      "signature": null,
+      "payload": null,
+      "verified_at": null
+    },
+    "event": "committed"
+  },
+  {
+    "sha": "42049b90eb3b8623c3096cd05f23b117c2ea2152",
+    "node_id": "C_kwDOUik1qNoAKDQyMDQ5YjkwZWIzYjg2MjNjMzA5NmNkMDVmMjNiMTE3YzJlYTIxNTI",
+    "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/commits/42049b90eb3b8623c3096cd05f23b117c2ea2152",
+    "html_url": "https://github.com/LOITECKSHEN/deliverflow/commit/42049b90eb3b8623c3096cd05f23b117c2ea2152",
+    "author": {
+      "name": "Loi Teck Shen",
+      "email": "Shenloiteck@gmail.com",
+      "date": "2026-10-21T04:28:11Z"
+    },
+    "committer": {
+      "name": "Loi Teck Shen",
+      "email": "Shenloiteck@gmail.com",
+      "date": "2026-10-21T04:28:11Z"
+    },
+    "tree": {
+      "sha": "bcbfb1dbe90d11b778a3912200496f128224a9b0",
+      "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/trees/bcbfb1dbe90d11b778a3912200496f128224a9b0"
+    },
+    "message": "feat: add management reports and isolated UAT demo",
+    "parents": [
+      {
+        "sha": "7fb1d4c25f03a9de79c372a0f41827555e2a69cb",
+        "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/commits/7fb1d4c25f03a9de79c372a0f41827555e2a69cb",
+        "html_url": "https://github.com/LOITECKSHEN/deliverflow/commit/7fb1d4c25f03a9de79c372a0f41827555e2a69cb"
+      }
+    ],
+    "verification": {
+      "verified": false,
+      "reason": "unsigned",
+      "signature": null,
+      "payload": null,
+      "verified_at": null
+    },
+    "event": "committed"
+  },
+  {
+    "sha": "fcf9e5f1dfef77153bf3ef1db046589c50544329",
+    "node_id": "C_kwDOUik1qNoAKGZjZjllNWYxZGZlZjc3MTUzYmYzZWYxZGIwNDY1ODljNTA1NDQzMjk",
+    "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/commits/fcf9e5f1dfef77153bf3ef1db046589c50544329",
+    "html_url": "https://github.com/LOITECKSHEN/deliverflow/commit/fcf9e5f1dfef77153bf3ef1db046589c50544329",
+    "author": {
+      "name": "Loi Teck Shen",
+      "email": "Shenloiteck@gmail.com",
+      "date": "2026-10-21T04:28:53Z"
+    },
+    "committer": {
+      "name": "Loi Teck Shen",
+      "email": "Shenloiteck@gmail.com",
+      "date": "2026-10-21T04:28:53Z"
+    },
+    "tree": {
+      "sha": "7a357b20ef02602ea1f0d28214fd4f9d63df3fcd",
+      "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/trees/7a357b20ef02602ea1f0d28214fd4f9d63df3fcd"
+    },
+    "message": "docs: add production architecture and deployment diagrams",
+    "parents": [
+      {
+        "sha": "42049b90eb3b8623c3096cd05f23b117c2ea2152",
+        "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/commits/42049b90eb3b8623c3096cd05f23b117c2ea2152",
+        "html_url": "https://github.com/LOITECKSHEN/deliverflow/commit/42049b90eb3b8623c3096cd05f23b117c2ea2152"
+      }
+    ],
+    "verification": {
+      "verified": false,
+      "reason": "unsigned",
+      "signature": null,
+      "payload": null,
+      "verified_at": null
+    },
+    "event": "committed"
+  },
+  {
+    "sha": "84b19ff0eb8306108a3102805ce00a370958a5b0",
+    "node_id": "C_kwDOUik1qNoAKDg0YjE5ZmYwZWI4MzA2MTA4YTMxMDI4MDVjZTAwYTM3MDk1OGE1YjA",
+    "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/commits/84b19ff0eb8306108a3102805ce00a370958a5b0",
+    "html_url": "https://github.com/LOITECKSHEN/deliverflow/commit/84b19ff0eb8306108a3102805ce00a370958a5b0",
+    "author": {
+      "name": "Loi Teck Shen",
+      "email": "Shenloiteck@gmail.com",
+      "date": "2026-10-21T05:37:04Z"
+    },
+    "committer": {
+      "name": "Loi Teck Shen",
+      "email": "Shenloiteck@gmail.com",
+      "date": "2026-10-21T05:37:04Z"
+    },
+    "tree": {
+      "sha": "1ea213b7709542d1c6c5d592b147dd5c074b95ce",
+      "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/trees/1ea213b7709542d1c6c5d592b147dd5c074b95ce"
+    },
+    "message": "fix: use canonical driver contacts after migration 012",
+    "parents": [
+      {
+        "sha": "fcf9e5f1dfef77153bf3ef1db046589c50544329",
+        "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/commits/fcf9e5f1dfef77153bf3ef1db046589c50544329",
+        "html_url": "https://github.com/LOITECKSHEN/deliverflow/commit/fcf9e5f1dfef77153bf3ef1db046589c50544329"
+      }
+    ],
+    "verification": {
+      "verified": false,
+      "reason": "unsigned",
+      "signature": null,
+      "payload": null,
+      "verified_at": null
+    },
+    "event": "committed"
+  },
+  {
+    "sha": "a43df04700b2999047f7a72d2aa18a4558c7740b",
+    "node_id": "C_kwDOUik1qNoAKGE0M2RmMDQ3MDBiMjk5OTA0N2Y3YTcyZDJhYTE4YTQ1NThjNzc0MGI",
+    "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/commits/a43df04700b2999047f7a72d2aa18a4558c7740b",
+    "html_url": "https://github.com/LOITECKSHEN/deliverflow/commit/a43df04700b2999047f7a72d2aa18a4558c7740b",
+    "author": {
+      "name": "Loi Teck Shen",
+      "email": "Shenloiteck@gmail.com",
+      "date": "2026-10-23T12:30:43Z"
+    },
+    "committer": {
+      "name": "Loi Teck Shen",
+      "email": "Shenloiteck@gmail.com",
+      "date": "2026-10-23T12:30:43Z"
+    },
+    "tree": {
+      "sha": "1d298e5347a9b1cf49baf7c6c4cc043b3baf0082",
+      "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/trees/1d298e5347a9b1cf49baf7c6c4cc043b3baf0082"
+    },
+    "message": "feat: move packaging entry to Logistics review",
+    "parents": [
+      {
+        "sha": "84b19ff0eb8306108a3102805ce00a370958a5b0",
+        "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/commits/84b19ff0eb8306108a3102805ce00a370958a5b0",
+        "html_url": "https://github.com/LOITECKSHEN/deliverflow/commit/84b19ff0eb8306108a3102805ce00a370958a5b0"
+      }
+    ],
+    "verification": {
+      "verified": false,
+      "reason": "unsigned",
+      "signature": null,
+      "payload": null,
+      "verified_at": null
+    },
+    "event": "committed"
+  },
+  {
+    "sha": "25dfb57cccf565f6d7fc6bcc7b42717421d52dc1",
+    "node_id": "C_kwDOUik1qNoAKDI1ZGZiNTdjY2NmNTY1ZjZkN2ZjNmJjYzdiNDI3MTc0MjFkNTJkYzE",
+    "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/commits/25dfb57cccf565f6d7fc6bcc7b42717421d52dc1",
+    "html_url": "https://github.com/LOITECKSHEN/deliverflow/commit/25dfb57cccf565f6d7fc6bcc7b42717421d52dc1",
+    "author": {
+      "name": "Loi Teck Shen",
+      "email": "Shenloiteck@gmail.com",
+      "date": "2026-10-23T12:48:05Z"
+    },
+    "committer": {
+      "name": "Loi Teck Shen",
+      "email": "Shenloiteck@gmail.com",
+      "date": "2026-10-23T12:48:05Z"
+    },
+    "tree": {
+      "sha": "31806d94445c9b0587514f3c629010e27eda170a",
+      "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/trees/31806d94445c9b0587514f3c629010e27eda170a"
+    },
+    "message": "feat: add audited Admin user and access management",
+    "parents": [
+      {
+        "sha": "a43df04700b2999047f7a72d2aa18a4558c7740b",
+        "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/commits/a43df04700b2999047f7a72d2aa18a4558c7740b",
+        "html_url": "https://github.com/LOITECKSHEN/deliverflow/commit/a43df04700b2999047f7a72d2aa18a4558c7740b"
+      }
+    ],
+    "verification": {
+      "verified": false,
+      "reason": "unsigned",
+      "signature": null,
+      "payload": null,
+      "verified_at": null
+    },
+    "event": "committed"
+  },
+  {
+    "sha": "af4de05d5869866cfac0cd8a34a23903f8ad9308",
+    "node_id": "C_kwDOUik1qNoAKGFmNGRlMDVkNTg2OTg2NmNmYWMwY2Q4YTM0YTIzOTAzZjhhZDkzMDg",
+    "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/commits/af4de05d5869866cfac0cd8a34a23903f8ad9308",
+    "html_url": "https://github.com/LOITECKSHEN/deliverflow/commit/af4de05d5869866cfac0cd8a34a23903f8ad9308",
+    "author": {
+      "name": "Loi Teck Shen",
+      "email": "Shenloiteck@gmail.com",
+      "date": "2026-10-23T14:33:26Z"
+    },
+    "committer": {
+      "name": "Loi Teck Shen",
+      "email": "Shenloiteck@gmail.com",
+      "date": "2026-10-23T14:33:26Z"
+    },
+    "tree": {
+      "sha": "8dec4c4d6a75992c99e4f0765dd67d4a4142fd86",
+      "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/trees/8dec4c4d6a75992c99e4f0765dd67d4a4142fd86"
+    },
+    "message": "feat: add logistics allocation and driver POD UAT handoff",
+    "parents": [
+      {
+        "sha": "25dfb57cccf565f6d7fc6bcc7b42717421d52dc1",
+        "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/commits/25dfb57cccf565f6d7fc6bcc7b42717421d52dc1",
+        "html_url": "https://github.com/LOITECKSHEN/deliverflow/commit/25dfb57cccf565f6d7fc6bcc7b42717421d52dc1"
+      }
+    ],
+    "verification": {
+      "verified": false,
+      "reason": "unsigned",
+      "signature": null,
+      "payload": null,
+      "verified_at": null
+    },
+    "event": "committed"
+  },
+  {
+    "sha": "3d300436e02a69a5cf8e8e9624e4400a1be03c4d",
+    "node_id": "C_kwDOUik1qNoAKDNkMzAwNDM2ZTAyYTY5YTVjZjhlOGU5NjI0ZTQ0MDBhMWJlMDNjNGQ",
+    "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/commits/3d300436e02a69a5cf8e8e9624e4400a1be03c4d",
+    "html_url": "https://github.com/LOITECKSHEN/deliverflow/commit/3d300436e02a69a5cf8e8e9624e4400a1be03c4d",
+    "author": {
+      "name": "Loi Teck Shen",
+      "email": "Shenloiteck@gmail.com",
+      "date": "2026-10-23T15:44:50Z"
+    },
+    "committer": {
+      "name": "Loi Teck Shen",
+      "email": "Shenloiteck@gmail.com",
+      "date": "2026-10-23T15:44:50Z"
+    },
+    "tree": {
+      "sha": "cceef0752992a1a13deda8875b96439046d7aacb",
+      "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/trees/cceef0752992a1a13deda8875b96439046d7aacb"
+    },
+    "message": "feat: trace orders through POD and require Logistics priority review",
+    "parents": [
+      {
+        "sha": "af4de05d5869866cfac0cd8a34a23903f8ad9308",
+        "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/commits/af4de05d5869866cfac0cd8a34a23903f8ad9308",
+        "html_url": "https://github.com/LOITECKSHEN/deliverflow/commit/af4de05d5869866cfac0cd8a34a23903f8ad9308"
+      }
+    ],
+    "verification": {
+      "verified": false,
+      "reason": "unsigned",
+      "signature": null,
+      "payload": null,
+      "verified_at": null
+    },
+    "event": "committed"
+  },
+  {
+    "sha": "e39d9177e5a059c149f386ad8b5c7a22c03c0982",
+    "node_id": "C_kwDOUik1qNoAKGUzOWQ5MTc3ZTVhMDU5YzE0OWYzODZhZDhiNWM3YTIyYzAzYzA5ODI",
+    "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/commits/e39d9177e5a059c149f386ad8b5c7a22c03c0982",
+    "html_url": "https://github.com/LOITECKSHEN/deliverflow/commit/e39d9177e5a059c149f386ad8b5c7a22c03c0982",
+    "author": {
+      "name": "Loi Teck Shen",
+      "email": "Shenloiteck@gmail.com",
+      "date": "2026-10-23T15:54:16Z"
+    },
+    "committer": {
+      "name": "Loi Teck Shen",
+      "email": "Shenloiteck@gmail.com",
+      "date": "2026-10-23T15:54:16Z"
+    },
+    "tree": {
+      "sha": "3f432a43dcc57029ecef9a5386342490f793399f",
+      "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/trees/3f432a43dcc57029ecef9a5386342490f793399f"
+    },
+    "message": "feat: allow Management to review priority and urgency",
+    "parents": [
+      {
+        "sha": "3d300436e02a69a5cf8e8e9624e4400a1be03c4d",
+        "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/commits/3d300436e02a69a5cf8e8e9624e4400a1be03c4d",
+        "html_url": "https://github.com/LOITECKSHEN/deliverflow/commit/3d300436e02a69a5cf8e8e9624e4400a1be03c4d"
+      }
+    ],
+    "verification": {
+      "verified": false,
+      "reason": "unsigned",
+      "signature": null,
+      "payload": null,
+      "verified_at": null
+    },
+    "event": "committed"
+  },
+  {
+    "sha": "44af082e048e31793f0a41d3add749723994937b",
+    "node_id": "C_kwDOUik1qNoAKDQ0YWYwODJlMDQ4ZTMxNzkzZjBhNDFkM2FkZDc0OTcyMzk5NDkzN2I",
+    "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/commits/44af082e048e31793f0a41d3add749723994937b",
+    "html_url": "https://github.com/LOITECKSHEN/deliverflow/commit/44af082e048e31793f0a41d3add749723994937b",
+    "author": {
+      "name": "Loi Teck Shen",
+      "email": "Shenloiteck@gmail.com",
+      "date": "2026-10-24T02:41:08Z"
+    },
+    "committer": {
+      "name": "Loi Teck Shen",
+      "email": "Shenloiteck@gmail.com",
+      "date": "2026-10-24T02:41:08Z"
+    },
+    "tree": {
+      "sha": "d98df8aaa264325220ed3fe20d9fc2b3c12dff7b",
+      "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/trees/d98df8aaa264325220ed3fe20d9fc2b3c12dff7b"
+    },
+    "message": "feat: integrate driver media controls and secure PWA shell",
+    "parents": [
+      {
+        "sha": "e39d9177e5a059c149f386ad8b5c7a22c03c0982",
+        "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/commits/e39d9177e5a059c149f386ad8b5c7a22c03c0982",
+        "html_url": "https://github.com/LOITECKSHEN/deliverflow/commit/e39d9177e5a059c149f386ad8b5c7a22c03c0982"
+      }
+    ],
+    "verification": {
+      "verified": false,
+      "reason": "unsigned",
+      "signature": null,
+      "payload": null,
+      "verified_at": null
+    },
+    "event": "committed"
+  },
+  {
+    "sha": "5237b0aaca044c24b198e32cbf38995d427ee9ad",
+    "node_id": "C_kwDOUik1qNoAKDUyMzdiMGFhY2EwNDRjMjRiMTk4ZTMyY2JmMzg5OTVkNDI3ZWU5YWQ",
+    "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/commits/5237b0aaca044c24b198e32cbf38995d427ee9ad",
+    "html_url": "https://github.com/LOITECKSHEN/deliverflow/commit/5237b0aaca044c24b198e32cbf38995d427ee9ad",
+    "author": {
+      "name": "Loi Teck Shen",
+      "email": "Shenloiteck@gmail.com",
+      "date": "2026-10-24T03:09:10Z"
+    },
+    "committer": {
+      "name": "Loi Teck Shen",
+      "email": "Shenloiteck@gmail.com",
+      "date": "2026-10-24T03:09:10Z"
+    },
+    "tree": {
+      "sha": "10776341ed2fcc1ff0b4c9a585ccb02b34ed3772",
+      "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/trees/10776341ed2fcc1ff0b4c9a585ccb02b34ed3772"
+    },
+    "message": "feat: notify requesters of request amendments",
+    "parents": [
+      {
+        "sha": "44af082e048e31793f0a41d3add749723994937b",
+        "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/commits/44af082e048e31793f0a41d3add749723994937b",
+        "html_url": "https://github.com/LOITECKSHEN/deliverflow/commit/44af082e048e31793f0a41d3add749723994937b"
+      }
+    ],
+    "verification": {
+      "verified": false,
+      "reason": "unsigned",
+      "signature": null,
+      "payload": null,
+      "verified_at": null
+    },
+    "event": "committed"
+  },
+  {
+    "sha": "fd6c4b0160cef83af910079697e0636cecca3f20",
+    "node_id": "C_kwDOUik1qNoAKGZkNmM0YjAxNjBjZWY4M2FmOTEwMDc5Njk3ZTA2MzZjZWNjYTNmMjA",
+    "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/commits/fd6c4b0160cef83af910079697e0636cecca3f20",
+    "html_url": "https://github.com/LOITECKSHEN/deliverflow/commit/fd6c4b0160cef83af910079697e0636cecca3f20",
+    "author": {
+      "name": "Loi Teck Shen",
+      "email": "Shenloiteck@gmail.com",
+      "date": "2026-10-24T07:10:40Z"
+    },
+    "committer": {
+      "name": "Loi Teck Shen",
+      "email": "Shenloiteck@gmail.com",
+      "date": "2026-10-24T07:10:40Z"
+    },
+    "tree": {
+      "sha": "2eb1ec4000024aee6a692b67aa4aa82397a273f5",
+      "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/trees/2eb1ec4000024aee6a692b67aa4aa82397a273f5"
+    },
+    "message": "feat: support split delivery batches with DO traceability",
+    "parents": [
+      {
+        "sha": "5237b0aaca044c24b198e32cbf38995d427ee9ad",
+        "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/commits/5237b0aaca044c24b198e32cbf38995d427ee9ad",
+        "html_url": "https://github.com/LOITECKSHEN/deliverflow/commit/5237b0aaca044c24b198e32cbf38995d427ee9ad"
+      }
+    ],
+    "verification": {
+      "verified": false,
+      "reason": "unsigned",
+      "signature": null,
+      "payload": null,
+      "verified_at": null
+    },
+    "event": "committed"
+  },
+  {
+    "sha": "4a7be5361adb57f5a231cb6ecab6d5ed99d0431f",
+    "node_id": "C_kwDOUik1qNoAKDRhN2JlNTM2MWFkYjU3ZjVhMjMxY2I2ZWNhYjZkNWVkOTlkMDQzMWY",
+    "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/commits/4a7be5361adb57f5a231cb6ecab6d5ed99d0431f",
+    "html_url": "https://github.com/LOITECKSHEN/deliverflow/commit/4a7be5361adb57f5a231cb6ecab6d5ed99d0431f",
+    "author": {
+      "name": "Loi Teck Shen",
+      "email": "Shenloiteck@gmail.com",
+      "date": "2026-10-24T10:43:09Z"
+    },
+    "committer": {
+      "name": "Loi Teck Shen",
+      "email": "Shenloiteck@gmail.com",
+      "date": "2026-10-24T10:43:09Z"
+    },
+    "tree": {
+      "sha": "bf47da4043ca9baedc5cd58523d08354c07767ec",
+      "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/trees/bf47da4043ca9baedc5cd58523d08354c07767ec"
+    },
+    "message": "feat: clarify delivery schedule capacity and route review",
+    "parents": [
+      {
+        "sha": "fd6c4b0160cef83af910079697e0636cecca3f20",
+        "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/commits/fd6c4b0160cef83af910079697e0636cecca3f20",
+        "html_url": "https://github.com/LOITECKSHEN/deliverflow/commit/fd6c4b0160cef83af910079697e0636cecca3f20"
+      }
+    ],
+    "verification": {
+      "verified": false,
+      "reason": "unsigned",
+      "signature": null,
+      "payload": null,
+      "verified_at": null
+    },
+    "event": "committed"
+  },
+  {
+    "sha": "31a2433f88308b71a4bc17fdabaa7f938810e069",
+    "node_id": "C_kwDOUik1qNoAKDMxYTI0MzNmODgzMDhiNzFhNGJjMTdmZGFiYWE3ZjkzODgxMGUwNjk",
+    "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/commits/31a2433f88308b71a4bc17fdabaa7f938810e069",
+    "html_url": "https://github.com/LOITECKSHEN/deliverflow/commit/31a2433f88308b71a4bc17fdabaa7f938810e069",
+    "author": {
+      "name": "Loi Teck Shen",
+      "email": "Shenloiteck@gmail.com",
+      "date": "2026-10-26T10:40:48Z"
+    },
+    "committer": {
+      "name": "Loi Teck Shen",
+      "email": "Shenloiteck@gmail.com",
+      "date": "2026-10-26T10:40:48Z"
+    },
+    "tree": {
+      "sha": "744f685f4b6abc81e6467dc2bbbb0626a4b0140f",
+      "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/trees/744f685f4b6abc81e6467dc2bbbb0626a4b0140f"
+    },
+    "message": "feat: manage business catalog and learn regional delivery areas",
+    "parents": [
+      {
+        "sha": "4a7be5361adb57f5a231cb6ecab6d5ed99d0431f",
+        "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/commits/4a7be5361adb57f5a231cb6ecab6d5ed99d0431f",
+        "html_url": "https://github.com/LOITECKSHEN/deliverflow/commit/4a7be5361adb57f5a231cb6ecab6d5ed99d0431f"
+      }
+    ],
+    "verification": {
+      "verified": false,
+      "reason": "unsigned",
+      "signature": null,
+      "payload": null,
+      "verified_at": null
+    },
+    "event": "committed"
+  },
+  {
+    "sha": "994c2209f0ddd845d34e427040bfed2d0a717217",
+    "node_id": "C_kwDOUik1qNoAKDk5NGMyMjA5ZjBkZGQ4NDVkMzRlNDI3MDQwYmZlZDJkMGE3MTcyMTc",
+    "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/commits/994c2209f0ddd845d34e427040bfed2d0a717217",
+    "html_url": "https://github.com/LOITECKSHEN/deliverflow/commit/994c2209f0ddd845d34e427040bfed2d0a717217",
+    "author": {
+      "name": "Loi Teck Shen",
+      "email": "Shenloiteck@gmail.com",
+      "date": "2026-10-26T10:44:10Z"
+    },
+    "committer": {
+      "name": "Loi Teck Shen",
+      "email": "Shenloiteck@gmail.com",
+      "date": "2026-10-26T10:44:10Z"
+    },
+    "tree": {
+      "sha": "ac9fec8848daaeccc120cc2e1563812ad9c4d86c",
+      "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/trees/ac9fec8848daaeccc120cc2e1563812ad9c4d86c"
+    },
+    "message": "test: verify locality migration rollback and safe retry",
+    "parents": [
+      {
+        "sha": "31a2433f88308b71a4bc17fdabaa7f938810e069",
+        "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/commits/31a2433f88308b71a4bc17fdabaa7f938810e069",
+        "html_url": "https://github.com/LOITECKSHEN/deliverflow/commit/31a2433f88308b71a4bc17fdabaa7f938810e069"
+      }
+    ],
+    "verification": {
+      "verified": false,
+      "reason": "unsigned",
+      "signature": null,
+      "payload": null,
+      "verified_at": null
+    },
+    "event": "committed"
+  },
+  {
+    "sha": "3c5e78d6b451a75776a86a58e3e65bf43b618fa4",
+    "node_id": "C_kwDOUik1qNoAKDNjNWU3OGQ2YjQ1MWE3NTc3NmE4NmE1OGUzZTY1YmY0M2I2MThmYTQ",
+    "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/commits/3c5e78d6b451a75776a86a58e3e65bf43b618fa4",
+    "html_url": "https://github.com/LOITECKSHEN/deliverflow/commit/3c5e78d6b451a75776a86a58e3e65bf43b618fa4",
+    "author": {
+      "name": "Loi Teck Shen",
+      "email": "Shenloiteck@gmail.com",
+      "date": "2026-10-27T02:09:22Z"
+    },
+    "committer": {
+      "name": "Loi Teck Shen",
+      "email": "Shenloiteck@gmail.com",
+      "date": "2026-10-27T02:09:22Z"
+    },
+    "tree": {
+      "sha": "7650632e34b04f98c9c3593062f75950cf7d3f8d",
+      "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/trees/7650632e34b04f98c9c3593062f75950cf7d3f8d"
+    },
+    "message": "feat: add outsourcing analysis and PDF Excel report exports",
+    "parents": [
+      {
+        "sha": "994c2209f0ddd845d34e427040bfed2d0a717217",
+        "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/commits/994c2209f0ddd845d34e427040bfed2d0a717217",
+        "html_url": "https://github.com/LOITECKSHEN/deliverflow/commit/994c2209f0ddd845d34e427040bfed2d0a717217"
+      }
+    ],
+    "verification": {
+      "verified": false,
+      "reason": "unsigned",
+      "signature": null,
+      "payload": null,
+      "verified_at": null
+    },
+    "event": "committed"
+  },
+  {
+    "sha": "103cab340c1a2620c0c857e09bbaa9e7e6e301aa",
+    "node_id": "C_kwDOUik1qNoAKDEwM2NhYjM0MGMxYTI2MjBjMGM4NTdlMDliYmFhOWU3ZTZlMzAxYWE",
+    "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/commits/103cab340c1a2620c0c857e09bbaa9e7e6e301aa",
+    "html_url": "https://github.com/LOITECKSHEN/deliverflow/commit/103cab340c1a2620c0c857e09bbaa9e7e6e301aa",
+    "author": {
+      "name": "Loi Teck Shen",
+      "email": "Shenloiteck@gmail.com",
+      "date": "2026-10-27T04:32:29Z"
+    },
+    "committer": {
+      "name": "Loi Teck Shen",
+      "email": "Shenloiteck@gmail.com",
+      "date": "2026-10-27T04:32:29Z"
+    },
+    "tree": {
+      "sha": "ac530d0a1d9eada154959e830a78a254ef3fc82f",
+      "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/trees/ac530d0a1d9eada154959e830a78a254ef3fc82f"
+    },
+    "message": "feat: require contact phones and control schedule changes",
+    "parents": [
+      {
+        "sha": "3c5e78d6b451a75776a86a58e3e65bf43b618fa4",
+        "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/commits/3c5e78d6b451a75776a86a58e3e65bf43b618fa4",
+        "html_url": "https://github.com/LOITECKSHEN/deliverflow/commit/3c5e78d6b451a75776a86a58e3e65bf43b618fa4"
+      }
+    ],
+    "verification": {
+      "verified": false,
+      "reason": "unsigned",
+      "signature": null,
+      "payload": null,
+      "verified_at": null
+    },
+    "event": "committed"
+  },
+  {
+    "sha": "2879e6ed637803b4c739d7747b1efc5999c47819",
+    "node_id": "C_kwDOUik1qNoAKDI4NzllNmVkNjM3ODAzYjRjNzM5ZDc3NDdiMWVmYzU5OTljNDc4MTk",
+    "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/commits/2879e6ed637803b4c739d7747b1efc5999c47819",
+    "html_url": "https://github.com/LOITECKSHEN/deliverflow/commit/2879e6ed637803b4c739d7747b1efc5999c47819",
+    "author": {
+      "name": "Loi Teck Shen",
+      "email": "Shenloiteck@gmail.com",
+      "date": "2026-10-27T06:52:00Z"
+    },
+    "committer": {
+      "name": "Loi Teck Shen",
+      "email": "Shenloiteck@gmail.com",
+      "date": "2026-10-27T06:52:00Z"
+    },
+    "tree": {
+      "sha": "cd3b77ab16da5ca94de505942a75313ad7f580ca",
+      "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/trees/cd3b77ab16da5ca94de505942a75313ad7f580ca"
+    },
+    "message": "feat: integrate driver app sessions and require POD photos",
+    "parents": [
+      {
+        "sha": "103cab340c1a2620c0c857e09bbaa9e7e6e301aa",
+        "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/commits/103cab340c1a2620c0c857e09bbaa9e7e6e301aa",
+        "html_url": "https://github.com/LOITECKSHEN/deliverflow/commit/103cab340c1a2620c0c857e09bbaa9e7e6e301aa"
+      }
+    ],
+    "verification": {
+      "verified": false,
+      "reason": "unsigned",
+      "signature": null,
+      "payload": null,
+      "verified_at": null
+    },
+    "event": "committed"
+  },
+  {
+    "sha": "d90062c249267dccfed221336d8cf05c42d633c9",
+    "node_id": "C_kwDOUik1qNoAKGQ5MDA2MmMyNDkyNjdkY2NmZWQyMjEzMzZkOGNmMDVjNDJkNjMzYzk",
+    "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/commits/d90062c249267dccfed221336d8cf05c42d633c9",
+    "html_url": "https://github.com/LOITECKSHEN/deliverflow/commit/d90062c249267dccfed221336d8cf05c42d633c9",
+    "author": {
+      "name": "Loi Teck Shen",
+      "email": "Shenloiteck@gmail.com",
+      "date": "2026-11-03T08:39:26Z"
+    },
+    "committer": {
+      "name": "Loi Teck Shen",
+      "email": "Shenloiteck@gmail.com",
+      "date": "2026-11-03T08:39:26Z"
+    },
+    "tree": {
+      "sha": "47368053ca6a8de580fc0cba862597e39ea87619",
+      "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/trees/47368053ca6a8de580fc0cba862597e39ea87619"
+    },
+    "message": "feat: publish manual departure availability with audit history",
+    "parents": [
+      {
+        "sha": "2879e6ed637803b4c739d7747b1efc5999c47819",
+        "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/commits/2879e6ed637803b4c739d7747b1efc5999c47819",
+        "html_url": "https://github.com/LOITECKSHEN/deliverflow/commit/2879e6ed637803b4c739d7747b1efc5999c47819"
+      }
+    ],
+    "verification": {
+      "verified": false,
+      "reason": "unsigned",
+      "signature": null,
+      "payload": null,
+      "verified_at": null
+    },
+    "event": "committed"
+  },
+  {
+    "sha": "46bf92669c5b6cf2661c63a278f3f2ee6823db2d",
+    "node_id": "C_kwDOUik1qNoAKDQ2YmY5MjY2OWM1YjZjZjI2NjFjNjNhMjc4ZjNmMmVlNjgyM2RiMmQ",
+    "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/commits/46bf92669c5b6cf2661c63a278f3f2ee6823db2d",
+    "html_url": "https://github.com/LOITECKSHEN/deliverflow/commit/46bf92669c5b6cf2661c63a278f3f2ee6823db2d",
+    "author": {
+      "name": "Loi Teck Shen",
+      "email": "Shenloiteck@gmail.com",
+      "date": "2026-11-04T00:10:08Z"
+    },
+    "committer": {
+      "name": "Loi Teck Shen",
+      "email": "Shenloiteck@gmail.com",
+      "date": "2026-11-04T00:10:08Z"
+    },
+    "tree": {
+      "sha": "7d7dce945a7e76cdae6d615939f656fca14fa1d8",
+      "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/trees/7d7dce945a7e76cdae6d615939f656fca14fa1d8"
+    },
+    "message": "feat: extend delivery operations and approve outsourcing quotations",
+    "parents": [
+      {
+        "sha": "d90062c249267dccfed221336d8cf05c42d633c9",
+        "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/commits/d90062c249267dccfed221336d8cf05c42d633c9",
+        "html_url": "https://github.com/LOITECKSHEN/deliverflow/commit/d90062c249267dccfed221336d8cf05c42d633c9"
+      }
+    ],
+    "verification": {
+      "verified": false,
+      "reason": "unsigned",
+      "signature": null,
+      "payload": null,
+      "verified_at": null
+    },
+    "event": "committed"
+  },
+  {
+    "sha": "2408f1c69ec49b3622126a3b335f4658bdda54fc",
+    "node_id": "C_kwDOUik1qNoAKDI0MDhmMWM2OWVjNDliMzYyMjEyNmEzYjMzNWY0NjU4YmRkYTU0ZmM",
+    "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/commits/2408f1c69ec49b3622126a3b335f4658bdda54fc",
+    "html_url": "https://github.com/LOITECKSHEN/deliverflow/commit/2408f1c69ec49b3622126a3b335f4658bdda54fc",
+    "author": {
+      "name": "Loi Teck Shen",
+      "email": "Shenloiteck@gmail.com",
+      "date": "2026-11-04T04:11:47Z"
+    },
+    "committer": {
+      "name": "Loi Teck Shen",
+      "email": "Shenloiteck@gmail.com",
+      "date": "2026-11-04T04:11:47Z"
+    },
+    "tree": {
+      "sha": "9779d7177f7fcea1b778650982ec4efa80f01f80",
+      "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/trees/9779d7177f7fcea1b778650982ec4efa80f01f80"
+    },
+    "message": "feat: complete MVP reporting, fleet costs and operational alerts",
+    "parents": [
+      {
+        "sha": "46bf92669c5b6cf2661c63a278f3f2ee6823db2d",
+        "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/commits/46bf92669c5b6cf2661c63a278f3f2ee6823db2d",
+        "html_url": "https://github.com/LOITECKSHEN/deliverflow/commit/46bf92669c5b6cf2661c63a278f3f2ee6823db2d"
+      }
+    ],
+    "verification": {
+      "verified": false,
+      "reason": "unsigned",
+      "signature": null,
+      "payload": null,
+      "verified_at": null
+    },
+    "event": "committed"
+  },
+  {
+    "sha": "c5f1ca502d7f111d70798682086912ccf1776b8c",
+    "node_id": "C_kwDOUik1qNoAKGM1ZjFjYTUwMmQ3ZjExMWQ3MDc5ODY4MjA4NjkxMmNjZjE3NzZiOGM",
+    "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/commits/c5f1ca502d7f111d70798682086912ccf1776b8c",
+    "html_url": "https://github.com/LOITECKSHEN/deliverflow/commit/c5f1ca502d7f111d70798682086912ccf1776b8c",
+    "author": {
+      "name": "Loi Teck Shen",
+      "email": "Shenloiteck@gmail.com",
+      "date": "2026-11-06T05:17:21Z"
+    },
+    "committer": {
+      "name": "Loi Teck Shen",
+      "email": "Shenloiteck@gmail.com",
+      "date": "2026-11-06T05:17:21Z"
+    },
+    "tree": {
+      "sha": "0a9a52a7b529c0f162656e19b8227269cba05b8f",
+      "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/trees/0a9a52a7b529c0f162656e19b8227269cba05b8f"
+    },
+    "message": "feat: warn on driver working hours and clarify report scope",
+    "parents": [
+      {
+        "sha": "2408f1c69ec49b3622126a3b335f4658bdda54fc",
+        "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/commits/2408f1c69ec49b3622126a3b335f4658bdda54fc",
+        "html_url": "https://github.com/LOITECKSHEN/deliverflow/commit/2408f1c69ec49b3622126a3b335f4658bdda54fc"
+      }
+    ],
+    "verification": {
+      "verified": false,
+      "reason": "unsigned",
+      "signature": null,
+      "payload": null,
+      "verified_at": null
+    },
+    "event": "committed"
+  },
+  {
+    "sha": "22b52419cfc5f6773a88b04321cc4db7eaa0c5aa",
+    "node_id": "C_kwDOUik1qNoAKDIyYjUyNDE5Y2ZjNWY2NzczYTg4YjA0MzIxY2M0ZGI3ZWFhMGM1YWE",
+    "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/commits/22b52419cfc5f6773a88b04321cc4db7eaa0c5aa",
+    "html_url": "https://github.com/LOITECKSHEN/deliverflow/commit/22b52419cfc5f6773a88b04321cc4db7eaa0c5aa",
+    "author": {
+      "name": "Loi Teck Shen",
+      "email": "Shenloiteck@gmail.com",
+      "date": "2026-11-30T08:20:19Z"
+    },
+    "committer": {
+      "name": "Loi Teck Shen",
+      "email": "Shenloiteck@gmail.com",
+      "date": "2026-11-30T08:20:19Z"
+    },
+    "tree": {
+      "sha": "8adc0d1a2f1c45719f2c6c70bc4399c2b92edeb8",
+      "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/trees/8adc0d1a2f1c45719f2c6c70bc4399c2b92edeb8"
+    },
+    "message": "feat: integrate driver PWA updates for full UAT",
+    "parents": [
+      {
+        "sha": "c5f1ca502d7f111d70798682086912ccf1776b8c",
+        "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/commits/c5f1ca502d7f111d70798682086912ccf1776b8c",
+        "html_url": "https://github.com/LOITECKSHEN/deliverflow/commit/c5f1ca502d7f111d70798682086912ccf1776b8c"
+      }
+    ],
+    "verification": {
+      "verified": false,
+      "reason": "unsigned",
+      "signature": null,
+      "payload": null,
+      "verified_at": null
+    },
+    "event": "committed"
+  },
+  {
+    "id": 37673665137,
+    "node_id": "ME_lADOUik1qM8AAAABjt99W88AAAAIxYaCcQ",
+    "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/issues/events/37673665137",
+    "actor": {
+      "login": "LOITECKSHEN",
+      "id": 203442919,
+      "node_id": "U_kgDODCBK5w",
+      "avatar_url": "https://avatars.githubusercontent.com/u/203442919?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/LOITECKSHEN",
+      "html_url": "https://github.com/LOITECKSHEN",
+      "followers_url": "https://api.github.com/users/LOITECKSHEN/followers",
+      "following_url": "https://api.github.com/users/LOITECKSHEN/following{/other_user}",
+      "gists_url": "https://api.github.com/users/LOITECKSHEN/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/LOITECKSHEN/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/LOITECKSHEN/subscriptions",
+      "organizations_url": "https://api.github.com/users/LOITECKSHEN/orgs",
+      "repos_url": "https://api.github.com/users/LOITECKSHEN/repos",
+      "events_url": "https://api.github.com/users/LOITECKSHEN/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/LOITECKSHEN/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "event": "merged",
+    "commit_id": "689d9a605d835c799ea9bb00f6cfc510525af57a",
+    "commit_url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/commits/689d9a605d835c799ea9bb00f6cfc510525af57a",
+    "created_at": "2026-11-30T08:23:49Z",
+    "performed_via_github_app": null
+  },
+  {
+    "id": 37673665350,
+    "node_id": "CE_lADOUik1qM8AAAABjt99W88AAAAIxYaDRg",
+    "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/issues/events/37673665350",
+    "actor": {
+      "login": "LOITECKSHEN",
+      "id": 203442919,
+      "node_id": "U_kgDODCBK5w",
+      "avatar_url": "https://avatars.githubusercontent.com/u/203442919?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/LOITECKSHEN",
+      "html_url": "https://github.com/LOITECKSHEN",
+      "followers_url": "https://api.github.com/users/LOITECKSHEN/followers",
+      "following_url": "https://api.github.com/users/LOITECKSHEN/following{/other_user}",
+      "gists_url": "https://api.github.com/users/LOITECKSHEN/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/LOITECKSHEN/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/LOITECKSHEN/subscriptions",
+      "organizations_url": "https://api.github.com/users/LOITECKSHEN/orgs",
+      "repos_url": "https://api.github.com/users/LOITECKSHEN/repos",
+      "events_url": "https://api.github.com/users/LOITECKSHEN/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/LOITECKSHEN/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "event": "closed",
+    "commit_id": null,
+    "commit_url": null,
+    "created_at": "2026-11-30T08:23:49Z",
+    "state_reason": null,
+    "intent": null,
+    "performed_via_github_app": null
+  }
+]

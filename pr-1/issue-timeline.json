@@ -1,0 +1,282 @@
+[
+  {
+    "sha": "454106fc0d1fb2a25ab2cda05081584816e7314d",
+    "node_id": "C_kwDOUik1qNoAKDQ1NDEwNmZjMGQxZmIyYTI1YWIyY2RhMDUwODE1ODQ4MTZlNzMxNGQ",
+    "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/commits/454106fc0d1fb2a25ab2cda05081584816e7314d",
+    "html_url": "https://github.com/LOITECKSHEN/deliverflow/commit/454106fc0d1fb2a25ab2cda05081584816e7314d",
+    "author": {
+      "name": "Loi Teck Shen",
+      "email": "Shenloiteck@gmail.com",
+      "date": "2026-09-21T03:51:45Z"
+    },
+    "committer": {
+      "name": "Loi Teck Shen",
+      "email": "Shenloiteck@gmail.com",
+      "date": "2026-09-21T03:51:45Z"
+    },
+    "tree": {
+      "sha": "33debf106d2e875cdf8ad9bc18703b3d009795a9",
+      "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/trees/33debf106d2e875cdf8ad9bc18703b3d009795a9"
+    },
+    "message": "chore: create initial project structure",
+    "parents": [
+      {
+        "sha": "5555d2227d43cf8939d0fed5ead2a263a6ed1d1d",
+        "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/commits/5555d2227d43cf8939d0fed5ead2a263a6ed1d1d",
+        "html_url": "https://github.com/LOITECKSHEN/deliverflow/commit/5555d2227d43cf8939d0fed5ead2a263a6ed1d1d"
+      }
+    ],
+    "verification": {
+      "verified": false,
+      "reason": "unsigned",
+      "signature": null,
+      "payload": null,
+      "verified_at": null
+    },
+    "event": "committed"
+  },
+  {
+    "sha": "9b2501e89dc1a35d222a29fbabae96ffecc7f364",
+    "node_id": "C_kwDOUik1qNoAKDliMjUwMWU4OWRjMWEzNWQyMjJhMjlmYmFiYWU5NmZmZWNjN2YzNjQ",
+    "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/commits/9b2501e89dc1a35d222a29fbabae96ffecc7f364",
+    "html_url": "https://github.com/LOITECKSHEN/deliverflow/commit/9b2501e89dc1a35d222a29fbabae96ffecc7f364",
+    "author": {
+      "name": "Loi Teck Shen",
+      "email": "Shenloiteck@gmail.com",
+      "date": "2026-09-21T08:20:34Z"
+    },
+    "committer": {
+      "name": "Loi Teck Shen",
+      "email": "Shenloiteck@gmail.com",
+      "date": "2026-09-21T08:20:34Z"
+    },
+    "tree": {
+      "sha": "b962d87c59ce754b48112bc1db6d87221e656e1e",
+      "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/trees/b962d87c59ce754b48112bc1db6d87221e656e1e"
+    },
+    "message": "chore: set up React frontend and Express backend",
+    "parents": [
+      {
+        "sha": "454106fc0d1fb2a25ab2cda05081584816e7314d",
+        "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/commits/454106fc0d1fb2a25ab2cda05081584816e7314d",
+        "html_url": "https://github.com/LOITECKSHEN/deliverflow/commit/454106fc0d1fb2a25ab2cda05081584816e7314d"
+      }
+    ],
+    "verification": {
+      "verified": false,
+      "reason": "unsigned",
+      "signature": null,
+      "payload": null,
+      "verified_at": null
+    },
+    "event": "committed"
+  },
+  {
+    "sha": "d8b2c5a849dfbbbf38273351c7a8eedebaca60d8",
+    "node_id": "C_kwDOUik1qNoAKGQ4YjJjNWE4NDlkZmJiYmYzODI3MzM1MWM3YThlZWRlYmFjYTYwZDg",
+    "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/commits/d8b2c5a849dfbbbf38273351c7a8eedebaca60d8",
+    "html_url": "https://github.com/LOITECKSHEN/deliverflow/commit/d8b2c5a849dfbbbf38273351c7a8eedebaca60d8",
+    "author": {
+      "name": "Loi Teck Shen",
+      "email": "Shenloiteck@gmail.com",
+      "date": "2026-09-21T08:37:34Z"
+    },
+    "committer": {
+      "name": "Loi Teck Shen",
+      "email": "Shenloiteck@gmail.com",
+      "date": "2026-09-21T08:37:34Z"
+    },
+    "tree": {
+      "sha": "ef543ccb3157b8a59b2c8a7aa83009bee7a72394",
+      "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/trees/ef543ccb3157b8a59b2c8a7aa83009bee7a72394"
+    },
+    "message": "feat: connect frontend to backend health endpoint",
+    "parents": [
+      {
+        "sha": "9b2501e89dc1a35d222a29fbabae96ffecc7f364",
+        "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/commits/9b2501e89dc1a35d222a29fbabae96ffecc7f364",
+        "html_url": "https://github.com/LOITECKSHEN/deliverflow/commit/9b2501e89dc1a35d222a29fbabae96ffecc7f364"
+      }
+    ],
+    "verification": {
+      "verified": false,
+      "reason": "unsigned",
+      "signature": null,
+      "payload": null,
+      "verified_at": null
+    },
+    "event": "committed"
+  },
+  {
+    "sha": "c5ed0d3cc51f40e14327c01b60257c48a0d7ba96",
+    "node_id": "C_kwDOUik1qNoAKGM1ZWQwZDNjYzUxZjQwZTE0MzI3YzAxYjYwMjU3YzQ4YTBkN2JhOTY",
+    "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/commits/c5ed0d3cc51f40e14327c01b60257c48a0d7ba96",
+    "html_url": "https://github.com/LOITECKSHEN/deliverflow/commit/c5ed0d3cc51f40e14327c01b60257c48a0d7ba96",
+    "author": {
+      "name": "Loi Teck Shen",
+      "email": "Shenloiteck@gmail.com",
+      "date": "2026-09-21T08:41:28Z"
+    },
+    "committer": {
+      "name": "Loi Teck Shen",
+      "email": "Shenloiteck@gmail.com",
+      "date": "2026-09-21T08:41:28Z"
+    },
+    "tree": {
+      "sha": "9b7b7fbfd0e4cdad4dd30b711aadb55073e0437a",
+      "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/trees/9b7b7fbfd0e4cdad4dd30b711aadb55073e0437a"
+    },
+    "message": "docs: add local setup instructions",
+    "parents": [
+      {
+        "sha": "d8b2c5a849dfbbbf38273351c7a8eedebaca60d8",
+        "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/commits/d8b2c5a849dfbbbf38273351c7a8eedebaca60d8",
+        "html_url": "https://github.com/LOITECKSHEN/deliverflow/commit/d8b2c5a849dfbbbf38273351c7a8eedebaca60d8"
+      }
+    ],
+    "verification": {
+      "verified": false,
+      "reason": "unsigned",
+      "signature": null,
+      "payload": null,
+      "verified_at": null
+    },
+    "event": "committed"
+  },
+  {
+    "sha": "ce6262edcf8273f919d3be2bda4e8a58de5f9944",
+    "node_id": "C_kwDOUik1qNoAKGNlNjI2MmVkY2Y4MjczZjkxOWQzYmUyYmRhNGU4YTU4ZGU1Zjk5NDQ",
+    "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/commits/ce6262edcf8273f919d3be2bda4e8a58de5f9944",
+    "html_url": "https://github.com/LOITECKSHEN/deliverflow/commit/ce6262edcf8273f919d3be2bda4e8a58de5f9944",
+    "author": {
+      "name": "Loi Teck Shen",
+      "email": "Shenloiteck@gmail.com",
+      "date": "2026-09-21T08:46:55Z"
+    },
+    "committer": {
+      "name": "Loi Teck Shen",
+      "email": "Shenloiteck@gmail.com",
+      "date": "2026-09-21T08:46:55Z"
+    },
+    "tree": {
+      "sha": "a5c88cae7db8ff42ff2c28ae1ebe41c0749854f0",
+      "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/trees/a5c88cae7db8ff42ff2c28ae1ebe41c0749854f0"
+    },
+    "message": "docs: prepare setup instructions for main",
+    "parents": [
+      {
+        "sha": "c5ed0d3cc51f40e14327c01b60257c48a0d7ba96",
+        "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/commits/c5ed0d3cc51f40e14327c01b60257c48a0d7ba96",
+        "html_url": "https://github.com/LOITECKSHEN/deliverflow/commit/c5ed0d3cc51f40e14327c01b60257c48a0d7ba96"
+      }
+    ],
+    "verification": {
+      "verified": false,
+      "reason": "unsigned",
+      "signature": null,
+      "payload": null,
+      "verified_at": null
+    },
+    "event": "committed"
+  },
+  {
+    "sha": "5cb2363643dbaecfa50bc954cbc955c7850790d6",
+    "node_id": "C_kwDOUik1qNoAKDVjYjIzNjM2NDNkYmFlY2ZhNTBiYzk1NGNiYzk1NWM3ODUwNzkwZDY",
+    "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/commits/5cb2363643dbaecfa50bc954cbc955c7850790d6",
+    "html_url": "https://github.com/LOITECKSHEN/deliverflow/commit/5cb2363643dbaecfa50bc954cbc955c7850790d6",
+    "author": {
+      "name": "Loi Teck Shen",
+      "email": "Shenloiteck@gmail.com",
+      "date": "2026-09-21T08:58:30Z"
+    },
+    "committer": {
+      "name": "Loi Teck Shen",
+      "email": "Shenloiteck@gmail.com",
+      "date": "2026-09-21T08:58:30Z"
+    },
+    "tree": {
+      "sha": "8ce926bf6b7a6f3acc72b85a44d8ff0d3b0859b0",
+      "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/trees/8ce926bf6b7a6f3acc72b85a44d8ff0d3b0859b0"
+    },
+    "message": "docs: remove setup branch checkout instruction",
+    "parents": [
+      {
+        "sha": "ce6262edcf8273f919d3be2bda4e8a58de5f9944",
+        "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/git/commits/ce6262edcf8273f919d3be2bda4e8a58de5f9944",
+        "html_url": "https://github.com/LOITECKSHEN/deliverflow/commit/ce6262edcf8273f919d3be2bda4e8a58de5f9944"
+      }
+    ],
+    "verification": {
+      "verified": false,
+      "reason": "unsigned",
+      "signature": null,
+      "payload": null,
+      "verified_at": null
+    },
+    "event": "committed"
+  },
+  {
+    "id": 31515996486,
+    "node_id": "ME_lADOUik1qM8AAAABSU7AP88AAAAHVn_xRg",
+    "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/issues/events/31515996486",
+    "actor": {
+      "login": "LOITECKSHEN",
+      "id": 203442919,
+      "node_id": "U_kgDODCBK5w",
+      "avatar_url": "https://avatars.githubusercontent.com/u/203442919?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/LOITECKSHEN",
+      "html_url": "https://github.com/LOITECKSHEN",
+      "followers_url": "https://api.github.com/users/LOITECKSHEN/followers",
+      "following_url": "https://api.github.com/users/LOITECKSHEN/following{/other_user}",
+      "gists_url": "https://api.github.com/users/LOITECKSHEN/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/LOITECKSHEN/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/LOITECKSHEN/subscriptions",
+      "organizations_url": "https://api.github.com/users/LOITECKSHEN/orgs",
+      "repos_url": "https://api.github.com/users/LOITECKSHEN/repos",
+      "events_url": "https://api.github.com/users/LOITECKSHEN/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/LOITECKSHEN/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "event": "merged",
+    "commit_id": "28726874d097cee5842e0dc3a79c302ebb0d424b",
+    "commit_url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/commits/28726874d097cee5842e0dc3a79c302ebb0d424b",
+    "created_at": "2026-09-21T09:03:30Z",
+    "performed_via_github_app": null
+  },
+  {
+    "id": 31515996567,
+    "node_id": "CE_lADOUik1qM8AAAABSU7AP88AAAAHVn_xlw",
+    "url": "https://api.github.com/repos/LOITECKSHEN/deliverflow/issues/events/31515996567",
+    "actor": {
+      "login": "LOITECKSHEN",
+      "id": 203442919,
+      "node_id": "U_kgDODCBK5w",
+      "avatar_url": "https://avatars.githubusercontent.com/u/203442919?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/LOITECKSHEN",
+      "html_url": "https://github.com/LOITECKSHEN",
+      "followers_url": "https://api.github.com/users/LOITECKSHEN/followers",
+      "following_url": "https://api.github.com/users/LOITECKSHEN/following{/other_user}",
+      "gists_url": "https://api.github.com/users/LOITECKSHEN/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/LOITECKSHEN/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/LOITECKSHEN/subscriptions",
+      "organizations_url": "https://api.github.com/users/LOITECKSHEN/orgs",
+      "repos_url": "https://api.github.com/users/LOITECKSHEN/repos",
+      "events_url": "https://api.github.com/users/LOITECKSHEN/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/LOITECKSHEN/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "event": "closed",
+    "commit_id": null,
+    "commit_url": null,
+    "created_at": "2026-09-21T09:03:30Z",
+    "state_reason": null,
+    "intent": null,
+    "performed_via_github_app": null
+  }
+]
