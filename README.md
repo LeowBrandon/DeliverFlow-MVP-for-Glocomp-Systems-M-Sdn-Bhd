@@ -115,4 +115,4 @@ internal inference service.
 
 ## Ownership
 
-DeliverFlow project code belongs to Glocomp. No open-source license is granted for the project’s own code. Third-party dependencies retain their respective licenses.
+**Glocomp Systems (M) Sdn Bhd** exclusively owns the DeliverFlow project code and documentation. All rights reserved. See the [proprietary license](LICENSE) for terms. Third-party materials retain their own licenses and copyright notices.
