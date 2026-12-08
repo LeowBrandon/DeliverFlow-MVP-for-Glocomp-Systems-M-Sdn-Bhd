@@ -1,0 +1,49 @@
+.management-reports .report-filter { margin-bottom: 0; }
+.report-presets, .report-dates, .report-review-heading, .report-feedback {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.report-presets { margin-bottom: 20px; }
+.report-dates { align-items: flex-end; }
+.report-dates .field { flex: 1; min-width: 180px; }
+.report-filter > .hint { margin: 14px 0 0; }
+.report-progress { min-height: 18px; font-size: 13px; color: var(--muted); }
+.report-snapshot { margin: 12px 0 20px; }
+.report-metric { color: var(--ink); text-decoration: none; }
+.report-metric:hover { border-color: var(--brand); }
+.management-reports .report-metric > span { padding-right: 0; }
+.management-reports .report-metric > strong {
+  display: block;
+  font-size: clamp(18px, 2vw, 26px);
+  overflow-wrap: anywhere;
+}
+.report-metric small { display: block; margin-top: 10px; color: var(--brand-strong); }
+.report-review, .report-notes { margin: 24px 0; }
+.report-review-heading { justify-content: space-between; margin-bottom: 18px; }
+.report-review-heading h2 { margin: 8px 0 0; }
+.report-observations { padding-left: 24px; margin: 24px 0; }
+.report-observations li { margin: 18px 0; padding-left: 6px; }
+.report-observations a { color: var(--brand-strong); }
+.report-observations p, .report-notes li { font-size: 14px; line-height: 1.6; }
+.report-notes ul { padding-left: 22px; }
+.report-notes li { margin-top: 10px; }
+.report-feedback { margin-top: 20px; font-size: 13px; }
+.management-reports th[scope=row] { font-weight: 500; min-width: 180px; }
+.management-reports td:nth-child(2) { white-space: nowrap; }
+.report-reference { padding: 0 24px 20px; overflow-wrap: anywhere; }
+.management-reports tr:target { outline: 2px solid var(--brand); outline-offset: -2px; }
+.management-reports tr { scroll-margin-top: 90px; }
+.outsourcing-report { margin-top: 24px; }
+.outsourcing-report .panel { margin-bottom: 20px; }
+.outsourcing-report td { max-width: 320px; white-space: normal; overflow-wrap: anywhere; }
+.outsourcing-report meter { width: 90px; accent-color: var(--brand); vertical-align: middle; }
+.outsourcing-report details > summary { cursor: pointer; color: var(--brand-strong); padding: 10px 0; }
+@media (max-width: 760px) {
+  .report-dates { display: grid; grid-template-columns: 1fr; }
+  .report-dates .field { min-width: 0; }
+  .report-review-heading { align-items: flex-start; }
+  .report-review-heading button { width: 100%; }
+  .management-reports table { min-width: 650px; }
+}
