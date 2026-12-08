@@ -1,5 +1,3 @@
-# DeliverFlow-MVP-for-Glocomp-Systems-M-Sdn-Bhd
-
 # deliverflow
 DeliverFlow delivery planning and request management
 # DeliverFlow
