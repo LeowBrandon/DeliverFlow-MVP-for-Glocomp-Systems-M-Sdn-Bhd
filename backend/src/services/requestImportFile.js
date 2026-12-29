@@ -27,7 +27,7 @@ function inspectZip(bytes) {
     const flags=bytes.readUInt16LE(cursor+8),method=bytes.readUInt16LE(cursor+10),packed=bytes.readUInt32LE(cursor+20),unpacked=bytes.readUInt32LE(cursor+24),nameLength=bytes.readUInt16LE(cursor+28),extra=bytes.readUInt16LE(cursor+30),comment=bytes.readUInt16LE(cursor+32),local=bytes.readUInt32LE(cursor+42);
     check(cursor+46+nameLength+extra+comment<=end&&!(flags&1)&&[0,8].includes(method)&&unpacked<=8*1024*1024&&local+30<=offset,422,'Encrypted, unsupported or oversized XLSX file');
     const name=bytes.subarray(cursor+46,cursor+46+nameLength).toString('utf8');
-    check(name&&!names.has(name)&&!name.includes('..')&&!name.includes('\\')&&!/vbaProject|externalLinks/i.test(name),422,'Unsupported XLSX entry');names.add(name);
+    check(name&&!names.has(name)&&!name.startsWith('/')&&!name.includes('..')&&!name.includes('\\')&&!/[\x00-\x1f]/.test(name)&&!/vbaProject|externalLinks/i.test(name),422,'Unsupported XLSX entry');names.add(name);
     check(bytes.readUInt32LE(local)===0x04034b50,422,'Invalid XLSX entry');
     check(bytes.readUInt16LE(local+6)===flags&&bytes.readUInt16LE(local+8)===method,422,'Conflicting XLSX entry headers');
     check(bytes.subarray(local+30,local+30+bytes.readUInt16LE(local+26)).toString('utf8')===name,422,'Conflicting XLSX entry names');
@@ -37,11 +37,19 @@ function inspectZip(bytes) {
     try {data=method===0?bytes.subarray(from,from+packed):inflateRawSync(bytes.subarray(from,from+packed),{maxOutputLength:8*1024*1024});}
     catch {throw new HttpError(422,'Invalid or oversized compressed XLSX entry');}
     total+=data.length;check(data.length===unpacked&&total<=8*1024*1024,422,'XLSX expanded data exceeds 8 MB');
-    if(name.endsWith('.xml')) {
+    if(/\.(?:xml|rels)$/i.test(name)) {
+      check(!data.includes(0)&&!(data.length>=2&&((data[0]===0xff&&data[1]===0xfe)||(data[0]===0xfe&&data[1]===0xff))),422,'Unsupported XML encoding');
       const xml=data.toString('utf8');check(!/<!DOCTYPE|<!ENTITY/i.test(xml),422,'Unsupported XML declarations');
-      if(/^xl\/worksheets\/[^/]+\.xml$/.test(name)) {
-        for(const match of xml.matchAll(/<row\b[^>]*\br=["'](\d+)["']/g))check(Number(match[1])<=IMPORT_LIMIT+1,422,'Use at most 200 data rows without trailing formatted rows');
-        for(const match of xml.matchAll(/<c\b[^>]*\br=["']([A-Z]+)\d+["']/g))check(match[1].length===1&&match[1]<='T',422,'Use only the 20 supported template columns');
+      if(/\.rels$/i.test(name))check(!/\bTargetMode\s*=\s*["']External["']/i.test(xml),422,'Unsupported external XLSX relationship');
+      if(/^xl\/worksheets\/[^/]+\.xml$/i.test(name)) {
+        let rowTags=0;
+        for(const _ of xml.matchAll(/<row\b/gi))check(++rowTags<=IMPORT_LIMIT+1,422,'Use at most 200 data rows without trailing formatted rows');
+        for(const match of xml.matchAll(/<row\b[^>]*\br=["'](\d+)["']/gi))check(Number(match[1])>=1&&Number(match[1])<=IMPORT_LIMIT+1,422,'Use at most 200 data rows without trailing formatted rows');
+        for(const match of xml.matchAll(/<c\b[^>]*\br=["']([A-Za-z]+)(\d+)["']/gi)){
+          const col=match[1].toUpperCase(),rowNum=Number(match[2]);
+          check(col.length===1&&col<='T',422,'Use only the 20 supported template columns');
+          check(rowNum>=1&&rowNum<=IMPORT_LIMIT+1,422,'Use at most 200 data rows without trailing formatted rows');
+        }
       }
     }
     cursor+=46+nameLength+extra+comment;

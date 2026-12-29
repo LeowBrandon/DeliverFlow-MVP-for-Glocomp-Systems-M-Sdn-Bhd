@@ -20,3 +20,9 @@ export const allow = (...roles) => (req, res, next) => {
   try { check(roles.includes(req.user.role), 403, 'Role is not permitted'); next(); }
   catch (error) { next(error); }
 };
+export async function authorizeActor(db, actor, roles, message = 'Role is not permitted') {
+  check(actor && roles.includes(actor.role), 403, message);
+  const current = (await db.query('SELECT id, full_name, email, role, is_active FROM app_users WHERE id=$1 FOR SHARE', [actor.id])).rows[0];
+  check(current?.is_active && roles.includes(current.role), 403, message);
+  return current;
+}

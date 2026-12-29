@@ -1,4 +1,5 @@
 import { check } from '../errors.js';
+import { authorizeActor } from '../auth.js';
 import { bodyObject,text } from '../validation.js';
 import { transaction,CONFIG_LOCK } from './deliveries.js';
 import { audit } from './configuration.js';
@@ -28,6 +29,7 @@ export async function saveLocality(pool,actor,localityId,body) {
   const name=text(body.name,'name',100),region=text(body.destination_region,'destination_region',100);
   return transaction(pool,async db=>{
     await db.query('SELECT pg_advisory_xact_lock($1)',[CONFIG_LOCK]);
+    await authorizeActor(db,actor,['MANAGEMENT','ADMIN'],'Management/Admin required');
     check((await db.query('SELECT 1 FROM delivery_regions WHERE name=$1',[region])).rowCount,422,'Choose a destination region');
     const before=localityId ? (await db.query('SELECT * FROM delivery_localities WHERE id=$1 FOR UPDATE',[localityId])).rows[0] : null;
     check(!localityId || before,404,'Locality suggestion not found');
@@ -44,6 +46,7 @@ export async function deleteLocality(pool,actor,localityId) {
   check(['MANAGEMENT','ADMIN'].includes(actor.role),403,'Management/Admin required');
   return transaction(pool,async db=>{
     await db.query('SELECT pg_advisory_xact_lock($1)',[CONFIG_LOCK]);
+    await authorizeActor(db,actor,['MANAGEMENT','ADMIN'],'Management/Admin required');
     const before=(await db.query('DELETE FROM delivery_localities WHERE id=$1 RETURNING *',[localityId])).rows[0];
     check(before,404,'Locality suggestion not found');
     await audit(db,actor,'business_localities',String(before.id),before,null);
@@ -62,6 +65,7 @@ export async function saveBusinessDetail(pool,actor,kind,key,body) {
   const table=region?'delivery_regions':'transport_services',column=region?'name':'code';
   return transaction(pool,async db=>{
     await db.query('SELECT pg_advisory_xact_lock($1)',[CONFIG_LOCK]);
+    await authorizeActor(db,actor,['MANAGEMENT','ADMIN'],'Management/Admin required');
     const before=key ? (await db.query(`SELECT * FROM ${table} WHERE ${column}=$1 FOR UPDATE`,[key])).rows[0] : null;
     check(!key || before,404,'Business detail not found');
     if(region) {

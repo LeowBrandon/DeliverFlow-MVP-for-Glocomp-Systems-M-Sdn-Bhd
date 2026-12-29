@@ -4,6 +4,10 @@ export function id(value) {
   check(typeof value === 'string' && /^[1-9]\d{0,17}$/.test(value), 400, 'Invalid ID');
   return value;
 }
+export function scalarId(value) {
+  check((typeof value === 'string' || (typeof value === 'number' && Number.isSafeInteger(value))) && /^[1-9]\d{0,17}$/.test(String(value)), 400, 'Invalid ID');
+  return String(value);
+}
 export function bodyObject(body, allowed) {
   check(body && typeof body === 'object' && !Array.isArray(body), 400, 'JSON object required');
   check(Object.keys(body).every(k => allowed.includes(k)), 400, 'Unknown or server-controlled property');
@@ -101,8 +105,8 @@ export function packageInput(value=[]) {
 
 export function scheduleInput(body, request) {
   bodyObject(body, ['vehicle_id', 'driver_id', 'scheduled_start', 'scheduled_end']);
-  const vehicle = id(String(body.vehicle_id ?? ''));
-  const driver = body.driver_id == null ? null : id(String(body.driver_id));
+  const vehicle = scalarId(body.vehicle_id);
+  const driver = body.driver_id == null ? null : scalarId(body.driver_id);
   for (const key of ['scheduled_start', 'scheduled_end']) check(typeof body[key] === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/.test(body[key]), 400, `${key} needs an ISO timestamp with timezone`);
   date(body.scheduled_start.slice(0, 10));
   date(body.scheduled_end.slice(0, 10));

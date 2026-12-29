@@ -2,7 +2,8 @@ import {invalidateQuotes,approvedQuoteForBooking,useQuote} from './outsourcingQu
 import {purchaseOrderText} from './purchaseOrders.js';
 import {batchContext,batchRequest,notifyBatchSchedule} from './batches.js';
 import {check} from '../errors.js';
-import {bodyObject,driverPhone,id,number,scheduleInput,text} from '../validation.js';
+import {authorizeActor} from '../auth.js';
+import {bodyObject,driverPhone,scalarId,number,scheduleInput,text} from '../validation.js';
 import {transaction,scheduleInTransaction,canRead} from './deliveries.js';
 import {SCHEDULING_LOCK,assignTripInTransaction} from './trips.js';
 import {createLinkInTransaction} from './podLinks.js';
@@ -26,7 +27,7 @@ export function allocationInput(body) {
   check(body.external_kind==null || ['DRIVER','COURIER'].includes(body.external_kind),400,'Choose external driver or courier');
   check(body.provider_confirmed==null || typeof body.provider_confirmed==='boolean',400,'Provider confirmation must be boolean');
   const input={transport_mode:body.transport_mode,external_kind:body.external_kind ?? 'DRIVER',
-    vehicle_id:body.vehicle_id ? id(String(body.vehicle_id)) : null,driver_id:body.driver_id ? id(String(body.driver_id)) : null,
+    vehicle_id:body.vehicle_id==null||body.vehicle_id==='' ? null : scalarId(body.vehicle_id),driver_id:body.driver_id==null||body.driver_id==='' ? null : scalarId(body.driver_id),
     provider_code:optionalText(body.provider_code,'provider',60),provider_confirmed:body.provider_confirmed ?? false,
     outsourcing_reason:optionalText(body.outsourcing_reason,'Outsourcing reason',1000),outsourcing_reason_category:optionalText(body.outsourcing_reason_category,'Outsourcing reason category',40),tracking_number:optionalText(body.tracking_number,'Tracking number',200),
     external_driver_name:optionalText(body.external_driver_name,'External driver name',150),
@@ -69,11 +70,12 @@ export async function allocationDetail(db,actor,requestId) {
 }
 export async function saveAllocation(pool,actor,requestId,body) {
   staff(actor);bodyObject(body,['version','approval_instance_id','details','batch_id']);
-  const version=number(body.version,'Draft version',0,2147483646,0),instanceId=id(String(body.approval_instance_id ?? ''));
+  const version=number(body.version,'Draft version',0,2147483646,0),instanceId=scalarId(body.approval_instance_id);
   const input=allocationInput(body.details);
   return transaction(pool,async db=>{
     await db.query('SELECT pg_advisory_xact_lock_shared($1)',[CONFIG_LOCK]);
     await db.query('SELECT pg_advisory_xact_lock($1)',[SCHEDULING_LOCK]);
+    actor=await authorizeActor(db,actor,['LOGISTICS','MANAGEMENT','ADMIN'],'Resource planning role required');
     const request=(await db.query('SELECT * FROM delivery_requests WHERE id=$1 FOR UPDATE',[requestId])).rows[0];
     check(request,404,'Request not found');check(['PENDING','APPROVED'].includes(request.status),409,'Only pending or approved requests can be planned');
     const batch=await batchContext(db,request,body.batch_id);
@@ -105,6 +107,7 @@ export async function regeneratePreview(pool,actor,scheduleId) {
   staff(actor);
   return transaction(pool,async db=>{
     await db.query('SELECT pg_advisory_xact_lock($1)',[SCHEDULING_LOCK]);
+    actor=await authorizeActor(db,actor,['LOGISTICS','MANAGEMENT','ADMIN'],'Resource planning role required');
     const schedule=(await db.query('SELECT * FROM delivery_schedules WHERE id=$1 FOR UPDATE',[scheduleId])).rows[0];
     check(schedule,404,'Schedule not found');
     const result=await previewInTransaction(db,actor,schedule);
@@ -118,6 +121,7 @@ export async function confirmSharedAllocation(pool,actor,requestId,body) {
   staff(actor);
   return transaction(pool,async db=>{
     const schedule=await assignTripInTransaction(db,actor,requestId,body);
+    actor=await authorizeActor(db,actor,['LOGISTICS','MANAGEMENT','ADMIN'],'Resource planning role required');
     const instance=(await db.query('SELECT * FROM delivery_approval_instances WHERE delivery_request_id=$1 AND superseded_at IS NULL',[requestId])).rows[0];
     check(instance?.status==='APPROVED',409,'Complete all required approvals before booking');
     check(!(await db.query("SELECT 1 FROM delivery_approval_instance_steps WHERE approval_instance_id=$1 AND is_required AND status<>'APPROVED'",[instance.id])).rowCount,409,'Required approvals are incomplete');
@@ -133,9 +137,10 @@ export async function confirmSharedAllocation(pool,actor,requestId,body) {
 }
 export async function confirmAllocation(pool,actor,requestId,body) {
   staff(actor);bodyObject(body,['allocation_id','version']);
-  const allocationId=id(String(body.allocation_id ?? '')),version=number(body.version,'Draft version',1,2147483646,0);
+  const allocationId=scalarId(body.allocation_id),version=number(body.version,'Draft version',1,2147483646,0);
   return transaction(pool,async db=>{
     await db.query('SELECT pg_advisory_xact_lock($1)',[SCHEDULING_LOCK]);
+    actor=await authorizeActor(db,actor,['LOGISTICS','MANAGEMENT','ADMIN'],'Resource planning role required');
     const request=(await db.query("SELECT *,to_char(requested_date,'YYYY-MM-DD') AS requested_date FROM delivery_requests WHERE id=$1 FOR UPDATE",[requestId])).rows[0];
     check(request,404,'Request not found');check(request.status==='APPROVED',409,'Complete all required approvals before confirming a booking');
     check(!request.priority_review_required,409,'Logistics or Management must review priority and urgency before confirming');

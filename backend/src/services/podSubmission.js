@@ -1,7 +1,7 @@
 import { check } from '../errors.js';
 import { transaction } from './deliveries.js';
 import {podAccess} from './podAccess.js';
-import { bodyObject, id, number, text } from '../validation.js';
+import { bodyObject, scalarId, number, text } from '../validation.js';
 import { SCHEDULING_LOCK } from './trips.js';
 import {completedRequestSql} from './batches.js';
 import {audit} from './configuration.js';
@@ -58,7 +58,7 @@ async function submitWithin(pool, access, body) {
   if (latitude !== null) { number(latitude,'latitude',-90,90,6); number(longitude,'longitude',-180,180,6); }
   if (accuracy !== null) { check(latitude !== null,400,'GPS accuracy needs coordinates'); number(accuracy,'gps_accuracy_m',0,999999.99); }
   if (outcome === 'CANCELLED') check(body.failure_reason_id != null, 400, 'A failed attempt needs a reason');
-  const reasonId = outcome === 'CANCELLED' ? id(String(body.failure_reason_id)) : null;
+  const reasonId = outcome === 'CANCELLED' ? scalarId(body.failure_reason_id) : null;
 
   return transaction(pool, async db => {
     await db.query('SELECT pg_advisory_xact_lock($1)', [SCHEDULING_LOCK]);

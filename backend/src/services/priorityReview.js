@@ -1,5 +1,6 @@
 import {check,HttpError} from '../errors.js';
-import {bodyObject,id,text} from '../validation.js';
+import {authorizeActor} from '../auth.js';
+import {bodyObject,scalarId,text} from '../validation.js';
 import {transaction,CONFIG_LOCK,createApprovalSnapshot} from './deliveries.js';
 import {SCHEDULING_LOCK} from './trips.js';
 import {enforcePolicies} from './rules.js';
@@ -11,10 +12,11 @@ export async function reviewPriority(pool,actor,requestId,body) {
   check(['LOGISTICS','MANAGEMENT'].includes(actor.role),403,'Only Logistics or Management can decide priority and urgency');
   bodyObject(body,['priority','urgency','approval_instance_id','reason']);
   check(['LOW','NORMAL','HIGH'].includes(body.priority) && ['NORMAL','URGENT'].includes(body.urgency),400,'Invalid priority or urgency');
-  const expected=id(String(body.approval_instance_id ?? '')),reason=text(body.reason,'Review reason',1000);
+  const expected=scalarId(body.approval_instance_id),reason=text(body.reason,'Review reason',1000);
   return transaction(pool,async db=>{
     await db.query('SELECT pg_advisory_xact_lock_shared($1)',[CONFIG_LOCK]);
     await db.query('SELECT pg_advisory_xact_lock($1)',[SCHEDULING_LOCK]);
+    actor=await authorizeActor(db,actor,['LOGISTICS','MANAGEMENT'],'Only Logistics or Management can decide priority and urgency');
     const before=(await db.query("SELECT *,to_char(requested_date,'YYYY-MM-DD') AS requested_date FROM delivery_requests WHERE id=$1 FOR UPDATE",[requestId])).rows[0];
     check(before,404,'Request not found');
     check(!(await db.query("SELECT 1 FROM delivery_batches WHERE delivery_request_id=$1 AND status='OPEN'",[requestId])).rowCount,409,'Priority is locked after a delivery batch plan is created');

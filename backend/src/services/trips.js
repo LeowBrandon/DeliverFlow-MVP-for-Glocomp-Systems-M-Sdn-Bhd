@@ -1,5 +1,5 @@
 import { check } from '../errors.js';
-import { bodyObject, date, id, number, scheduleInput, text } from '../validation.js';
+import { bodyObject, date, scalarId, number, scheduleInput, text } from '../validation.js';
 import { transaction } from './deliveries.js';
 import {batchContext,batchRequest,notifyBatchSchedule} from './batches.js';
 import {applyPublishedStatuses} from './departureStatus.js';
@@ -50,7 +50,7 @@ export async function assignTrip(pool, actor, requestId, body) {
 
 export async function assignTripInTransaction(db, actor, requestId, body) {
   bodyObject(body, ['trip_id','batch_id']);
-  const tripId = id(String(body.trip_id ?? ''));
+  const tripId = scalarId(body.trip_id);
     await db.query('SELECT pg_advisory_xact_lock($1)', [SCHEDULING_LOCK]);
     const trip = (await db.query('SELECT * FROM delivery_trips WHERE id=$1 FOR UPDATE', [tripId])).rows[0];
     check(trip && trip.status === 'OPEN' && +trip.scheduled_start > Date.now(), 409, 'Trip is not open for bookings');

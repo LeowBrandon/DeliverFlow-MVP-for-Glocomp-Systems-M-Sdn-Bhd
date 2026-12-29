@@ -1,6 +1,6 @@
 import {createHash,randomBytes} from 'node:crypto';
 import {check} from '../errors.js';
-import {bodyObject,id,text,date,number} from '../validation.js';
+import {bodyObject,id,scalarId,text,date,number} from '../validation.js';
 import {transaction} from './deliveries.js';
 import {SCHEDULING_LOCK} from './trips.js';
 import {audit} from './configuration.js';
@@ -63,7 +63,7 @@ export async function listQuotes(db,actor,query) {
 }
 export async function createQuote(pool,actor,requestId,body) {
  bodyObject(body,['allocation_id','allocation_version','expected_quote_id','amount_rm','quotation_reference','valid_until','notes']);
- const allocationId=id(String(body.allocation_id??'')),version=number(body.allocation_version,'Allocation version',1,2147483646,0),expected=body.expected_quote_id==null?null:id(String(body.expected_quote_id));
+ const allocationId=scalarId(body.allocation_id),version=number(body.allocation_version,'Allocation version',1,2147483646,0),expected=body.expected_quote_id==null?null:scalarId(body.expected_quote_id);
  check(typeof body.amount_rm==='string'&&/^(?:0|[1-9]\d{0,9})(?:\.\d{1,2})?$/.test(body.amount_rm),400,'Enter a nonnegative RM quotation amount with at most two decimals');
  const until=date(body.valid_until),reference=optional(body.quotation_reference,'Quotation reference',150),notes=optional(body.notes,'Quotation notes',1000);
  return transaction(pool,async db=>{

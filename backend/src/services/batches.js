@@ -1,5 +1,6 @@
 import {check} from '../errors.js';
-import {bodyObject,id,text,date,number} from '../validation.js';
+import {authorizeActor} from '../auth.js';
+import {bodyObject,scalarId,text,date,number} from '../validation.js';
 import {transaction} from './deliveries.js';
 import {SCHEDULING_LOCK} from './trips.js';
 import {audit} from './configuration.js';
@@ -24,7 +25,7 @@ export async function batchContext(db,request,batchId) {
    check(!request.requires_batch_plan && !(await db.query("SELECT 1 FROM delivery_batches WHERE delivery_request_id=$1 AND status='OPEN'",[request.id])).rowCount,422,'Logistics must create and select a delivery batch with a DO number');
    return null;
  }
- const batch=(await db.query("SELECT *,to_char(requested_date,'YYYY-MM-DD') AS requested_date FROM delivery_batches WHERE id=$1 AND delivery_request_id=$2 AND status='OPEN' FOR UPDATE",[id(String(batchId)),request.id])).rows[0];
+ const batch=(await db.query("SELECT *,to_char(requested_date,'YYYY-MM-DD') AS requested_date FROM delivery_batches WHERE id=$1 AND delivery_request_id=$2 AND status='OPEN' FOR UPDATE",[scalarId(batchId),request.id])).rows[0];
  check(batch,404,'Delivery batch not found');
  check(!(await db.query("SELECT 1 FROM delivery_schedules WHERE delivery_request_id=$1 AND batch_id IS NULL AND status<>'CANCELLED'",[request.id])).rowCount,409,'Legacy booking must be resolved before batch scheduling');
  check(!(await db.query("SELECT 1 FROM delivery_schedules WHERE batch_id=$1 AND status<>'CANCELLED'",[batch.id])).rowCount,409,'This batch is already scheduled or completed');
@@ -40,10 +41,11 @@ export function batchRequest(request,batch,start) {
 }
 export async function saveBatchPlan(pool,actor,requestId,body) {
  check(actor.role==='LOGISTICS',403,'Only Logistics can define delivery batches and DO numbers');
- bodyObject(body,['batches','reason','approval_instance_id','expected_batch_ids']);const reason=text(body.reason,'Batch plan reason',1000),expected=id(String(body.approval_instance_id ?? ''));
+ bodyObject(body,['batches','reason','approval_instance_id','expected_batch_ids']);const reason=text(body.reason,'Batch plan reason',1000),expected=scalarId(body.approval_instance_id);
  check(Array.isArray(body.batches)&&body.batches.length>0&&body.batches.length<=50,400,'Plan between 1 and 50 batches');
  return transaction(pool,async db=>{
    await db.query('SELECT pg_advisory_xact_lock($1)',[SCHEDULING_LOCK]);
+   actor=await authorizeActor(db,actor,['LOGISTICS'],'Only Logistics can define delivery batches and DO numbers');
    const request=(await db.query('SELECT * FROM delivery_requests WHERE id=$1 FOR UPDATE',[requestId])).rows[0];
    check(request,404,'Request not found');check(request.status==='APPROVED'&&!request.priority_review_required,409,'Complete all approvals before planning delivery batches');
    const approval=(await db.query('SELECT * FROM delivery_approval_instances WHERE delivery_request_id=$1 AND superseded_at IS NULL',[requestId])).rows[0];
@@ -67,7 +69,7 @@ export async function saveBatchPlan(pool,actor,requestId,body) {
    check(weight===Math.round(Number(request.shipment_weight_kg)*100),422,'Batch weights must total the approved shipment estimate; correct the request first if its estimate is insufficient');
    check(new Set(plan.map(b=>b.do_number.toLowerCase())).size===plan.length,422,'Each batch requires a different DO Number');
    const old=await batchList(db,requestId);
-   check(Array.isArray(body.expected_batch_ids ?? [])&&JSON.stringify((body.expected_batch_ids ?? []).map(String))===JSON.stringify(old.map(b=>String(b.id))),409,'Batch plan changed. Refresh before replacing it');
+   check(Array.isArray(body.expected_batch_ids ?? [])&&JSON.stringify((body.expected_batch_ids ?? []).map(scalarId))===JSON.stringify(old.map(b=>String(b.id))),409,'Batch plan changed. Refresh before replacing it');
    const numbers=plan.map(b=>b.do_number.toLowerCase());
    check(!(await db.query("SELECT 1 FROM delivery_batches WHERE status='OPEN' AND delivery_request_id<>$1 AND lower(do_number)=ANY($2::text[])",[requestId,numbers])).rowCount,409,'DO Number already belongs to another delivery batch');
    await db.query("UPDATE delivery_batches SET status='CANCELLED' WHERE delivery_request_id=$1 AND status='OPEN'",[requestId]);
@@ -83,6 +85,7 @@ export async function cancelUnusedBatchPlan(pool,actor,requestId,body) {
  check(actor.role==='LOGISTICS',403,'Only Logistics can remove an unused plan');bodyObject(body,['reason']);const reason=text(body.reason,'Reason',1000);
  return transaction(pool,async db=>{
   await db.query('SELECT pg_advisory_xact_lock($1)',[SCHEDULING_LOCK]);
+  actor=await authorizeActor(db,actor,['LOGISTICS'],'Only Logistics can remove an unused plan');
   const request=(await db.query('SELECT * FROM delivery_requests WHERE id=$1 FOR UPDATE',[requestId])).rows[0];check(request,404,'Request not found');
   check(!(await db.query('SELECT 1 FROM delivery_schedules WHERE delivery_request_id=$1',[requestId])).rowCount,409,'Keep attempted batches and their history; retry failed deliveries or request Management approval to release planned bookings');
   const old=await batchList(db,requestId);check(old.length,409,'No unused plan');

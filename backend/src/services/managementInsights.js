@@ -59,20 +59,24 @@ export function validateSelection(content, report) {
 export function aiConfig(env = process.env) {
   if (env.AI_ENABLED !== 'true') return { enabled: false };
   try {
+    if (typeof env.AI_BASE_URL !== 'string' || /(?:^|\/)\.\.(?:\/|$)/.test(env.AI_BASE_URL)) throw new Error('Invalid endpoint');
     const base = new URL(env.AI_BASE_URL);
-    const allowed = (env.AI_ALLOWED_HOSTS || '127.0.0.1,localhost,[::1]').split(',').map(s => s.trim());
-    const loopback = ['127.0.0.1', 'localhost', '[::1]'].includes(base.hostname);
-    if (!allowed.includes(base.hostname) || base.username || base.password || base.search || base.hash ||
+    const allowed = (env.AI_ALLOWED_HOSTS || '127.0.0.1,localhost,[::1]').split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
+    const host = base.hostname.toLowerCase();
+    const loopback = ['127.0.0.1', 'localhost', '[::1]'].includes(host);
+    if (!allowed.includes(host) || base.username || base.password || base.search || base.hash || /(?:^|\/)\.\.(?:\/|$)/.test(base.pathname) ||
       !(base.protocol === 'https:' || (base.protocol === 'http:' && loopback))) throw new Error('Invalid endpoint');
     const model = env.AI_MODEL?.trim();
-    if (!model || model.length > 200 || /[\r\n]/.test(model)) throw new Error('Invalid model');
+    if (!model || model.length > 200 || /[\x00-\x1f\x7f]/.test(model)) throw new Error('Invalid model');
+    const key = env.AI_API_KEY || '';
+    if (typeof key !== 'string' || key.length > 512 || /[\x00-\x1f\x7f]/.test(key)) throw new Error('Invalid API key');
     const integer = (name, fallback, min, max) => {
       const n = env[name] === undefined ? fallback : Number(env[name]);
       if (!Number.isInteger(n) || n < min || n > max) throw new Error('Invalid limit');
       return n;
     };
     return { enabled: true, endpoint: base.href.replace(/\/$/, '') + '/chat/completions', model,
-      key: env.AI_API_KEY || '', timeout: integer('AI_TIMEOUT_MS', 15000, 100, 30000),
+      key, timeout: integer('AI_TIMEOUT_MS', 15000, 100, 30000),
       concurrency: integer('AI_MAX_CONCURRENCY', 1, 1, 4), cacheMs: integer('AI_CACHE_TTL_SECONDS', 300, 0, 900) * 1000 };
   } catch { return { enabled: true, invalid: true }; }
 }

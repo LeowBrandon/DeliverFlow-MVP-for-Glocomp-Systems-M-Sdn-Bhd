@@ -1,5 +1,5 @@
 import { check } from '../errors.js';
-import { hashToken } from '../auth.js';
+import { hashToken, authorizeActor } from '../auth.js';
 import { transaction } from './deliveries.js';
 import {audit} from './configuration.js';
 import { publicBaseUrl, newSecret } from './podLinks.js';
@@ -15,6 +15,7 @@ export async function createLoginLink(pool, actor, driverId) {
   const base = publicBaseUrl();
   const secret = newSecret();
   return transaction(pool, async db => {
+    actor = await authorizeActor(db, actor, ['LOGISTICS','MANAGEMENT','ADMIN'], 'Only Logistics, Management or Admin may create driver login links');
     const driver = (await db.query(
       "SELECT id, full_name FROM app_users WHERE id=$1 AND role='DRIVER' AND is_active=TRUE FOR UPDATE",
       [driverId])).rows[0];
@@ -97,6 +98,7 @@ export async function revokeDriverAccess(db,driverId,actorId) {
 export async function revokeAllSessions(pool,actor,driverId) {
   check(['LOGISTICS','MANAGEMENT','ADMIN'].includes(actor.role),403,'Operational access required');
   return transaction(pool,async db=>{
+    actor=await authorizeActor(db,actor,['LOGISTICS','MANAGEMENT','ADMIN'],'Operational access required');
     check((await db.query("SELECT id FROM app_users WHERE id=$1 AND role='DRIVER' FOR UPDATE",[driverId])).rowCount,404,'Driver not found');
     const revoked=await revokeDriverAccess(db,driverId,actor.id);
     await audit(db,actor,'driver_sessions',driverId,null,{action:'revoke_all',revoked});

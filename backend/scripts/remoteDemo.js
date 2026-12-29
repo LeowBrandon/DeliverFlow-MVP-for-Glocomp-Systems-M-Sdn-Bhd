@@ -65,12 +65,12 @@ try {
   await savePackaging(db,actor('LOGISTICS'),String(project.request.id),{packages:[{unit:'BX',quantity:5,gross_weight_kg:10}],expected_packages:[],approval_instance_id:String(project.approval_instance.id)});
   if(ready?.approver_role==='LOGISTICS') await decide(db,actor('LOGISTICS'),project.request.id,String(ready.id),{decision:'APPROVED',remarks:'Synthetic demo setup'});
   } else await db.query('UPDATE api_access_tokens SET revoked_at=NOW() WHERE revoked_at IS NULL');
-  await mkdir(privateDir,{recursive:true});
+  await mkdir(privateDir,{recursive:true,mode:0o700});
   const state={schema,expires_at:expiresAt.toISOString(),port:3201,pid:process.pid,recipients,public_url:previous?.public_url ?? null};
-  await writeFile(new URL('access-private.json',privateDir),JSON.stringify(state,null,2));
+  await writeFile(new URL('access-private.json',privateDir),JSON.stringify(state,null,2),{mode:0o600});
   const instructions=['DeliverFlow temporary test access','Keep these passwords private. Share only with the authorized UAT reviewers.','Use the public HTTPS URL provided by the project team.','These email addresses are shared demo usernames. No email verification code is needed.','All roles are available in this isolated demo; Driver opens a synthetic POD delivery.',`Expires: ${expiresAt.toISOString()}`,...recipients.flatMap(r=>['',`Username: ${r.email}`,`Password: ${r.key}`]),'','Your computer, PostgreSQL, demo server and tunnel must stay running.'];
-  await writeFile(new URL('access-instructions-private.txt',privateDir),instructions.join('\r\n'));
-  for(let i=0;i<recipients.length;i++) await writeFile(new URL(`reviewer-${i+1}-login-private.txt`,privateDir),[`DeliverFlow temporary demo login`,`Username: ${recipients[i].email}`,`Password: ${recipients[i].key}`,`Demo URL: ${previous?.public_url ?? "http://127.0.0.1:3201/demo"}`,`Roles: ${demoRoles.join(', ')}`,`Expires: ${new Intl.DateTimeFormat('en-MY',{timeZone:'Asia/Kuala_Lumpur',dateStyle:'medium',timeStyle:'short'}).format(expiresAt)} Malaysia time`,`Synthetic test data only. Driver opens an assigned POD delivery.`,`This local address works only on the host computer. Remote access still needs the protected HTTPS link.`].join('\r\n'));
+  await writeFile(new URL('access-instructions-private.txt',privateDir),instructions.join('\r\n'),{mode:0o600});
+  for(let i=0;i<recipients.length;i++) await writeFile(new URL(`reviewer-${i+1}-login-private.txt`,privateDir),[`DeliverFlow temporary demo login`,`Username: ${recipients[i].email}`,`Password: ${recipients[i].key}`,`Demo URL: ${previous?.public_url ?? "http://127.0.0.1:3201/demo"}`,`Roles: ${demoRoles.join(', ')}`,`Expires: ${new Intl.DateTimeFormat('en-MY',{timeZone:'Asia/Kuala_Lumpur',dateStyle:'medium',timeStyle:'short'}).format(expiresAt)} Malaysia time`,`Synthetic test data only. Driver opens an assigned POD delivery.`,`This local address works only on the host computer. Remote access still needs the protected HTTPS link.`].join('\r\n'),{mode:0o600});
   server=createDemoApp({db,recipients,expiresAt,distPath,driverApp:true}).listen(3201,'127.0.0.1');
   await new Promise((resolve,reject)=>{server.once('listening',resolve);server.once('error',reject)});
   stopOverdue=startOverdueNotifier(db);
