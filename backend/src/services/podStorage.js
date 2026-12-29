@@ -13,6 +13,9 @@ export function buildKey(scheduleId, mediaId, extension) {
 
 // A stored key must stay inside the storage root.
 function pathFor(key) {
+  if (typeof key !== 'string' || !/^[a-z0-9/_-]+(?:\.[a-z0-9]+)?$/i.test(key) || key.startsWith('/') || key.includes('..')) {
+    throw new Error('Invalid storage key');
+  }
   const target = resolve(ROOT, key);
   if (!target.startsWith(ROOT + sep)) throw new Error('Invalid storage key');
   if (MODE !== 'local') throw new Error(`POD_STORAGE '${MODE}' is not configured yet`);

@@ -1,5 +1,6 @@
 import { check, HttpError } from '../errors.js';
-import { requestInput, scheduleInput, text, bodyObject, id, packageInput } from '../validation.js';
+import { authorizeActor } from '../auth.js';
+import { requestInput, scheduleInput, text, bodyObject, id, scalarId, packageInput } from '../validation.js';
 import { enforcePolicies } from './rules.js';
 import { selectApprovalWorkflow } from './approvalRuleEngine.js';
 import { SCHEDULING_LOCK, resourceConflict } from './trips.js';
@@ -107,7 +108,7 @@ export async function createApprovalSnapshot(db,request,workflow,requesterRole) 
 
 export async function correctRequest(pool, actor, requestId, body) {
   bodyObject(body,['request','reason','approval_instance_id']);
-  return submit(pool,actor,body.request,requestId,text(body.reason,'Correction reason',1000),id(String(body.approval_instance_id ?? '')));
+  return submit(pool,actor,body.request,requestId,text(body.reason,'Correction reason',1000),scalarId(body.approval_instance_id));
 }
 
 export function canRead(actor, request) {
@@ -120,8 +121,9 @@ export async function savePackaging(pool, actor, requestId, body) {
   const reason=body.reason===undefined?'Logistics updated packaging':text(body.reason,'Packaging change reason',1000);
   check(Array.isArray(body.packages) && Array.isArray(body.expected_packages), 400, 'Packaging and previous packaging are required');
   const packages = packageInput(body.packages);
-  const instanceId = id(String(body.approval_instance_id ?? ''));
+  const instanceId = scalarId(body.approval_instance_id);
   return transaction(pool, async db => {
+    actor = await authorizeActor(db, actor, ['LOGISTICS'], 'Only Logistics can edit packaging');
     const request = (await db.query('SELECT * FROM delivery_requests WHERE id=$1 FOR UPDATE', [requestId])).rows[0];
     check(request, 404, 'Request not found');
     check(request.status === 'PENDING', 409, 'Packaging can only be edited during pending Logistics review');
@@ -169,6 +171,7 @@ export async function decide(pool, actor, requestId, stepId, body) {
   check(['APPROVED', 'REJECTED'].includes(body.decision), 400, 'decision must be APPROVED or REJECTED');
   const remarks = text(body.remarks, 'remarks', 2000, body.decision === 'REJECTED');
   return transaction(pool, async db => {
+    actor = await authorizeActor(db, actor, ['LOGISTICS', 'MANAGEMENT', 'ADMIN'], 'Only the snapshot approver role can decide this step');
     const request = (await db.query('SELECT * FROM delivery_requests WHERE id=$1 FOR UPDATE', [requestId])).rows[0];
     check(request, 404, 'Request not found');
     check(String(request.requested_by) !== String(actor.id), 403, 'Self approval is forbidden');

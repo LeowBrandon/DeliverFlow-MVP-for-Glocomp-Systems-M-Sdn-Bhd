@@ -19,7 +19,7 @@ export function carrierPodRouter(pool) {
   router.get('/schedules/:id/carrier-pod/media/:file',async(req,res)=>{
     const view=await podViewForStaff(pool,id(req.params.id),req.user),mid=id(req.params.file);
     check(view.media.some(m=>String(m.id)===mid),404,'Media not found');
-    const media=await readMedia(pool,mid);res.set('Content-Disposition','inline').type(media.mime).send(media.bytes);
+    const media=await readMedia(pool,mid);res.set({'Content-Disposition':'inline','Content-Security-Policy':"sandbox; default-src 'none'",'X-Content-Type-Options':'nosniff','Cross-Origin-Resource-Policy':'same-origin'}).type(media.mime).send(media.bytes);
   });
   router.post('/schedules/:id/carrier-pod/media',raw({type:'application/octet-stream',limit:VIDEO_LIMIT_BYTES}),async(req,res)=>{
     check(req.is('application/octet-stream'),415,'Upload the file as application/octet-stream');

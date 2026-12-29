@@ -1,6 +1,6 @@
 import {createHash} from 'node:crypto';
 import {check} from '../errors.js';
-import {bodyObject,id,number,text} from '../validation.js';
+import {bodyObject,id,scalarId,number,text} from '../validation.js';
 import {transaction} from './deliveries.js';
 import {SCHEDULING_LOCK} from './trips.js';
 import {audit} from './configuration.js';
@@ -54,7 +54,7 @@ export async function invalidateProjectFleetCosts(db,actor,allocationId) {
 
 export async function submitProjectFleetCost(pool,actor,requestId,body) {
   bodyObject(body,['allocation_id','allocation_version']);
-  const allocationId=id(String(body.allocation_id??'')),version=number(body.allocation_version,'Allocation version',1,2147483646,0);
+  const allocationId=scalarId(body.allocation_id),version=number(body.allocation_version,'Allocation version',1,2147483646,0);
   return transaction(pool,async db=>{
     await db.query('SELECT pg_advisory_xact_lock($1)',[SCHEDULING_LOCK]);
     await authorize(db,actor,['LOGISTICS']);

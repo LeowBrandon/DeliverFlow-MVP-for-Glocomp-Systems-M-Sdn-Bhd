@@ -10,7 +10,7 @@ import {podPageRouter} from '../podRoutes.js';
 import {demoDriverAppLink,demoDriverLink} from './demoDriver.js';
 
 export const demoRoles=['SALES','PROCUREMENT','PRODUCT','LOGISTICS','MANAGEMENT','ADMIN','DRIVER'];
-const digest=value=>createHash('sha256').update(String(value??'')).digest();
+const digest=value=>createHash('sha256').update(typeof value==='string'?value:'').digest();
 const escape=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function page(content,nonce) {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>DeliverFlow demo access</title><style nonce="${nonce}">body{font:16px system-ui;background:#f6f6f6;color:#404040;margin:0;padding:32px}main{max-width:580px;margin:4vh auto;background:white;padding:32px;border-radius:12px}h1{color:#262626}label{display:block;margin:20px 0}input,button{font:inherit;box-sizing:border-box;padding:12px;width:100%;border-radius:6px;border:1px solid #aaa}button{background:#007c93;color:white;cursor:pointer;margin-top:12px}small{display:block;line-height:1.6}#error{color:#c8102e}a{color:#007c93}.roles{display:grid;grid-template-columns:1fr 1fr;gap:12px}</style></head><body><main><h1>DeliverFlow demo</h1><p>Separate test workspace. Changes here do not affect live business records.</p>${content}</main></body></html>`;
@@ -36,7 +36,12 @@ export function createDemoApp({db,recipients,expiresAt,distPath,now=Date.now,dri
   }
   function sameOrigin(req,res,next) {
     const origin=req.headers.origin;
-    try {if(!origin || new URL(origin).host!==req.headers.host) return res.status(403).json({error:'Same-origin browser request required'});}
+    try {
+      const parsed=origin?new URL(origin):null;
+      if(!parsed || !['http:','https:'].includes(parsed.protocol) || parsed.username || parsed.password || parsed.host!==req.headers.host) {
+        return res.status(403).json({error:'Same-origin browser request required'});
+      }
+    }
     catch {return res.status(403).json({error:'Invalid origin'});}
     next();
   }
@@ -47,13 +52,16 @@ export function createDemoApp({db,recipients,expiresAt,distPath,now=Date.now,dri
     res.type('html').send(page(content,nonce));
   });
   app.post('/demo/login',sameOrigin,(req,res)=>{
-    const ip=req.socket.remoteAddress??'unknown',attempt=failures.get(ip);
-    if(attempt && attempt.until>now() && attempt.count>=20) return res.status(429).json({error:'Too many attempts. Try again in 10 minutes.'});
-    const body=req.body;
+    const currentNow=now(),ip=req.socket.remoteAddress??'unknown',attempt=failures.get(ip);
+    if(attempt && attempt.until>currentNow && attempt.count>=20) return res.status(429).json({error:'Too many attempts. Try again in 10 minutes.'});
+    const body=req.body && typeof req.body==='object' && !Array.isArray(req.body) ? req.body : null;
+    const keyValidType=typeof body?.key==='string' && body.key.length>0 && body.key.length<=256;
     const recipient=typeof body?.email==='string' ? allowed.get(body.email.trim().toLowerCase()) : null;
-    const valid=timingSafeEqual(digest(body?.key),recipient?.keyHash??digest('invalid'));
+    const valid=timingSafeEqual(digest(keyValidType?body.key:''),recipient?.keyHash??digest('invalid')) && keyValidType;
     if(!recipient || !valid || !body || Object.keys(body).some(k=>!['email','key'].includes(k))) {
-      failures.set(ip,{count:attempt && attempt.until>now()?attempt.count+1:1,until:now()+600000});
+      for(const [k,entry] of failures) if(entry.until<=currentNow) failures.delete(k);
+      while(failures.size>=2048) failures.delete(failures.keys().next().value);
+      failures.set(ip,{count:attempt && attempt.until>currentNow?attempt.count+1:1,until:currentNow+600000});
       return res.status(401).json({error:'Invalid demo email or password'});
     }
     failures.delete(ip);

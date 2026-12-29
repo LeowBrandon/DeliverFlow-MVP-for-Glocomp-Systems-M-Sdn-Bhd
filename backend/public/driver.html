@@ -133,7 +133,7 @@
     const version=++loadVersion;
     list.innerHTML = '<li class="empty">Loading…</li>';
     try {
-      const rows = await api('/driver/deliveries?tab=' + tab);
+      const rows = await api('/driver/deliveries?tab=' + encodeURIComponent(tab));
       if(version!==loadVersion)return;
       if (!rows.length) { list.innerHTML = '<li class="empty">Nothing here.</li>'; return; }
       list.innerHTML = rows.map(d => `<li><a href="/pod/${'' /* replaced below */}">
@@ -144,7 +144,7 @@
         <div class="meta">${esc(when(d.scheduled_start))} · ${esc(d.plate_number)}</div>
       </a></li>`).join('');
       // Each row opens the POD page for that delivery.
-           list.querySelectorAll('a').forEach((a, i) => {a.href = '/api/driver/deliveries/' + rows[i].schedule_id + '/page';});
+           list.querySelectorAll('a').forEach((a, i) => {a.href = '/api/driver/deliveries/' + encodeURIComponent(rows[i].schedule_id) + '/page';});
     } catch (error) {if(version!==loadVersion)return; list.innerHTML = ''; notify(error.message); }
   }
 

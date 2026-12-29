@@ -15,7 +15,13 @@ export const VIDEO_MAX_PER_SCHEDULE = 2;
 const starts = (bytes, pattern) => pattern.every((byte, i) => bytes[i] === byte);
 const JPEG = [0xff, 0xd8, 0xff];
 const PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
-const isMp4Family = bytes => bytes.length > 12 && String.fromCharCode(...bytes.slice(4, 8)) === 'ftyp';
+const isMp4Family = bytes => {
+  if (bytes.length < 16 || String.fromCharCode(...bytes.slice(4, 8)) !== 'ftyp') return false;
+  const boxSize = bytes.readUInt32BE(0);
+  if (!(boxSize === 1 || (boxSize >= 12 && boxSize <= 4096))) return false;
+  for (let i = 8; i < 12; i++) if (bytes[i] < 0x20 || bytes[i] > 0x7e) return false;
+  return true;
+};
 
 export function detectMedia(bytes) {
   if (starts(bytes, JPEG)) return {kind: 'PHOTO', mime: 'image/jpeg', extension: 'jpg'};

@@ -44,7 +44,7 @@ export function driverAppRouter(pool) {
  router.get('/driver/deliveries/:id/media/:mid',session,async(req,res)=>{
   const view=await podViewForSchedule(pool,id(req.params.id),req.driver),mid=id(req.params.mid);
   check(view.media.some(m=>String(m.id)===mid),404,'Media not found');
-  const file=await readMedia(pool,mid);res.set('Content-Disposition','inline').type(file.mime).send(file.bytes);
+  const file=await readMedia(pool,mid);res.set({'Content-Disposition':'inline','Content-Security-Policy':"sandbox; default-src 'none'",'X-Content-Type-Options':'nosniff','Cross-Origin-Resource-Policy':'same-origin'}).type(file.mime).send(file.bytes);
  });
  router.post('/driver/deliveries/:id/media',session,requireSameOrigin,raw({type:()=>true,limit:VIDEO_LIMIT_BYTES}),async(req,res)=>res.status(201).json(await saveUploadForSchedule(pool,id(req.params.id),req.driver,req.body)));
  router.delete('/driver/deliveries/:id/media/:mid',session,requireSameOrigin,async(req,res)=>res.json(await deleteUploadForSchedule(pool,id(req.params.id),req.driver,id(req.params.mid))));

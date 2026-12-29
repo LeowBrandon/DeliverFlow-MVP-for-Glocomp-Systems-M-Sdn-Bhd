@@ -1,4 +1,5 @@
 import { check } from '../errors.js';
+import { authorizeActor } from '../auth.js';
 import { bodyObject, number, text } from '../validation.js';
 import { validateConditions, validateActions } from './rules.js';
 import { transaction, CONFIG_LOCK } from './deliveries.js';
@@ -41,6 +42,7 @@ export async function saveConfiguration(pool, actor, kind, entityId, body) {
   const table = kind === 'policies' ? 'business_policy_rules' : 'approval_workflows';
   return transaction(pool, async db => {
     await db.query('SELECT pg_advisory_xact_lock($1)', [CONFIG_LOCK]);
+    await authorizeActor(db, actor, ['MANAGEMENT', 'ADMIN'], 'Management/Admin required');
     let before = null;
     if (entityId) {
       before = (await db.query(`SELECT * FROM ${table} WHERE id=$1 FOR UPDATE`, [entityId])).rows[0];
@@ -73,6 +75,7 @@ export async function savePricing(pool, actor, type, body) {
   number(body.per_kg_rm, 'per_kg_rm', 0, 9999999999.99);
   return transaction(pool, async db => {
     await db.query('SELECT pg_advisory_xact_lock($1)', [CONFIG_LOCK]);
+    await authorizeActor(db, actor, ['MANAGEMENT', 'ADMIN'], 'Management/Admin required');
     const before = (await db.query('SELECT * FROM delivery_pricing WHERE delivery_type=$1', [type])).rows[0];
     const saved = (await db.query(`INSERT INTO delivery_pricing(delivery_type,base_cost_rm,per_kg_rm,updated_by)
       VALUES ($1,$2,$3,$4) ON CONFLICT(delivery_type) DO UPDATE SET base_cost_rm=EXCLUDED.base_cost_rm,

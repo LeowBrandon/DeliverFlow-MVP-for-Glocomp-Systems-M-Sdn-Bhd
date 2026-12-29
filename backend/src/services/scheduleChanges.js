@@ -1,5 +1,6 @@
 import {check} from '../errors.js';
-import {bodyObject,id,number,text} from '../validation.js';
+import {authorizeActor} from '../auth.js';
+import {bodyObject,scalarId,number,text} from '../validation.js';
 import {transaction} from './deliveries.js';
 import {SCHEDULING_LOCK,resourceConflict} from './trips.js';
 import {audit} from './configuration.js';
@@ -23,10 +24,11 @@ async function notify(db,actor,before,after,reason) {
 export async function correctScheduleResources(pool,actor,scheduleId,body) {
   check(actor.role==='LOGISTICS',403,'Only Logistics can use the 30-minute resource correction');
   bodyObject(body,['vehicle_id','driver_id','expected_revision','reason']);
-  const vehicleId=id(String(body.vehicle_id ?? '')),driverId=id(String(body.driver_id ?? ''));
+  const vehicleId=scalarId(body.vehicle_id),driverId=scalarId(body.driver_id);
   const revision=number(body.expected_revision,'Schedule revision',1,2147483646,0),reason=text(body.reason,'Correction reason',1000);
   return transaction(pool,async db=>{
     const before=await lockSchedule(db,scheduleId);
+    actor=await authorizeActor(db,actor,['LOGISTICS'],'Only Logistics can use the 30-minute resource correction');
     check(before.resource_revision===revision,409,'Schedule changed. Refresh before correcting it');
     const eligible=(await db.query(`SELECT clock_timestamp()>=created_at AND clock_timestamp()<=created_at+INTERVAL '30 minutes'
       AND clock_timestamp()<scheduled_start AS allowed FROM delivery_schedules WHERE id=$1`,[scheduleId])).rows[0].allowed;
@@ -63,6 +65,7 @@ export async function requestScheduleRelease(pool,actor,scheduleId,body) {
   const revision=number(body.expected_revision,'Schedule revision',1,2147483646,0);
   return transaction(pool,async db=>{
     const schedule=await lockSchedule(db,scheduleId);
+    actor=await authorizeActor(db,actor,['LOGISTICS','MANAGEMENT','ADMIN'],'Operational access required');
     check(schedule.resource_revision===revision,409,'Schedule changed. Refresh before requesting approval');
     check(!(await db.query("SELECT 1 FROM schedule_change_requests WHERE schedule_id=$1 AND status='PENDING'",[scheduleId])).rowCount,409,'A Management approval request is already pending');
     const saved=(await db.query(`INSERT INTO schedule_change_requests(schedule_id,requested_by,reason,proposed_plan,schedule_snapshot)
@@ -87,6 +90,7 @@ export async function decideScheduleRelease(pool,actor,changeId,body) {
   const remarks=text(body.remarks,'Decision remarks',1000);
   return transaction(pool,async db=>{
     await db.query('SELECT pg_advisory_xact_lock($1)',[SCHEDULING_LOCK]);
+    actor=await authorizeActor(db,actor,['MANAGEMENT'],'Only Management can decide schedule changes; Admin cannot bypass approval');
     const change=(await db.query('SELECT * FROM schedule_change_requests WHERE id=$1 FOR UPDATE',[changeId])).rows[0];
     check(change,404,'Schedule change not found');check(change.status==='PENDING',409,'This adjustment was already decided');
     check(String(change.requested_by)!==String(actor.id),403,'Self approval is forbidden');

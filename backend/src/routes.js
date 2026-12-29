@@ -43,7 +43,7 @@ export function apiRouter(pool, insightService) {
   router.post('/schedules/:id/pod-link',allow('LOGISTICS','MANAGEMENT','ADMIN'),async(req,res)=>res.status(201).json(await createLink(pool,req.user,id(req.params.id))));
   router.delete('/schedules/:id/pod-link',allow('LOGISTICS','MANAGEMENT','ADMIN'),async(req,res)=>res.json(await revokeLink(pool,id(req.params.id))));
   router.get('/schedules/:id/media',allow('LOGISTICS','MANAGEMENT','ADMIN'),async(req,res)=>res.json(await listMedia(pool,id(req.params.id))));
-  router.get('/pod-media/:id',allow('LOGISTICS','MANAGEMENT','ADMIN'),async(req,res)=>{const media=await readMedia(pool,id(req.params.id));res.set('Content-Disposition','inline').type(media.mime).send(media.bytes)});
+  router.get('/pod-media/:id',allow('LOGISTICS','MANAGEMENT','ADMIN'),async(req,res)=>{const media=await readMedia(pool,id(req.params.id));res.set({'Content-Disposition':'inline','Content-Security-Policy':"sandbox; default-src 'none'",'X-Content-Type-Options':'nosniff','Cross-Origin-Resource-Policy':'same-origin'}).type(media.mime).send(media.bytes)});
   router.get('/notifications',allow('SALES','PROCUREMENT','PRODUCT','LOGISTICS','MANAGEMENT','ADMIN'),async(req,res)=>{const after=req.query.after===undefined?'0':id(req.query.after);res.json((await pool.query('SELECT id,delivery_request_id,pod_submission_id,order_snapshot,created_at FROM completion_notifications WHERE recipient_id=$1 AND id>$2 ORDER BY id LIMIT 100',[req.user.id,after])).rows)});
   router.get('/status-notifications',allow('SALES','PROCUREMENT','PRODUCT','LOGISTICS','MANAGEMENT','ADMIN'),async(req,res)=>{
     bodyObject(req.query,[]);

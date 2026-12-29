@@ -5,17 +5,30 @@ import { apiRouter } from './src/routes.js';
 import { pathToFileURL } from 'node:url';
 import {podPageRouter} from './src/podRoutes.js';
 import {startOverdueNotifier} from './src/services/overdueNotifications.js';
+import {createAuthFailureLimiter} from './src/middleware/rateLimit.js';
 
-export function createApp(database = pool, insightService) {
+export function createApp(database = pool, insightService, limiterOptions) {
 const app = express();
 const PORT = Number(process.env.PORT) || 3001;
+const authLimiter = createAuthFailureLimiter(limiterOptions);
 
 app.disable('x-powered-by');
 app.use((req, res, next) => {
-  res.set('Cache-Control', 'no-store');
-  res.set('X-Content-Type-Options', 'nosniff');
+  res.set({
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
+    'Referrer-Policy': 'no-referrer',
+    'X-Frame-Options': 'DENY',
+    'Cross-Origin-Opener-Policy': 'same-origin',
+    'Cross-Origin-Resource-Policy': 'same-origin',
+    'Permissions-Policy': 'camera=(self), geolocation=(self), microphone=()',
+  });
+  if (req.secure || process.env.NODE_ENV === 'production' || process.env.PUBLIC_BASE_URL?.startsWith('https://')) {
+    res.set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  }
   next();
 });
+app.use(authLimiter);
 app.use(express.json({limit: '64kb'}));
 
 // Existing health check
